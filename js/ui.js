@@ -298,11 +298,12 @@
   const BAR = (n) => '<span class="bar">' + '■'.repeat(n) + '<i>' + '■'.repeat(5 - n) + '</i></span>';
   function cityBlock(id) {
     const r = RMAP[id], a = r.attr, f = G.fac[id], o = G.owner[id];
+    const vis = !viewer() || !o || o === viewer();
     let h = '<div class="attrs">' + [['经济', 'E'], ['防御', 'D'], ['交通', 'T'], ['人口', 'P'], ['战略', 'S'], ['后勤', 'L']].map(([n, k]) => `<span>${n}</span>${BAR(a[k])}`).join('') + '</div>';
     h += `<div class="rp-kv"><span>天然防御</span><span>+${E.naturalDef(G, id)}（由防御属性 ${E.effD(G, id)} 换算，上限 +2）</span>`;
     h += `<span>基础产出</span><span>${Math.floor((E.effE(G, id) + 1) / 2)} 金币/回合${f.com ? ' + 商业设施' : ''}</span>`;
     if (o) h += `<span>支援能力</span><span>${E.supAbility(G, id)} / 2${G.supplied[id] ? '' : '（孤立，失效）'}</span>`;
-    h += `<span>建设容量</span><span>${E.capacityUsed(G, id)} / ${r.capacity}（商业 ${f.com}，交通 ${f.tr}，防御 ${o && levelInfo(id) && levelInfo(id).known ? G.level[id] : '?'}）</span>`;
+    h += `<span>建设容量</span><span>${vis ? E.capacityUsed(G, id) : '?'} / ${r.capacity}（商业 ${f.com}，交通 ${f.tr}，防御 ${vis && o ? G.level[id] : '?'}）</span>`;
     h += `<span>发展方向</span><span>${f.dir ? E.DIR_NAME[f.dir] : '未选择'}</span>`;
     h += `<span>连接度</span><span>${r.deg} 个相邻地区</span>`;
     const zs = (G.g.data.zones || []).filter((z) => z.members.includes(id));
