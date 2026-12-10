@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 简单启发式 AI。只使用该玩家“已知”的信息（敌方防御等级需侦察），不作弊。
  */
 (function (root, factory) {
@@ -14,7 +14,8 @@
       if (E.capitalCheck(s, p, id)) continue;
       const r = E.info(s, id);
       const deg = s.g.nb[id].length;
-      const sc = deg + (r.terrain === 'plain' ? 0 : r.terrain === 'hill' ? 0.8 : -1.5) + (r.provCap ? 1 : 0) + (r.hub ? 0.8 : 0) + Math.random() * 3;
+      let sc = deg + (r.terrain === 'plain' ? 0 : r.terrain === 'hill' ? 0.8 : -1.5) + (r.provCap ? 1 : 0) + (r.hub ? 0.8 : 0) + Math.random() * 3;
+      if (s.rules.city) sc += r.attr.E * 0.55 + r.attr.T * 0.4 + r.attr.S * 0.45 + (r.tier - 1) * 0.5 + r.traits.length * 0.2 + (r.attr.L <= 1 ? -0.3 : 0);
       cands.push([sc, id]);
     }
     cands.sort((a, b) => b[0] - a[0]);
@@ -37,6 +38,7 @@
   function specialPts(s, id) {
     const r = E.info(s, id);
     if (s.claimed[id]) return 0;
+    if (s.rules.pointsByS) return Math.max(0, r.attr.S - s.rules.pointsBySBase);
     return (r.provCap ? s.rules.pointsProvCap : 0) + (r.coast ? s.rules.pointsCoast : 0) + (r.hub ? s.rules.pointsHub : 0);
   }
   function roundsLeft(s) { return s.rules.rounds - s.round + 1; }
@@ -99,7 +101,7 @@
       if (last) v += 0.2;
       if (s.rules.city) {
         const hor = Math.min(roundsLeft(s), 14);
-        v += Math.floor((E.effE(s, id) + 1) / 2) * hor * 0.07 * st.econ + (r.tier - 1) * 0.25 + r.traits.length * 0.2 + (r.attr.T >= 4 ? 0.3 : 0);
+        v += Math.floor((E.effE(s, id) + 1) / 2) * hor * 0.07 * st.econ + (r.tier - 1) * 0.25 + r.traits.length * 0.2 + (r.attr.T >= 4 ? 0.3 : 0) + (s.rules.pointsByS ? Math.max(0, r.attr.S - s.rules.pointsBySBase) * 0.45 : 0);
         v -= (E.logisticsOf(s, id, p) <= 1 ? 0.35 : 0);
         if (enNb.length && E.cityTSupport(s, id, e) > E.naturalDef(s, id)) v -= 0.6;
       }

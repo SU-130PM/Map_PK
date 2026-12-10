@@ -249,7 +249,12 @@
     h += o ? chip(o, PN[o] + (G.players[o].capital === sel ? ' 首都' : '')) : chip('', '中立');
     if (o && !G.supplied[sel]) h += chip('', '孤立');
     const spx = [];
-    if (r.provCap) spx.push('省会 +' + G.rules.pointsProvCap); if (r.coast) spx.push('沿海 +' + G.rules.pointsCoast); if (r.hub) spx.push('枢纽 +' + G.rules.pointsHub);
+    if (G.rules.city && G.rules.pointsByS) {
+      const sp = Math.max(0, r.attr.S - G.rules.pointsBySBase);
+      if (sp) spx.push('战略 +' + sp);
+    } else {
+      if (r.provCap) spx.push('省会 +' + G.rules.pointsProvCap); if (r.coast) spx.push('沿海 +' + G.rules.pointsCoast); if (r.hub) spx.push('枢纽 +' + G.rules.pointsHub);
+    }
     h += spx.map((x) => chip('sp ' + (G.claimed[sel] ? 'claimed' : ''), x)).join('');
     if (G.rules.city) h += cityBlock(sel);
     h += '<div class="rp-kv">';
@@ -324,7 +329,7 @@
     else if (type === 'scout') { d = '查看其防御等级（地形已公开）'; cls = 'good'; }
     else if (type === 'attack') {
       const pv = E.preview(G, p, id, openInfo());
-      d = G.rules.city ? `攻击 ${pv.atk}（基础 4 + 交通支援 ${pv.atkSupport}） vs 防御 ${pv.def}（基础 4 + 天然 ${pv.terrain} + 工事 ${pv.level} + 支援 ${pv.defSupport}）${pv.exact ? '' : '（估算）'} → ${pv.win ? '预计成功' : '预计失败'}` : `攻击 ${pv.atk}（支援 ${pv.atkSupport}${pv.siege ? '+围攻' : ''}） vs 防御 ${pv.def}${pv.exact ? '' : '（估算，等级按已知情报）'} → ${pv.win ? '预计成功' : '预计失败'}`;
+      d = G.rules.city ? `攻击 ${pv.atk}（基础 ${G.rules.cityAtkBase} + 交通支援 ${pv.atkSupport}${pv.surround ? '+包围' + pv.surround : ''}${pv.siege ? '+围攻' + pv.siege : ''}） vs 防御 ${pv.def}（基础 ${G.rules.cityDefBase} + 天然 ${pv.terrain} + 工事 ${pv.level} + 支援 ${pv.defSupport}${G.rules.cityDefBonusCap < 6 ? '，加成上限 +' + G.rules.cityDefBonusCap : ''}）${pv.exact ? '' : '（估算）'} → ${pv.win ? '预计成功' : '预计失败'}` : `攻击 ${pv.atk}（支援 ${pv.atkSupport}${pv.siege ? '+围攻' : ''}） vs 防御 ${pv.def}${pv.exact ? '' : '（估算，等级按已知情报）'} → ${pv.win ? '预计成功' : '预计失败'}`;
       cls = pv.win ? 'good' : '';
     }
     return `<button class="act ${cls}" data-act="${type}" ${err ? 'disabled' : ''}><span class="t"><span>${ACT_NAME[type]}</span><span class="c">${c.ap} AP · ${c.gold} 金币</span></span><span class="d">${d}</span></button>`;
@@ -516,11 +521,12 @@
     <h3>V2.0 城市特色规则（选择该版本时生效）</h3>
     <ul><li>每个地区有六维属性（经济/防御/交通/人口/战略/后勤，0~5）、城市等级 T1~T4（决定建设容量 1/2/3/3）、最多 2 个预配置标签。</li>
     <li>收入 = 3 + min(8, 补给正常地区的城市产出之和) + 首都 2 + 省域/商业中心奖励，上限 15；金币上限 25。地区产出 = ⌊(E+1)/2⌋（+商业设施）。</li>
-    <li>战斗：攻击 = 4 + 交通支援（相邻己方补给地区支援能力之和，≤2）；防御 = 4 + 天然防御（⌊D/2⌋≤2）+ 防御设施（工事 +1 / 要塞 +2）+ 邻接支援（≤2）。</li>
+    <li>战斗：攻击 = 5 + 交通支援（相邻己方补给地区支援能力和，≤2）+ 围攻（同一地区上次进攻失败后 +2）；防御 = 4 + 天然防御（⌊D/2⌋≤2）+ 防御设施（工事 +1 / 要塞 +2）+ 邻接支援（≤2），防御加成合计最多 +4。</li>
     <li>孤立地区：无产出、无支援、不能建设，防御设施效果 -1。</li>
+    <li>战略分：首次占领 S≥3 的地区得 S-2 分（每回合最多 1 分）；政治中心每 2 回合 +1（每局最多 8 分）。省域控制每回合最多计 3 省，战略区域最多计 1 个。</li>
     <li>每个地区可一次性选择发展方向（经济/交通/防御/综合），获得属性加成与建设折扣。</li>
-    <li>跨省战略区域（长三角/珠三角/京津冀/长江中游/成渝/中原）：补给正常地区≥ 60% 每回合 +1 区域分（不给金币）。</li>
-    <li>首都在竞技候选池（东部经济/中部交通/西部防御各 3 个）中选。扩张金币成本随领土增长，后勤差的地区扩张更贵。</li></ul>
+    <li>跨省战略区域（长三角/珠三角/京津冀/长江中游/成渝/中原/关中/滇中/河西）：补给正常地区 ≥60% 每回合 +1 区域分（不给金币）。</li>
+    <li>首都在竞技候选池（东部/中部/西部各 3 个）中选。扩张金币成本随领土增长；后勤 L≤1 的地区扩张额外 +1 金币。</li></ul>
     <h3>版本</h3>
     <p><b>V1.0</b> 即原始规则。模拟对战发现它先手几乎必胜且进攻很难成功，所以提供两个修正版：<b>V1.1</b> 进攻方支援最多算 3；<b>V1.2</b> 再加“后手首回合 +1 AP”与“落后 12 分以上 +1 AP”。详见 README。</p>`;
     $('#rulesModal').classList.remove('hidden');

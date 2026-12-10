@@ -25,14 +25,20 @@ const STYLES = {
   turtle: { def: 1.8, atk: 0.5, tr: 1.3 },
 };
 const styleNames = Object.keys(STYLES);
+const fixedStyle = process.env.STYLE || null;
 const graph = E.buildGraph(D, { sea });
 const R = Object.fromEntries(D.regions.map((r) => [r.id, r]));
-const pool = D.capitalPool;
+const byShort = Object.fromEntries(D.regions.map((r) => [r.short, r.id]));
+let pool = D.capitalPool;
+if (process.env.POOL) {
+  const spec = JSON.parse(process.env.POOL);
+  pool = Object.entries(spec).flatMap(([route, names]) => names.map((nm) => ({ id: byShort[nm], route })));
+}
 const routeName = { east: '东部经济', central: '中部交通', west: '西部防御' };
 const rnd = (n) => Math.floor(Math.random() * n);
 
 const rulesOverride = JSON.parse(process.env.RULES || '{}');
-const mk = () => Object.assign(E.makeRules(preset), rulesOverride);
+const mk = () => { const r = Object.assign(E.makeRules(preset), rulesOverride); if (process.env.POOL) r.capitalPool = false; return r; };
 function play(first, ca, cb, sa, sb) {
   const s = E.newGame(graph, { rules: mk(), first });
   const caps = { red: ca, blue: cb };
@@ -50,13 +56,14 @@ function play(first, ca, cb, sa, sb) {
   return s;
 }
 
-const byCap = {}, byRoute = {}, byStyle = {}, agg = { firstWin: 0, secondWin: 0, draw: 0, rounds: 0, att: 0, attWin: 0, reasons: {}, margin: 0, income: 0, builds: 0, expands: 0, n: 0, terr: 0, scoreS2: 0, scoreS3: 0 };
+const byCap = {}, byRoute = {}, byStyle = {}, byRouteDetail = {}, agg = { firstWin: 0, secondWin: 0, draw: 0, rounds: 0, att: 0, attWin: 0, reasons: {}, margin: 0, income: 0, builds: 0, expands: 0, n: 0, terr: 0, scoreS2: 0, scoreS3: 0 };
 const bump = (m, k, w) => { const o = (m[k] = m[k] || { g: 0, w: 0 }); o.g++; o.w += w; };
+const rAdd = (rt, k, v) => { const o = (byRouteDetail[rt] = byRouteDetail[rt] || { n: 0, w: 0, terr: 0, s2: 0, s3: 0, prov: 0, zones: 0, inc: 0, gold: 0, build: 0, att: 0, attWin: 0, com: 0, tr: 0, fort: 0, dev: 0 }); o[k] += v; };
 const t0 = Date.now();
 for (let i = 0; i < games; i++) {
   const first = i % 2 ? 'blue' : 'red';
   let a, b; do { a = pool[rnd(pool.length)]; b = pool[rnd(pool.length)]; } while (a.id === b.id || E.distance(graph, a.id, b.id, 2) < 3);
-  const sa = styleNames[rnd(4)], sb = styleNames[rnd(4)];
+  const sa = fixedStyle || styleNames[rnd(4)], sb = fixedStyle || styleNames[rnd(4)];
   const s = play(first, a.id, b.id, sa, sb);
   if (!s) { i--; continue; }
   const res = { red: a, blue: b }; // 红方用 a，蓝方用 b
@@ -66,6 +73,11 @@ for (let i = 0; i < games; i++) {
     bump(byCap, R[caps[p].id].short, w); bump(byRoute, routeName[caps[p].route], w); bump(byStyle, sty[p], w);
     agg.income += s.players[p].income || 0; agg.builds += s.stats[p].build; agg.expands += s.stats[p].expand; agg.att += s.stats[p].attack; agg.attWin += s.stats[p].attackWin;
     agg.scoreS2 += s.players[p].s2; agg.scoreS3 += s.players[p].s3; agg.terr += E.territory(s, p);
+    const rt = routeName[caps[p].route];
+    rAdd(rt, 'n', 1); rAdd(rt, 'w', w); rAdd(rt, 'terr', E.territory(s, p)); rAdd(rt, 's2', s.players[p].s2); rAdd(rt, 's3', s.players[p].s3);
+    rAdd(rt, 'prov', E.provinceControl(s, p).length); rAdd(rt, 'zones', (s.players[p].zones || []).length); rAdd(rt, 'inc', s.players[p].income || 0);
+    rAdd(rt, 'gold', s.players[p].gold); rAdd(rt, 'build', s.stats[p].build); rAdd(rt, 'att', s.stats[p].attack); rAdd(rt, 'attWin', s.stats[p].attackWin);
+    for (const id of s.g.ids) if (s.owner[id] === p) { const f = s.fac[id]; rAdd(rt, 'com', f.com); rAdd(rt, 'tr', f.tr); rAdd(rt, 'fort', s.level[id] > 0 ? 1 : 0); rAdd(rt, 'dev', f.dir ? 1 : 0); }
   }
   if (s.winner === 'draw') agg.draw++; else if (s.winner === s.first) agg.firstWin++; else agg.secondWin++;
   const key = s.reason.replace(/[（(].*$/, '').replace(/\d+ 回合结束，/, '回合结束·');
@@ -79,4 +91,7 @@ console.log(`平均回合 ${(agg.rounds / n).toFixed(1)}  平均分差 ${(agg.ma
 console.log(`每方每局：扩张 ${(agg.expands / n / 2).toFixed(1)}  建设 ${(agg.builds / n / 2).toFixed(1)}  进攻 ${(agg.att / n / 2).toFixed(2)}（成功率 ${agg.att ? ((agg.attWin / agg.att) * 100).toFixed(0) : 0}%）  终局收入 ${(agg.income / n / 2).toFixed(1)}`);
 console.log('按首都胜率：', Object.fromEntries(Object.entries(byCap).map(([k, v]) => [k, pct(v)])));
 console.log('按路线胜率：', Object.fromEntries(Object.entries(byRoute).map(([k, v]) => [k, pct(v)])));
+for (const [rt, o] of Object.entries(byRouteDetail)) {
+  console.log(`  ${rt}: 胜率 ${(o.w / o.n * 100).toFixed(1)}% | 领土 ${(o.terr / o.n).toFixed(1)} s2 ${(o.s2 / o.n).toFixed(1)} s3 ${(o.s3 / o.n).toFixed(1)} | 省 ${(o.prov / o.n).toFixed(2)} 区域 ${(o.zones / o.n).toFixed(2)} | 收入 ${(o.inc / o.n).toFixed(1)} 存金 ${(o.gold / o.n).toFixed(1)} | 建设 ${(o.build / o.n).toFixed(1)} (商${(o.com / o.n).toFixed(1)} 交${(o.tr / o.n).toFixed(1)} 防${(o.fort / o.n).toFixed(1)} 发展${(o.dev / o.n).toFixed(1)}) | 进攻 ${(o.att / o.n).toFixed(2)} 成功率 ${o.att ? (o.attWin / o.att * 100).toFixed(0) : 0}%`);
+}
 console.log('按 AI 风格胜率：', Object.fromEntries(Object.entries(byStyle).map(([k, v]) => [k, pct(v)])));
