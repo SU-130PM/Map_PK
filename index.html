@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>山河对弈 · CHINA TERRITORY DUEL</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="brand"><span class="seal">弈</span><div><b>山河对弈</b><small>CHINA TERRITORY DUEL</small></div></div>
+  <div id="roundBox" class="roundbox"></div>
+  <div id="turnBox" class="turnbox"></div>
+  <div class="top-actions">
+    <button id="btnSpecial" class="ghost" title="显示/隐藏战略点标记">战略点</button>
+    <button id="btnRules" class="ghost">规则</button>
+    <button id="btnNew" class="ghost">新对局</button>
+  </div>
+</header>
+
+<main id="main">
+  <section id="mapWrap">
+    <svg id="map" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">
+      <defs>
+        <pattern id="hatch-red" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f0a3a5"/><rect width="2.6" height="6" fill="#b3262c"/></pattern>
+        <pattern id="hatch-blue" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#a9c6ff"/><rect width="2.6" height="6" fill="#1f56b8"/></pattern>
+        <pattern id="hatch-off" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#aeb4ba"/><rect width="1.2" height="6" fill="#8b9299"/></pattern>
+      </defs>
+      <g id="viewport">
+        <g id="regLayer"></g>
+        <g id="hlLayer" pointer-events="none"></g>
+        <path id="provMesh" pointer-events="none"/>
+        <path id="outline" pointer-events="none"/>
+        <g id="seaLayer" pointer-events="none"></g>
+        <g id="markLayer" pointer-events="none"></g>
+      </g>
+    </svg>
+    <div id="banner" class="banner hidden"></div>
+    <div id="toasts"></div>
+    <div id="tip" class="tip hidden"></div>
+    <div class="zoom">
+      <button id="zIn" title="放大">＋</button><button id="zOut" title="缩小">－</button><button id="zReset" title="回到全国">⌂</button>
+    </div>
+    <div class="legend">
+      <span><i class="sw plain"></i>平原 +0</span><span><i class="sw hill"></i>丘陵 +1</span><span><i class="sw mountain"></i>山地 +2</span><span><i class="sw plateau"></i>高原 +2</span>
+      <span><i class="sw iso"></i>孤立（断补给）</span><span>★ 首都</span><span>◆ 省会</span><span>≈ 沿海</span><span>⬡ 枢纽</span>
+    </div>
+  </section>
+
+  <aside id="side">
+    <div id="players"></div>
+    <div id="leadMeter"></div>
+    <div id="regionPanel" class="card"></div>
+    <div id="endRow"></div>
+    <div class="card logcard"><h4>战报</h4><div id="log"></div></div>
+  </aside>
+</main>
+
+<!-- 设置 -->
+<div id="setup" class="modal hidden">
+  <div class="dialog">
+    <h2>山河对弈 <small>新对局</small></h2>
+    <div class="form">
+      <label>游戏模式
+        <select id="optMode">
+          <option value="pve-red">人机对战 · 我执红</option>
+          <option value="pve-blue">人机对战 · 我执蓝</option>
+          <option value="pvp-open">1P VS 2P · 双人对战（信息全公开）</option>
+          <option value="eve">AI 对 AI 观战</option>
+        </select>
+        <div id="modeDesc" class="hint"></div>
+      </label>
+      <label>规则版本
+        <select id="optPreset"></select>
+      </label>
+      <div id="presetDesc" class="hint"></div>
+      <label>先后手
+        <select id="optFirst"><option value="random">随机</option><option value="red">红方先手</option><option value="blue">蓝方先手</option></select>
+      </label>
+      <label class="check"><input type="checkbox" id="optSea"> 开启跨海渡口（海南、舟山可参与：湛江–海口、宁波/上海–舟山、大连–烟台）</label>
+      <label class="check"><input type="checkbox" id="optSar"> 纳入港澳台（香港、澳门、台湾）</label>
+    </div>
+    <div class="dialog-actions"><button id="btnStart" class="primary">开始 · 选择首都</button><button id="btnSetupRules" class="ghost">先看规则</button></div>
+  </div>
+</div>
+
+<!-- 规则 -->
+<div id="rulesModal" class="modal hidden">
+  <div class="dialog wide">
+    <h2>规则速览 <small>一分钟上手</small></h2>
+    <div id="rulesBody"></div>
+    <div class="dialog-actions"><button id="btnRulesClose" class="primary">明白了</button></div>
+  </div>
+</div>
+
+<!-- 结束 -->
+<div id="gameover" class="modal hidden"><div class="dialog"><h2 id="goTitle"></h2><div id="goBody"></div><div class="dialog-actions"><button id="btnAgain" class="primary">再来一局</button><button id="btnLook" class="ghost">查看棋盘</button></div></div></div>
+
+<script src="data/game-data.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

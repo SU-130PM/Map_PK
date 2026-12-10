@@ -1,0 +1,159 @@
+﻿/**
+ * 简单启发式 AI。只使用该玩家“已知”的信息（敌方防御等级需侦察），不作弊。
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./engine.js'));
+  else root.AI = factory(root.Engine);
+})(typeof self !== 'undefined' ? self : this, function (E) {
+  'use strict';
+  const { OPP } = E;
+
+  function pickCapital(s, p) {
+    const cands = [];
+    for (const id of s.g.ids) {
+      if (E.capitalCheck(s, p, id)) continue;
+      const r = E.info(s, id);
+      const deg = s.g.nb[id].length;
+      const sc = deg + (r.terrain === 'plain' ? 0 : r.terrain === 'hill' ? 0.8 : -1.5) + (r.provCap ? 1 : 0) + (r.hub ? 0.8 : 0) + Math.random() * 3;
+      cands.push([sc, id]);
+    }
+    cands.sort((a, b) => b[0] - a[0]);
+    return cands.length ? cands[0][1] : null;
+  }
+
+  function relocateCapital(s, p) {
+    let best = null, bs = -1e9;
+    for (const id of E.ownedIds(s, p)) {
+      let size = 0; const seen = new Set([id]); const q = [id];
+      while (q.length) { const c = q.pop(); size++; for (const n of s.g.nb[c]) if (s.owner[n] === p && !seen.has(n)) { seen.add(n); q.push(n); } }
+      const enemyAdj = s.g.nb[id].filter((n) => s.owner[n] === OPP[p]).length;
+      const r = E.info(s, id);
+      const sc = size - enemyAdj * 3 + s.level[id] * 2 + ({ plain: 0, hill: 1, mountain: 2, plateau: 2 }[r.terrain]) * 1.5;
+      if (sc > bs) { bs = sc; best = id; }
+    }
+    return best;
+  }
+
+  function specialPts(s, id) {
+    const r = E.info(s, id);
+    if (s.claimed[id]) return 0;
+    return (r.provCap ? s.rules.pointsProvCap : 0) + (r.coast ? s.rules.pointsCoast : 0) + (r.hub ? s.rules.pointsHub : 0);
+  }
+  function roundsLeft(s) { return s.rules.rounds - s.round + 1; }
+
+  // 一个地区若被敌方进攻，最坏情况下能否被打下（敌方对自己已知）
+  function enemyThreat(s, p, id, level) {
+    const e = OPP[p];
+    if (!E.hasSuppliedNeighbor(s, id, e)) return { can: false, margin: -9 };
+    const atk = E.attackPower(s, e, id).total;
+    const def = E.defensePower(s, id, level === undefined ? s.level[id] : level).total;
+    return { can: atk > def, margin: atk - def };
+  }
+
+  function provinceValue(s, p, id, gain) {
+    const pid = E.info(s, id).pid; const pr = s.g.provinces[pid];
+    if (!pr.controllable) return 0;
+    const me = E.provinceProgress(s, p, pid); const en = E.provinceProgress(s, OPP[p], pid);
+    const after = me.own + gain;
+    let v = 0;
+    if (me.own < me.need && after >= me.need) v += 2.2 * Math.min(roundsLeft(s), 8) / 4; // 达成控制
+    else if (me.own < me.need) v += 0.35 * (after / me.need);
+    if (gain < 0) return 0;
+    if (en.own >= en.need - 1 && en.own < en.need) v += 0.3;
+    return v;
+  }
+
+  function cutValue(s, p, id) { // 夺取 id 后，对手会有多少地区失去补给
+    const e = OPP[p];
+    const cap = s.players[e].capital;
+    if (!cap) return 0;
+    if (cap === id) return 3;
+    const seen = new Set([cap]); const q = [cap];
+    while (q.length) { const c = q.pop(); for (const n of s.g.nb[c]) if (s.owner[n] === e && n !== id && !seen.has(n)) { seen.add(n); q.push(n); } }
+    let lost = 0;
+    for (const x of E.ownedIds(s, e)) if (x !== id && !seen.has(x)) lost++;
+    return lost;
+  }
+
+  function candidates(s, p) {
+    const out = [];
+    const pl = s.players[p]; const e = OPP[p];
+    const last = roundsLeft(s) <= 1;
+    // 扩张
+    for (const id of E.legalTargets(s, p, 'expand')) {
+      const r = E.info(s, id);
+      let v = 1.0 + specialPts(s, id) * 0.95 + provinceValue(s, p, id, 1);
+      // 潜力：周围中立邻居
+      const open = s.g.nb[id].filter((n) => !s.owner[n]).length;
+      v += Math.min(open, 4) * 0.08;
+      const enNb = s.g.nb[id].filter((n) => s.owner[n] === e);
+      if (enNb.length) {
+        v += 0.25; // 压迫前线
+        // 新地区防御 = 3+地形+支援，被打下的风险
+        const sup = Math.min(2, s.g.nb[id].filter((n) => s.owner[n] === p && s.supplied[n]).length + 0); // 己方支援
+        const def = s.rules.baseDef + s.rules.terrain[r.terrain] + sup;
+        const eatk = s.rules.baseAtk + Math.min(s.rules.atkSupportCap, enNb.filter((n) => s.supplied[n]).length);
+        if (eatk > def) v -= 0.9;
+      }
+      if (last) v += 0.2;
+      out.push({ a: { type: 'expand', id }, cost: 1, v });
+    }
+    // 进攻
+    for (const id of E.legalTargets(s, p, 'attack')) {
+      const pv = E.preview(s, p, id);
+      const r = E.info(s, id);
+      const kn = E.knownLevel(s, p, id);
+      if (!pv.win) continue;
+      let v = 2.8 + specialPts(s, id) * 0.95 + provinceValue(s, p, id, 1) + (s.players[e].capital === id ? 2 * s.rules.pointsCapitalCapture * 0.5 + 1 : 0);
+      v += cutValue(s, p, id) * 0.7;
+      v += (E.provinceProgress(s, e, r.pid).own >= E.provinceProgress(s, e, r.pid).need && s.g.provinces[r.pid].controllable) ? 1.5 : 0;
+      if (!kn.known) v *= 0.55; else if (kn.stale) v *= 0.8;
+      out.push({ a: { type: 'attack', id }, cost: 2, v: v - 0.3 });
+    }
+    // 建设
+    for (const id of E.legalTargets(s, p, 'build')) {
+      const th = enemyThreat(s, p, id);
+      let v = 0.05;
+      const isCap = pl.capital === id;
+      if (th.can) {
+        const afterThreat = enemyThreat(s, p, id, s.level[id] + 1);
+        const loss = 2 + specialPts(s, id) + (isCap ? 12 : 0) + cutValue(s, e, id) * 0.5;
+        v += afterThreat.can ? loss * 0.15 : loss * 0.8;
+      } else if (th.margin >= -1 && th.margin > -9) v += 0.25 + (isCap ? 0.5 : 0);
+      if (isCap && E.isFrontier(s, id)) v += 0.2;
+      out.push({ a: { type: 'build', id }, cost: 1, v });
+    }
+    // 侦察：对紧邻前线、若已知则可进攻的目标
+    for (const id of s.g.ids) {
+      if (s.owner[id] !== e) continue;
+      if (!E.hasSuppliedNeighbor(s, id, p)) continue;
+      if (E.check(s, p, { type: 'scout', id })) continue;
+      const kn = E.knownLevel(s, p, id);
+      if (kn.known && !kn.stale) continue;
+      const pv = E.preview(s, p, id);
+      // 只有当“如果等级比预期低”就能攻下时才有侦察价值
+      const base = pv.atk - (pv.def - pv.level); // 若等级为 0 的防御
+      if (base > 0 && pv.atk > (pv.def - pv.level)) {
+        let v = 0.55 + specialPts(s, id) * 0.2 + (s.players[e].capital === id ? 0.8 : 0);
+        out.push({ a: { type: 'scout', id }, cost: 1, v });
+      }
+    }
+    return out;
+  }
+
+  function chooseAction(s, p) {
+    const pl = s.players[p];
+    if (pl.ap <= 0) return { type: 'end' };
+    const cs = candidates(s, p);
+    let best = null, bs = 0.3;
+    for (const c of cs) {
+      // 金币储备：保留一点钱用于下回合
+      const score = c.v / c.cost;
+      if (score > bs) { bs = score; best = c.a; }
+    }
+    return best || { type: 'end' };
+  }
+
+  return { pickCapital, relocateCapital, chooseAction, candidates };
+});
+
