@@ -22,7 +22,7 @@
     for (const r of D.regions) {
       if (r.kind === 'sansha') {
         const p = document.createElementNS(NS, 'path');
-        const s = 0.1, tx = 900 - r.lx * s, ty = 700 - r.ly * s;
+        const s = 0.1, tx = 910 - r.lx * s, ty = 710 - r.ly * s;
         p.setAttribute('d', r.d);
         p.setAttribute('transform', `translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${s})`);
         p.dataset.id = r.id; p.setAttribute('class', 'reg sansha-map'); p.style.display = 'none';
