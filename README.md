@@ -4,6 +4,7 @@
 
 ## 运行
 
+- 在线游玩：<https://su-130pm.github.io/Map_PK/>
 - 直接双击 `index.html`（Chrome / Edge），无需安装、无需联网。
 - 或在本目录运行任意静态服务器，如 `node` / `python -m http.server`。
 
