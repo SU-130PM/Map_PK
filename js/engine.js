@@ -74,7 +74,7 @@
     }
     const nb = {};
     for (const r of data.regions) nb[r.id] = Array.from(new Set(land[r.id].concat(sea[r.id])));
-    // 主陆地连通块（以北京为起点，仅陆地；首都只能选在这里）
+    // 主陆地连通块（以北京为起点，仅陆地，用于地形/兼容判断）
     const start = data.regions.find((r) => r.short === '北京').id;
     const bfs = (adj) => { const seen = new Set([start]); const q = [start]; while (q.length) { const c = q.pop(); for (const n of adj[c]) if (!seen.has(n)) { seen.add(n); q.push(n); } } return seen; };
     const landMain = bfs(land);
