@@ -20,7 +20,15 @@
   function buildMap() {
     const layer = $('#regLayer'), mk = $('#markLayer');
     for (const r of D.regions) {
-      if (r.kind === 'sansha') continue;
+      if (r.kind === 'sansha') {
+        const p = document.createElementNS(NS, 'path');
+        const s = 0.1, tx = 900 - r.lx * s, ty = 700 - r.ly * s;
+        p.setAttribute('d', r.d);
+        p.setAttribute('transform', `translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${s})`);
+        p.dataset.id = r.id; p.setAttribute('class', 'reg sansha-map'); p.style.display = 'none';
+        layer.appendChild(p); els[r.id] = p;
+        continue;
+      }
       const p = document.createElementNS(NS, 'path');
       p.setAttribute('d', r.d); p.dataset.id = r.id; p.setAttribute('class', 'reg');
       layer.appendChild(p); els[r.id] = p;
@@ -61,6 +69,12 @@
       m.lv.style.display = k >= 1.25 || m.lv.dataset.big ? 'block' : 'none';
       m.sp.style.display = showSpecial && k >= 1.7 ? 'block' : 'none';
     }
+    const sm = els['460300'];
+    if (sm) sm.style.display = k > 1.05 ? '' : 'none';
+    const sc = $('#sanshaInset');
+    if (sc) sc.style.display = k > 1.05 ? 'none' : '';
+    const lbl = $('#sanshaMapLabel');
+    if (lbl) { lbl.style.display = k > 1.05 ? 'block' : 'none'; lbl.style.fontSize = (8.5 / k).toFixed(2) + 'px'; }
   }
   function toSvg(cx, cy) { const pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy; const m = svg.getScreenCTM().inverse(); const q = pt.matrixTransform(m); return { x: q.x, y: q.y }; }
   function zoomAt(factor, cx, cy) {
@@ -142,12 +156,14 @@
     const v = viewer();
     for (const id in els) {
       const r = RMAP[id]; const el = els[id];
-      let c = 'reg';
+      let c = 'reg' + (r.kind === 'sansha' ? ' sansha-map' : '');
       if (!G || !graph.idSet.has(id)) c += ' off';
       else if (G.owner[id]) c += ' o-' + G.owner[id] + (G.supplied[id] || G.phase !== 'playing' ? '' : ' iso');
       else c += ' n-' + r.terrain;
+      if (r.kind === 'sansha' && id === sel) c += ' sel';
       el.setAttribute('class', c + (el.classList.contains('flash-capture') ? ' flash-capture' : '') + (el.classList.contains('flash-repel') ? ' flash-repel' : ''));
       const m = marks[id];
+      if (!m) continue;
       let capTxt = '', lvTxt = '', spTxt = '';
       if (G && graph.idSet.has(id)) {
         const o = G.owner[id];
