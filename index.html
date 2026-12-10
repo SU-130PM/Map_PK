@@ -12,6 +12,7 @@
   <div id="roundBox" class="roundbox"></div>
   <div id="turnBox" class="turnbox"></div>
   <div class="top-actions">
+    <button id="btnCodex" class="ghost" title="查看全部城市的六维属性、等级与标签">城市图鉴</button>
     <button id="btnSpecial" class="ghost" title="显示/隐藏战略点标记">战略点</button>
     <button id="btnRules" class="ghost">规则</button>
     <button id="btnNew" class="ghost">新对局</button>
@@ -81,6 +82,28 @@
       <label class="check"><input type="checkbox" id="optSar"> 纳入港澳台（香港、澳门、台湾）</label>
     </div>
     <div class="dialog-actions"><button id="btnStart" class="primary">开始 · 选择首都</button><button id="btnSetupRules" class="ghost">先看规则</button></div>
+  </div>
+</div>
+
+<!-- 城市图鉴 -->
+<div id="codexModal" class="modal hidden">
+  <div class="dialog codex">
+    <h2>城市图鉴 <small>六维属性 · 城市等级 · 特殊标签</small></h2>
+    <div class="codex-tools">
+      <input id="codexSearch" type="search" placeholder="搜索城市 / 省份…">
+      <select id="codexTier"><option value="all">全部等级</option><option value="4">T4 核心</option><option value="3">T3 重要</option><option value="2">T2 区域</option><option value="1">T1 普通</option></select>
+      <select id="codexTrait"><option value="all">全部标签</option><option value="commercial">商业中心</option><option value="hub">交通枢纽</option><option value="political">政治中心</option><option value="regional">区域中心</option><option value="barrier">天然屏障</option><option value="none">无标签</option></select>
+      <select id="codexSort"><option value="tier">按等级</option><option value="E">按经济</option><option value="D">按防御</option><option value="T">按交通</option><option value="P">按人口</option><option value="S">按战略</option><option value="L">按后勤</option><option value="name">按名称</option></select>
+      <span id="codexCount" class="hint"></span>
+      <button id="btnCodexClose" class="primary">关闭</button>
+    </div>
+    <div class="codex-scroll">
+      <table class="codex-table">
+        <thead><tr><th>城市</th><th>省份</th><th>等级</th><th>经济</th><th>防御</th><th>交通</th><th>人口</th><th>战略</th><th>后勤</th><th>标签</th><th>容量</th><th>邻接</th></tr></thead>
+        <tbody id="codexBody"></tbody>
+      </table>
+    </div>
+    <div class="hint codex-note">数值是玩法抽象，不是真实统计；未列入三沙。点击本局可参与的城市可直接选中查看。</div>
   </div>
 </div>
 

@@ -136,6 +136,8 @@
     renderMap(); renderTop(); renderPlayers(); renderRegionPanel(); renderLog(); renderBanner();
   }
   const RMAP = {}; for (const r of D.regions) RMAP[r.id] = r;
+  const CODEX = D.regions.filter((r) => r.kind !== 'sansha');
+  const codexState = { q: '', tier: 'all', trait: 'all', sort: 'tier' };
   function renderMap() {
     const v = viewer();
     for (const id in els) {
@@ -457,6 +459,54 @@
   $('#btnLook').onclick = () => $('#gameover').classList.add('hidden');
   $('#btnAgain').onclick = () => { $('#gameover').classList.add('hidden'); openSetup(); };
 
+  // ------------------------------------------------------------------ 城市图鉴
+  function openCodex() { $('#codexModal').classList.remove('hidden'); renderCodex(); }
+  function closeCodex() { $('#codexModal').classList.add('hidden'); }
+  function renderCodex() {
+    const q = codexState.q;
+    let list = CODEX.filter((r) => {
+      if (codexState.tier !== 'all' && r.tier !== +codexState.tier) return false;
+      if (codexState.trait === 'none' && r.traits.length) return false;
+      if (codexState.trait !== 'all' && codexState.trait !== 'none' && !r.traits.includes(codexState.trait)) return false;
+      if (q && !(r.name + r.short + r.prov).toLowerCase().includes(q)) return false;
+      return true;
+    });
+    const sort = codexState.sort;
+    list = list.slice().sort((a, b) => {
+      if (sort === 'name') return a.name.localeCompare(b.name, 'zh');
+      if (sort === 'tier') { if (b.tier !== a.tier) return b.tier - a.tier; if (b.attr.E !== a.attr.E) return b.attr.E - a.attr.E; return a.name.localeCompare(b.name, 'zh'); }
+      const d = b.attr[sort] - a.attr[sort];
+      if (d) return d;
+      if (b.tier !== a.tier) return b.tier - a.tier;
+      return a.name.localeCompare(b.name, 'zh');
+    });
+    const cell = (v) => `<td class="${v === 5 ? 'hi' : ''}">${v}</td>`;
+    let rows = '';
+    for (const r of list) {
+      const playable = !!G && !!graph && graph.idSet.has(r.id);
+      const dim = !!G && !playable;
+      const tcls = r.tier === 4 ? 't4' : r.tier === 3 ? 't3' : '';
+      const tags = r.traits.length ? r.traits.map((t) => `<span class="chip sp">${E.TRAIT_NAME[t] || t}</span>`).join('') : '<span class="hint">—</span>';
+      rows += `<tr data-id="${r.id}" class="${dim ? 'dim' : ''}"><td>${r.name}</td><td>${r.prov}</td><td class="${tcls}">T${r.tier}</td>`
+        + cell(r.attr.E) + cell(r.attr.D) + cell(r.attr.T) + cell(r.attr.P) + cell(r.attr.S) + cell(r.attr.L)
+        + `<td>${tags}</td><td>${r.capacity}</td><td>${r.deg}</td></tr>`;
+    }
+    $('#codexBody').innerHTML = rows || '<tr><td colspan="12" class="hint" style="padding:24px">没有匹配的城市</td></tr>';
+    $('#codexCount').textContent = `${list.length} / ${CODEX.length} 座`;
+  }
+  $('#btnCodex').onclick = openCodex;
+  $('#btnCodexClose').onclick = closeCodex;
+  $('#codexSearch').oninput = (e) => { codexState.q = e.target.value.trim().toLowerCase(); renderCodex(); };
+  $('#codexTier').onchange = (e) => { codexState.tier = e.target.value; renderCodex(); };
+  $('#codexTrait').onchange = (e) => { codexState.trait = e.target.value; renderCodex(); };
+  $('#codexSort').onchange = (e) => { codexState.sort = e.target.value; renderCodex(); };
+  $('#codexBody').onclick = (e) => {
+    const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+    if (!G || !graph) return;
+    if (!graph.idSet.has(tr.dataset.id)) return toast('该地区不参与本局（岛屿 / 未开放）', 'warn');
+    closeCodex(); selectRegion(tr.dataset.id);
+  };
+
   // ------------------------------------------------------------------ 设置 / 开始
   function openSetup() { $('#setup').classList.remove('hidden'); }
   function fillPresets() {
@@ -491,7 +541,7 @@
   $('#btnRules').onclick = () => openRules();
   $('#btnRulesClose').onclick = () => $('#rulesModal').classList.add('hidden');
   $('#btnSpecial').onclick = () => { showSpecial = !showSpecial; $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; updateLabelVisibility(); };
-  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { selectRegion(null); $('#rulesModal').classList.add('hidden'); } });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { selectRegion(null); $('#rulesModal').classList.add('hidden'); $('#codexModal').classList.add('hidden'); } });
 
   function openRules() {
     const R = E.BASE_RULES;
