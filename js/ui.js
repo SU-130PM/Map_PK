@@ -20,7 +20,21 @@
   function buildMap() {
     const layer = $('#regLayer'), mk = $('#markLayer');
     for (const r of D.regions) {
-      if (r.kind === 'sansha') continue;
+      if (r.kind === 'sansha') {
+        const dot = document.createElementNS(NS, 'circle');
+        dot.setAttribute('cx', 900); dot.setAttribute('cy', 790); dot.setAttribute('r', 5);
+        dot.setAttribute('class', 'reg n-plain inset-dot'); dot.dataset.id = r.id;
+        $('#sanshaGeom').appendChild(dot); els[r.id] = dot;
+        const g = document.createElementNS(NS, 'g');
+        const nm = text('nm', '三沙', 900, 806);
+        nm.dataset.tier = 1;
+        const cap = text('cmk', '', 900, 792);
+        const lv = text('lv', '', 900, 814);
+        const sp = text('spm', '', 900, 800);
+        g.append(nm, cap, lv, sp); $('#sanshaLabels').appendChild(g);
+        marks[r.id] = { nm, cap, lv, sp };
+        continue;
+      }
       const p = document.createElementNS(NS, 'path');
       p.setAttribute('d', r.d); p.dataset.id = r.id; p.setAttribute('class', 'reg');
       layer.appendChild(p); els[r.id] = p;
@@ -52,12 +66,13 @@
     const fsz = (8.5 / k).toFixed(2), fsm = (7.5 / k).toFixed(2);
     for (const id in marks) {
       const m = marks[id];
+      const inset = !!m.nm.closest('#sanshaLabels');
       const on = (+m.nm.dataset.tier <= maxTier || m.nm.dataset.cap === '1') && (!G || true);
       m.nm.classList.toggle('show', on);
-      m.nm.style.fontSize = fsz + 'px'; m.nm.style.display = on ? 'block' : 'none';
-      m.cap.style.fontSize = (11 / k).toFixed(2) + 'px';
-      m.lv.style.fontSize = (7 / k < 1.6 ? 1.6 : 7 / k).toFixed(2) + 'px';
-      m.sp.style.fontSize = (6.5 / k).toFixed(2) + 'px';
+      m.nm.style.fontSize = (inset ? 8.5 : 8.5 / k).toFixed(2) + 'px'; m.nm.style.display = on ? 'block' : 'none';
+      m.cap.style.fontSize = (inset ? 11 : 11 / k).toFixed(2) + 'px';
+      m.lv.style.fontSize = (inset ? 7 : (7 / k < 1.6 ? 1.6 : 7 / k)).toFixed(2) + 'px';
+      m.sp.style.fontSize = (inset ? 6.5 : 6.5 / k).toFixed(2) + 'px';
       m.lv.style.display = k >= 1.25 || m.lv.dataset.big ? 'block' : 'none';
       m.sp.style.display = showSpecial && k >= 1.7 ? 'block' : 'none';
     }
@@ -84,7 +99,7 @@
   window.addEventListener('pointerup', (e) => {
     if (!drag) return;
     const d = drag; drag = null; svg.classList.remove('dragging');
-    if (!d.moved) { const t = document.elementFromPoint(e.clientX, e.clientY); if (t && t.dataset && t.dataset.id && t.closest('#regLayer')) selectRegion(t.dataset.id); else if (t && t.closest('#map')) selectRegion(null); }
+    if (!d.moved) { const t = document.elementFromPoint(e.clientX, e.clientY); if (t && t.dataset && t.dataset.id && t.closest('#regLayer, #sanshaInset')) selectRegion(t.dataset.id); else if (t && t.closest('#map')) selectRegion(null); }
   });
   $('#zIn').onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(1.4, r.left + r.width / 2, r.top + r.height / 2); };
   $('#zOut').onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(1 / 1.4, r.left + r.width / 2, r.top + r.height / 2); };
@@ -94,7 +109,7 @@
   svg.addEventListener('mousemove', (e) => {
     if (drag && drag.moved) return;
     const t = e.target;
-    if (!t.dataset || !t.dataset.id || !t.closest('#regLayer')) return hideTip();
+    if (!t.dataset || !t.dataset.id || !t.closest('#regLayer, #sanshaInset')) return hideTip();
     showTip(t.dataset.id, e);
   });
   svg.addEventListener('mouseleave', hideTip);
@@ -136,16 +151,17 @@
     renderMap(); renderTop(); renderPlayers(); renderRegionPanel(); renderLog(); renderBanner();
   }
   const RMAP = {}; for (const r of D.regions) RMAP[r.id] = r;
-  const CODEX = D.regions.filter((r) => r.kind !== 'sansha');
+  const CODEX = D.regions;
   const codexState = { q: '', tier: 'all', trait: 'all', sort: 'tier' };
   function renderMap() {
     const v = viewer();
     for (const id in els) {
       const r = RMAP[id]; const el = els[id];
-      let c = 'reg';
+      let c = 'reg' + (r.kind === 'sansha' ? ' inset-dot' : '');
       if (!G || !graph.idSet.has(id)) c += ' off';
       else if (G.owner[id]) c += ' o-' + G.owner[id] + (G.supplied[id] || G.phase !== 'playing' ? '' : ' iso');
       else c += ' n-' + r.terrain;
+      if (r.kind === 'sansha' && id === sel) c += ' sel-dot';
       el.setAttribute('class', c + (el.classList.contains('flash-capture') ? ' flash-capture' : '') + (el.classList.contains('flash-repel') ? ' flash-repel' : ''));
       const m = marks[id];
       let capTxt = '', lvTxt = '', spTxt = '';
@@ -184,6 +200,7 @@
     // 海运渡口
     const sl = $('#seaLayer'); sl.textContent = '';
     for (const [a, b] of graph.seaPairs) {
+      if (RMAP[a].kind === 'sansha' || RMAP[b].kind === 'sansha') continue;
       const ln = document.createElementNS(NS, 'line');
       ln.setAttribute('x1', RMAP[a].lx); ln.setAttribute('y1', RMAP[a].ly); ln.setAttribute('x2', RMAP[b].lx); ln.setAttribute('y2', RMAP[b].ly); sl.appendChild(ln);
     }
@@ -577,8 +594,8 @@
     <li>战略分：首次占领 S≥3 的地区得 S-2 分（每回合最多 1 分）；政治中心每 2 回合 +1（每局最多 8 分）。省域控制每回合最多计 3 省，战略区域最多计 1 个。</li>
     <li>每个地区可一次性选择发展方向（经济/交通/防御/综合），获得属性加成与建设折扣。</li>
     <li>跨省战略区域（长三角/珠三角/京津冀/长江中游/成渝/中原/关中/滇中/河西）：补给正常地区 ≥60% 每回合 +1 区域分（不给金币）。</li>
-    <li>渡口：海南、舟山、大连–烟台需开「跨海渡口」；勾选「纳入港澳台」后港澳台自动接入海峡渡口（福州–基隆、泉州–台中、高雄–澎湖、福州–连江、厦门–金门）。</li>
-    <li>首都可从任意可参与地区中选择（勾选「纳入港澳台」后，台湾 22 县市与港澳也可选；海南/舟山需再开「跨海渡口」）；两个首都至少相隔 3 条邻接边。扩张金币成本随领土增长；后勤 L≤1 的地区扩张额外 +1 金币。</li></ul>
+    <li>渡口：海南、舟山、三沙、大连–烟台需开「跨海渡口」；三沙经三亚–三沙进入（不可作首都）；勾选「纳入港澳台」后港澳台自动接入海峡渡口（福州–基隆、泉州–台中、高雄–澎湖、福州–连江、厦门–金门）。</li>
+    <li>首都可从任意可参与地区中选择（勾选「纳入港澳台」后，台湾 22 县市与港澳也可选；海南/舟山需再开「跨海渡口」；三沙除外）；两个首都至少相隔 3 条邻接边。扩张金币成本随领土增长；后勤 L≤1 的地区扩张额外 +1 金币。</li></ul>
     <h3>版本</h3>
     <p><b>V1.0</b> 即原始规则。模拟对战发现它先手几乎必胜且进攻很难成功，所以提供两个修正版：<b>V1.1</b> 进攻方支援最多算 3；<b>V1.2</b> 再加“后手首回合 +1 AP”与“落后 12 分以上 +1 AP”。详见 README。</p>`;
     $('#rulesModal').classList.remove('hidden');

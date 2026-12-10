@@ -53,6 +53,14 @@ select{font:inherit;background:var(--panel2);color:var(--text);border:1px solid 
 .hl.cap{stroke:#ffe27a;stroke-width:2px;stroke-dasharray:4 3;fill:#ffe27a22}
 #seaLayer line{stroke:#9fd3ff;stroke-width:1.4px;stroke-dasharray:4 4;vector-effect:non-scaling-stroke;opacity:.9}
 #markLayer text{text-anchor:middle;dominant-baseline:central;font-family:inherit;paint-order:stroke;stroke:#0008;stroke-width:.25em;stroke-linejoin:round}
+#sanshaInset .inset-box{fill:#0d1520cc;stroke:var(--line);stroke-width:1px;pointer-events:none}
+#sanshaInset .inset-title{fill:var(--mute);font-size:10px;text-anchor:middle;letter-spacing:1px;pointer-events:none}
+#sanshaInset .inset-sub{fill:var(--mute);font-size:8px;text-anchor:middle;pointer-events:none}
+#sanshaLabels{pointer-events:none}
+#sanshaLabels text{text-anchor:middle;dominant-baseline:central;font-family:inherit;paint-order:stroke;stroke:#0008;stroke-width:.25em;stroke-linejoin:round}
+.inset-dot{cursor:pointer}
+.inset-dot.sel-dot{stroke:#ffe27a!important;stroke-width:2.2px!important}
+.inset-dot.off{fill:#5b6672}
 .nm{fill:#1a2430;stroke:#fff9!important;stroke-width:.12em!important;font-weight:600;display:none}
 .nm.show{display:block}
 .cmk{fill:#ffe27a;stroke:#000b!important;stroke-width:.2em!important}

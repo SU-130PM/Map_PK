@@ -35,6 +35,13 @@
         <g id="seaLayer" pointer-events="none"></g>
         <g id="markLayer" pointer-events="none"></g>
       </g>
+      <g id="sanshaInset">
+        <rect x="820" y="742" width="160" height="92" rx="8" class="inset-box"/>
+        <text x="900" y="758" class="inset-title">南海诸岛 · 三沙</text>
+        <g id="sanshaGeom"></g>
+        <g id="sanshaLabels"></g>
+        <text x="900" y="826" class="inset-sub">三亚—三沙 · 海运</text>
+      </g>
     </svg>
     <div id="banner" class="banner hidden"></div>
     <div id="toasts"></div>
@@ -78,7 +85,7 @@
       <label>先后手
         <select id="optFirst"><option value="random">随机</option><option value="red">红方先手</option><option value="blue">蓝方先手</option></select>
       </label>
-      <label class="check"><input type="checkbox" id="optSea"> 开启跨海渡口（海南、舟山：湛江–海口、宁波/上海–舟山；另含大连–烟台）</label>
+      <label class="check"><input type="checkbox" id="optSea"> 开启跨海渡口（海南、舟山、三沙：湛江–海口、宁波/上海–舟山、三亚–三沙；另含大连–烟台）</label>
       <label class="check"><input type="checkbox" id="optSar"> 纳入港澳台（香港、澳门、台湾 22 县市；自动接入海峡渡口）</label>
     </div>
     <div class="dialog-actions"><button id="btnStart" class="primary">开始 · 选择首都</button><button id="btnSetupRules" class="ghost">先看规则</button></div>
@@ -103,7 +110,7 @@
         <tbody id="codexBody"></tbody>
       </table>
     </div>
-    <div class="hint codex-note">数值是玩法抽象，不是真实统计；未列入三沙。点击本局可参与的城市可直接选中查看。</div>
+    <div class="hint codex-note">数值是玩法抽象，不是真实统计；三沙为右下角“南海诸岛”小图。点击本局可参与的城市可直接选中查看。</div>
   </div>
 </div>
 
