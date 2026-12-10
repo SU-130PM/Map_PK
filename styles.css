@@ -57,7 +57,15 @@ select{font:inherit;background:var(--panel2);color:var(--text);border:1px solid 
 .sansha-inset:hover{border-color:#4d6a8a;background:#16212df0}
 .sansha-inset.active{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold),0 6px 22px #0008}
 .sansha-inset.off{opacity:.5}
-.sansha-head{font-size:12px;font-weight:600;letter-spacing:.5px;color:var(--text);white-space:nowrap}
+.sansha-head{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;letter-spacing:.5px;color:var(--text);white-space:nowrap}
+.sansha-owner{margin-left:auto;font-size:10px;font-weight:400;color:var(--mute)}
+.sansha-inset.o-red{background:linear-gradient(135deg,#3a1418e6,#0d1520e0)}
+.sansha-inset.o-blue{background:linear-gradient(135deg,#101f3ae6,#0d1520e0)}
+.sansha-inset.o-red .sansha-head{color:#ffb3b5}
+.sansha-inset.o-blue .sansha-head{color:#a9c6ff}
+.sansha-inset.o-red .sansha-owner{color:#ff9a9d}
+.sansha-inset.o-blue .sansha-owner{color:#8cbaff}
+.sansha-inset.capital .sansha-dot{box-shadow:0 0 0 2px var(--gold),0 0 8px #f2c14e88}
 .sansha-body{display:flex;align-items:center;gap:7px;height:26px}
 .sansha-chain{display:flex;align-items:center;gap:3px}
 .sansha-chain i{width:4px;height:4px;border-radius:50%;background:var(--mute);display:block}

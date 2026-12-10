@@ -272,7 +272,6 @@
     if (s.phase !== 'pick') return '现在不是选择首都阶段';
     if (s.current !== p) return '还没轮到该玩家';
     if (!s.g.idSet.has(id)) return '该地区不参与本局（岛屿/未开放）';
-    if (info(s, id).kind === 'sansha') return '三沙是南海前哨，不能作为首都';
     if (s.owner[id]) return '该地区已被占据';
     if (s.rules.capitalPool && s.g.data.capitalPool && !s.g.data.capitalPool.some((c) => c.id === id)) return '竞技首都池：只能从候选城市中选择';
     const other = s.players[OPP[p]].capital;

@@ -171,7 +171,11 @@
       card.classList.toggle('off', !active);
       card.classList.toggle('active', sel === sid);
       const o = G && G.owner[sid];
+      const cap = !!(o && G.players[o].capital === sid);
       card.classList.toggle('o-red', o === 'red'); card.classList.toggle('o-blue', o === 'blue');
+      card.classList.toggle('capital', cap);
+      const ownerEl = $('#sanshaOwner');
+      if (ownerEl) { ownerEl.textContent = o ? PN[o] + (cap ? ' ★' : '') : '中立'; ownerEl.className = 'sansha-owner' + (o ? ' ' + o : ''); }
     }
     renderHighlights();
     updateLabelVisibility();
@@ -592,8 +596,8 @@
     <li>战略分：首次占领 S≥3 的地区得 S-2 分（每回合最多 1 分）；政治中心每 2 回合 +1（每局最多 8 分）。省域控制每回合最多计 3 省，战略区域最多计 1 个。</li>
     <li>每个地区可一次性选择发展方向（经济/交通/防御/综合），获得属性加成与建设折扣。</li>
     <li>跨省战略区域（长三角/珠三角/京津冀/长江中游/成渝/中原/关中/滇中/河西）：补给正常地区 ≥60% 每回合 +1 区域分（不给金币）。</li>
-    <li>渡口：海南、舟山、三沙、大连–烟台需开「跨海渡口」；三沙经三亚–三沙进入（不可作首都）；勾选「纳入港澳台」后港澳台自动接入海峡渡口（福州–基隆、泉州–台中、高雄–澎湖、福州–连江、厦门–金门）。</li>
-    <li>首都可从任意可参与地区中选择（勾选「纳入港澳台」后，台湾 22 县市与港澳也可选；海南/舟山需再开「跨海渡口」；三沙除外）；两个首都至少相隔 3 条邻接边。扩张金币成本随领土增长；后勤 L≤1 的地区扩张额外 +1 金币。</li></ul>
+    <li>渡口：海南、舟山、三沙、大连–烟台需开「跨海渡口」；三沙经三亚–三沙进入（可作首都，先扩张三亚）；勾选「纳入港澳台」后港澳台自动接入海峡渡口（福州–基隆、泉州–台中、高雄–澎湖、福州–连江、厦门–金门）。</li>
+    <li>首都可从任意可参与地区中选择（勾选「纳入港澳台」后，台湾 22 县市与港澳也可选；海南/舟山需再开「跨海渡口」）；两个首都至少相隔 3 条邻接边。扩张金币成本随领土增长；后勤 L≤1 的地区扩张额外 +1 金币。</li></ul>
     <h3>版本</h3>
     <p><b>V1.0</b> 即原始规则。模拟对战发现它先手几乎必胜且进攻很难成功，所以提供两个修正版：<b>V1.1</b> 进攻方支援最多算 3；<b>V1.2</b> 再加“后手首回合 +1 AP”与“落后 12 分以上 +1 AP”。详见 README。</p>`;
     $('#rulesModal').classList.remove('hidden');
