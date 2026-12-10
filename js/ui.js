@@ -224,7 +224,7 @@
     const b = $('#banner');
     if (!G) return b.classList.add('hidden');
     let t = '';
-    if (G.phase === 'pick') t = `${PN[G.current]}请点击地图选择首都（${G.rules.capitalPool ? '只能从黄色虚线标出的 9 个候选城市中选；' : ''}两个首都至少相隔 ${G.rules.capitalMinDistance} 条邻接边，不能选孤岛）`;
+    if (G.phase === 'pick') t = `${PN[G.current]}请点击地图选择首都（${G.rules.capitalPool ? '只能从黄色虚线标出的候选城市中选；' : ''}两个首都至少相隔 ${G.rules.capitalMinDistance} 条邻接边；未参与本局的岛屿不可选）`;
     else if (G.phase === 'playing' && G.mustChoose) t = `${PN[G.mustChoose]}首都已失守，请在己方领土中选择新首都`;
     if (t && ctrl[G.current] === 'ai') t = `${PN[G.current]}（AI）正在思考…`;
     b.textContent = t; b.classList.toggle('hidden', !t);
@@ -527,7 +527,7 @@
     <li>战略分：首次占领 S≥3 的地区得 S-2 分（每回合最多 1 分）；政治中心每 2 回合 +1（每局最多 8 分）。省域控制每回合最多计 3 省，战略区域最多计 1 个。</li>
     <li>每个地区可一次性选择发展方向（经济/交通/防御/综合），获得属性加成与建设折扣。</li>
     <li>跨省战略区域（长三角/珠三角/京津冀/长江中游/成渝/中原/关中/滇中/河西）：补给正常地区 ≥60% 每回合 +1 区域分（不给金币）。</li>
-    <li>首都在竞技候选池（东部/中部/西部各 3 个）中选。扩张金币成本随领土增长；后勤 L≤1 的地区扩张额外 +1 金币。</li></ul>
+    <li>首都可从任意可参与地区中选择（开启跨海渡口/港澳台后，对应岛屿城市也可选）；两个首都至少相隔 3 条邻接边。扩张金币成本随领土增长；后勤 L≤1 的地区扩张额外 +1 金币。</li></ul>
     <h3>版本</h3>
     <p><b>V1.0</b> 即原始规则。模拟对战发现它先手几乎必胜且进攻很难成功，所以提供两个修正版：<b>V1.1</b> 进攻方支援最多算 3；<b>V1.2</b> 再加“后手首回合 +1 AP”与“落后 12 分以上 +1 AP”。详见 README。</p>`;
     $('#rulesModal').classList.remove('hidden');

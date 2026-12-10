@@ -41,7 +41,7 @@
   const PRESETS = {
     v10: { label: 'V1.0 原始规则', desc: '严格按《山河对弈》V1.0 文档执行。', rules: {} },
     v11: { label: 'V1.1 包围修正', desc: '在 V1.0 基础上：进攻方的“支援”最多计 3 个相邻补给地区（防守方仍为 2）。必须包围目标才能突破；防守方靠建设和地形反制。', rules: { atkSupportCap: 3 } },
-    v20: { label: 'V2.0 城市特色', desc: '六维属性（经济/防御/交通/人口/战略/后勤）、城市等级 T1~T4、商业/交通/防御设施、特殊标签、发展方向、跨省战略区域。战斗 A=5+交通支援+围攻，D=4+天然+工事+邻接支援（防御加成合计上限 +4）；S 决定首占战略分，省域/区域/战略分设上限。', rules: { city: true, capitalPool: true, expandScale: 8, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 } },
+    v20: { label: 'V2.0 城市特色', desc: '六维属性（经济/防御/交通/人口/战略/后勤）、城市等级 T1~T4、商业/交通/防御设施、特殊标签、发展方向、跨省战略区域。战斗 A=5+交通支援+围攻，D=4+天然+工事+邻接支援（防御加成合计上限 +4）；S 决定首占战略分，省域/区域/战略分设上限。首都可从任意可参与地区中选择。', rules: { city: true, capitalPool: false, expandScale: 8, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 } },
     v12: { label: 'V1.2 平衡修正', desc: 'V1.1 基础上再加两条：后手方第 1 回合多 1 AP（补偿先手节奏）；总积分落后对手 12 分以上的一方，行动阶段多 1 AP（反制滚雪球）。', rules: { atkSupportCap: 3, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 } },
   };
   function makeRules(presetKey) {
@@ -269,9 +269,9 @@
   function capitalCheck(s, p, id) {
     if (s.phase !== 'pick') return '现在不是选择首都阶段';
     if (s.current !== p) return '还没轮到该玩家';
-    if (!s.g.landMain.has(id) || !s.g.idSet.has(id)) return '首都必须是大陆上的可参与地区（不能选孤岛）';
+    if (!s.g.idSet.has(id)) return '该地区不参与本局（岛屿/未开放）';
     if (s.owner[id]) return '该地区已被占据';
-    if (s.rules.capitalPool && s.g.data.capitalPool && !s.g.data.capitalPool.some((c) => c.id === id)) return '竞技首都池：只能从 9 个候选城市中选择（东部经济 / 中部交通 / 西部防御各 3 个）';
+    if (s.rules.capitalPool && s.g.data.capitalPool && !s.g.data.capitalPool.some((c) => c.id === id)) return '竞技首都池：只能从候选城市中选择';
     const other = s.players[OPP[p]].capital;
     if (other && distance(s.g, id, other, s.rules.capitalMinDistance - 1) < s.rules.capitalMinDistance) return `两个首都之间至少相隔 ${s.rules.capitalMinDistance} 条邻接边`;
     return null;
