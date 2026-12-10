@@ -57,6 +57,7 @@
 | `scripts/simulate.mjs` | 全城自由选都的 AI 对 AI 模拟：`node scripts/simulate.mjs 200 v20` |
 | `scripts/diag.mjs` | 固定两座首都的快速对照诊断 |
 | `scripts/capital-test.mjs` | 首都候选单挑测试：`node scripts/capital-test.mjs 30 合肥` |
+| `scripts/combat-diag.mjs` | V2.0 攻防样本诊断：`node scripts/combat-diag.mjs 40`（前线目标可攻率、防御分布、围攻后可攻率） |
 
 ## 平衡性模拟结果（AI 对 AI，交换先后手）
 
