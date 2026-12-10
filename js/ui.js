@@ -20,21 +20,7 @@
   function buildMap() {
     const layer = $('#regLayer'), mk = $('#markLayer');
     for (const r of D.regions) {
-      if (r.kind === 'sansha') {
-        const dot = document.createElementNS(NS, 'circle');
-        dot.setAttribute('cx', 900); dot.setAttribute('cy', 790); dot.setAttribute('r', 5);
-        dot.setAttribute('class', 'reg n-plain inset-dot'); dot.dataset.id = r.id;
-        $('#sanshaGeom').appendChild(dot); els[r.id] = dot;
-        const g = document.createElementNS(NS, 'g');
-        const nm = text('nm', '三沙', 900, 806);
-        nm.dataset.tier = 1;
-        const cap = text('cmk', '', 900, 792);
-        const lv = text('lv', '', 900, 814);
-        const sp = text('spm', '', 900, 800);
-        g.append(nm, cap, lv, sp); $('#sanshaLabels').appendChild(g);
-        marks[r.id] = { nm, cap, lv, sp };
-        continue;
-      }
+      if (r.kind === 'sansha') continue;
       const p = document.createElementNS(NS, 'path');
       p.setAttribute('d', r.d); p.dataset.id = r.id; p.setAttribute('class', 'reg');
       layer.appendChild(p); els[r.id] = p;
@@ -66,13 +52,12 @@
     const fsz = (8.5 / k).toFixed(2), fsm = (7.5 / k).toFixed(2);
     for (const id in marks) {
       const m = marks[id];
-      const inset = !!m.nm.closest('#sanshaLabels');
       const on = (+m.nm.dataset.tier <= maxTier || m.nm.dataset.cap === '1') && (!G || true);
       m.nm.classList.toggle('show', on);
-      m.nm.style.fontSize = (inset ? 8.5 : 8.5 / k).toFixed(2) + 'px'; m.nm.style.display = on ? 'block' : 'none';
-      m.cap.style.fontSize = (inset ? 11 : 11 / k).toFixed(2) + 'px';
-      m.lv.style.fontSize = (inset ? 7 : (7 / k < 1.6 ? 1.6 : 7 / k)).toFixed(2) + 'px';
-      m.sp.style.fontSize = (inset ? 6.5 : 6.5 / k).toFixed(2) + 'px';
+      m.nm.style.fontSize = fsz + 'px'; m.nm.style.display = on ? 'block' : 'none';
+      m.cap.style.fontSize = (11 / k).toFixed(2) + 'px';
+      m.lv.style.fontSize = (7 / k < 1.6 ? 1.6 : 7 / k).toFixed(2) + 'px';
+      m.sp.style.fontSize = (6.5 / k).toFixed(2) + 'px';
       m.lv.style.display = k >= 1.25 || m.lv.dataset.big ? 'block' : 'none';
       m.sp.style.display = showSpecial && k >= 1.7 ? 'block' : 'none';
     }
@@ -157,11 +142,10 @@
     const v = viewer();
     for (const id in els) {
       const r = RMAP[id]; const el = els[id];
-      let c = 'reg' + (r.kind === 'sansha' ? ' inset-dot' : '');
+      let c = 'reg';
       if (!G || !graph.idSet.has(id)) c += ' off';
       else if (G.owner[id]) c += ' o-' + G.owner[id] + (G.supplied[id] || G.phase !== 'playing' ? '' : ' iso');
       else c += ' n-' + r.terrain;
-      if (r.kind === 'sansha' && id === sel) c += ' sel-dot';
       el.setAttribute('class', c + (el.classList.contains('flash-capture') ? ' flash-capture' : '') + (el.classList.contains('flash-repel') ? ' flash-repel' : ''));
       const m = marks[id];
       let capTxt = '', lvTxt = '', spTxt = '';
@@ -180,6 +164,15 @@
       m.nm.style.fill = G && G.owner[id] ? '#fff' : '#1a2430';
     }
     // 未知敌方等级显示 ？
+    const card = $('#sanshaInset');
+    if (card) {
+      const sid = '460300';
+      const active = !!(G && graph && graph.idSet.has(sid));
+      card.classList.toggle('off', !active);
+      card.classList.toggle('active', sel === sid);
+      const o = G && G.owner[sid];
+      card.classList.toggle('o-red', o === 'red'); card.classList.toggle('o-blue', o === 'blue');
+    }
     renderHighlights();
     updateLabelVisibility();
   }
@@ -557,6 +550,11 @@
   $('#btnSetupRules').onclick = () => openRules();
   $('#btnRules').onclick = () => openRules();
   $('#btnRulesClose').onclick = () => $('#rulesModal').classList.add('hidden');
+  $('#sanshaInset').onclick = () => {
+    if (!G || !graph) return;
+    if (!graph.idSet.has('460300')) return toast('三沙需要先开启「跨海渡口」', 'warn');
+    selectRegion('460300');
+  };
   $('#btnSpecial').onclick = () => { showSpecial = !showSpecial; $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; updateLabelVisibility(); };
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { selectRegion(null); $('#rulesModal').classList.add('hidden'); $('#codexModal').classList.add('hidden'); } });
 

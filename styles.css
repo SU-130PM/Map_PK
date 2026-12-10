@@ -53,14 +53,21 @@ select{font:inherit;background:var(--panel2);color:var(--text);border:1px solid 
 .hl.cap{stroke:#ffe27a;stroke-width:2px;stroke-dasharray:4 3;fill:#ffe27a22}
 #seaLayer line{stroke:#9fd3ff;stroke-width:1.4px;stroke-dasharray:4 4;vector-effect:non-scaling-stroke;opacity:.9}
 #markLayer text{text-anchor:middle;dominant-baseline:central;font-family:inherit;paint-order:stroke;stroke:#0008;stroke-width:.25em;stroke-linejoin:round}
-#sanshaInset .inset-box{fill:#0d1520cc;stroke:var(--line);stroke-width:1px;pointer-events:none}
-#sanshaInset .inset-title{fill:var(--mute);font-size:10px;text-anchor:middle;letter-spacing:1px;pointer-events:none}
-#sanshaInset .inset-sub{fill:var(--mute);font-size:8px;text-anchor:middle;pointer-events:none}
-#sanshaLabels{pointer-events:none}
-#sanshaLabels text{text-anchor:middle;dominant-baseline:central;font-family:inherit;paint-order:stroke;stroke:#0008;stroke-width:.25em;stroke-linejoin:round}
-.inset-dot{cursor:pointer}
-.inset-dot.sel-dot{stroke:#ffe27a!important;stroke-width:2.2px!important}
-.inset-dot.off{fill:#5b6672}
+.sansha-inset{position:absolute;right:14px;bottom:14px;width:178px;padding:8px 10px;border-radius:10px;background:#0d1520e0;border:1px solid var(--line);box-shadow:0 6px 22px #0008;cursor:pointer;z-index:4;transition:.15s;user-select:none}
+.sansha-inset:hover{border-color:#4d6a8a;background:#16212df0}
+.sansha-inset.active{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold),0 6px 22px #0008}
+.sansha-inset.off{opacity:.5}
+.sansha-head{font-size:12px;font-weight:600;letter-spacing:.5px;color:var(--text);white-space:nowrap}
+.sansha-body{display:flex;align-items:center;gap:7px;height:26px}
+.sansha-chain{display:flex;align-items:center;gap:3px}
+.sansha-chain i{width:4px;height:4px;border-radius:50%;background:var(--mute);display:block}
+.sansha-chain i:nth-child(2){width:6px;height:6px;background:#c6d2df}
+.sansha-chain i:nth-child(4){width:5px;height:5px;background:#c6d2df}
+.sansha-note{font-size:10px;color:var(--mute);white-space:nowrap}
+.sansha-dot{width:9px;height:9px;border-radius:50%;background:var(--mute);margin-left:auto;box-shadow:0 0 0 2px #ffffff14}
+.sansha-inset.o-red .sansha-dot{background:var(--red)}
+.sansha-inset.o-blue .sansha-dot{background:var(--blue)}
+.sansha-foot{font-size:10px;color:var(--mute);border-top:1px dashed #ffffff18;padding-top:4px;margin-top:2px;white-space:nowrap}
 .nm{fill:#1a2430;stroke:#fff9!important;stroke-width:.12em!important;font-weight:600;display:none}
 .nm.show{display:block}
 .cmk{fill:#ffe27a;stroke:#000b!important;stroke-width:.2em!important}
