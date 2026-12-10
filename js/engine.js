@@ -66,12 +66,14 @@
       if (!allowed(r)) continue;
       for (const n of r.nb) if (allowed(R[n])) land[r.id].push(n);
     }
+    // 海运渡口：opts.sea 开启全部；仅纳入港澳台时，港澳台相关渡口自动生效
+    const useSea = (a, b) => opts.sea || (opts.sar && (R[a].kind === 'sar' || R[b].kind === 'sar'));
     for (const [a, b] of data.seaLinks) {
-      if (!allowed(R[a]) || !allowed(R[b])) continue;
+      if (!allowed(R[a]) || !allowed(R[b]) || !useSea(a, b)) continue;
       sea[a].push(b); sea[b].push(a);
     }
     const nb = {};
-    for (const r of data.regions) nb[r.id] = opts.sea ? Array.from(new Set(land[r.id].concat(sea[r.id]))) : land[r.id].slice();
+    for (const r of data.regions) nb[r.id] = Array.from(new Set(land[r.id].concat(sea[r.id])));
     // 主陆地连通块（以北京为起点，仅陆地；首都只能选在这里）
     const start = data.regions.find((r) => r.short === '北京').id;
     const bfs = (adj) => { const seen = new Set([start]); const q = [start]; while (q.length) { const c = q.pop(); for (const n of adj[c]) if (!seen.has(n)) { seen.add(n); q.push(n); } } return seen; };
@@ -82,7 +84,7 @@
     for (const p of data.provinces) provinces[p.id] = Object.assign({ ids: [], controllable: false }, p);
     for (const id of ids) provinces[R[id].pid].ids.push(id);
     for (const p of Object.values(provinces)) p.controllable = !p.muni && !p.sar && p.ids.length >= 2;
-    return { data, R, ids, idSet: playableSet, nb, landMain, provinces, opts: { sea: !!opts.sea, sar: !!opts.sar }, seaPairs: opts.sea ? data.seaLinks.filter(([a, b]) => playableSet.has(a) && playableSet.has(b)) : [] };
+    return { data, R, ids, idSet: playableSet, nb, landMain, provinces, opts: { sea: !!opts.sea, sar: !!opts.sar }, seaPairs: data.seaLinks.filter(([a, b]) => playableSet.has(a) && playableSet.has(b) && useSea(a, b)) };
   }
 
   function distance(g, a, b, limit) {

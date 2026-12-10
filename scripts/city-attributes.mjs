@@ -45,7 +45,7 @@ export function assignAttributes(regions) {
     r.attr = { E: clamp(E), D, T: Tr, P: clamp(P), S, L: Lg };
   }
   // 城市等级：T4 手工，其余按综合分位数
-  const base = regions.filter((r) => r.kind === 'normal');
+  const base = regions.filter((r) => r.kind !== 'sansha');
   const score = (r) => r.attr.E * 1.2 + r.attr.T + r.attr.S + r.attr.P * 0.5;
   const sorted = base.slice().sort((a, b) => score(b) - score(a));
   const n = sorted.length;

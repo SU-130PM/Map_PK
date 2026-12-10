@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 生成游戏数据 data/game-data.js
  * - 输入：data/china-data.js（复制自 China_map_paint 的地级 TopoJSON，边界已拓扑清理）
  * - 邻接：由 TopoJSON 中“共享边界弧段”推导（只有真实线段接壤才算相邻，仅角点相接不算）
@@ -17,6 +17,7 @@ const topojson = require(path.join(ROOT, 'vendor', 'topojson-client.min.js'));
 globalThis.window = {};
 new Function('window', fs.readFileSync(path.join(ROOT, 'data', 'china-data.js'), 'utf8'))(globalThis.window);
 const D = globalThis.window.CHINA_MAP_DATA;
+const TW_TOPO = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'taiwan-counties.topo.json'), 'utf8'));
 
 const topo = D.prefecturesTopo;
 const objKey = Object.keys(topo.objects)[0];
@@ -160,6 +161,55 @@ for (const nm of ['舟山']) {
   for (const id of r.nb) { const o = regions.find((x) => x.id === id); o.nb = o.nb.filter((v) => v !== r.id); }
   r.nb = [];
 }
+// 台湾省：用 g0v/twgeojson 的 22 个县市边界替换单一省级单元（桃园按现行区划称桃园市）
+const TW_INFO = {
+  '台北市': { name: '台北市', short: '台北', terrain: 'hill', coast: false },
+  '新北市': { name: '新北市', short: '新北', terrain: 'hill', coast: true },
+  '桃園縣': { name: '桃园市', short: '桃园', terrain: 'hill', coast: true },
+  '台中市': { name: '台中市', short: '台中', terrain: 'hill', coast: true },
+  '台南市': { name: '台南市', short: '台南', terrain: 'plain', coast: true },
+  '高雄市': { name: '高雄市', short: '高雄', terrain: 'hill', coast: true },
+  '基隆市': { name: '基隆市', short: '基隆', terrain: 'hill', coast: true },
+  '新竹市': { name: '新竹市', short: '新竹市', terrain: 'plain', coast: true },
+  '嘉義市': { name: '嘉义市', short: '嘉义市', terrain: 'plain', coast: false },
+  '新竹縣': { name: '新竹县', short: '新竹县', terrain: 'hill', coast: true },
+  '苗栗縣': { name: '苗栗县', short: '苗栗', terrain: 'hill', coast: true },
+  '彰化縣': { name: '彰化县', short: '彰化', terrain: 'plain', coast: true },
+  '南投縣': { name: '南投县', short: '南投', terrain: 'mountain', coast: false },
+  '雲林縣': { name: '云林县', short: '云林', terrain: 'plain', coast: true },
+  '嘉義縣': { name: '嘉义县', short: '嘉义县', terrain: 'hill', coast: true },
+  '屏東縣': { name: '屏东县', short: '屏东', terrain: 'hill', coast: true },
+  '宜蘭縣': { name: '宜兰县', short: '宜兰', terrain: 'plain', coast: true },
+  '花蓮縣': { name: '花莲县', short: '花莲', terrain: 'mountain', coast: true },
+  '台東縣': { name: '台东县', short: '台东', terrain: 'mountain', coast: true },
+  '澎湖縣': { name: '澎湖县', short: '澎湖', terrain: 'plain', coast: true },
+  '金門縣': { name: '金门县', short: '金门', terrain: 'plain', coast: true },
+  '連江縣': { name: '连江县', short: '连江', terrain: 'hill', coast: true },
+};
+function buildTaiwanRegions() {
+  const twObj = TW_TOPO.objects.layer1;
+  const features = topojson.feature(TW_TOPO, twObj).features;
+  const nb = topojson.neighbors(twObj.geometries);
+  const ids = features.map((f) => String(f.properties.COUNTYSN));
+  const project = (a) => (typeof a[0] === 'number'
+    ? (() => { const [x, y] = albers(a[0], a[1]); return [(x - minX) * S, (y - minY) * S]; })()
+    : a.map(project));
+  return features.map((f, i) => {
+    const info = TW_INFO[f.properties.COUNTYNAME];
+    if (!info) throw new Error('未知台湾县市：' + f.properties.COUNTYNAME);
+    const g = { type: f.geometry.type, coordinates: project(f.geometry.coordinates) };
+    const lp = labelPoint(g);
+    return {
+      id: ids[i], name: info.name, short: info.short, pid: '710000', prov: '台湾省',
+      terrain: info.terrain, provCap: info.short === '台北', coast: info.coast, hub: HUBS.has(info.short),
+      center: null, direct: false, d: pathOf(g), lx: lp.x, ly: lp.y, area: lp.area,
+      nb: nb[i].map((j) => ids[j]).sort(), kind: 'sar',
+    };
+  });
+}
+const twIdx = regions.findIndex((r) => r.pid === '710000');
+if (twIdx < 0) throw new Error('找不到台湾省单元');
+regions.splice(twIdx, 1, ...buildTaiwanRegions());
 const byShort = new Map(regions.map((r) => [r.short, r]));
 const seaLinks = SEA_LINKS.map(([a, b]) => [byShort.get(a)?.id, byShort.get(b)?.id]).filter(([a, b]) => a && b);
 
@@ -190,7 +240,7 @@ const symErr = regions.filter((r) => r.nb.some((id) => !regions.find((x) => x.id
 console.log(JSON.stringify({ ...stats, isolated, symErr: symErr.length, WIDTH, H }, null, 1));
 
 const out = {
-  meta: { generatedAt: new Date().toISOString(), source: D.meta.source, note: '邻接关系由地级边界共享弧段自动推导；地形/省会/沿海/枢纽见 scripts/tables.mjs。仅供游戏演示。' },
+  meta: { generatedAt: new Date().toISOString(), source: D.meta.source, note: '邻接关系由地级边界共享弧段自动推导；地形/省会/沿海/枢纽见 scripts/tables.mjs；台湾省为 22 个县市（边界来自 g0v/twgeojson 的简化 TopoJSON）。仅供游戏演示。' },
   width: WIDTH, height: H,
   provinces: [...provinces.values()],
   regions, seaLinks, provMesh, outline, zones, capitalPool: pool,
