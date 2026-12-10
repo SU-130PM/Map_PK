@@ -156,6 +156,7 @@
           if (!G.claimed[id]) spTxt = (r.provCap ? '◆' : '') + (r.coast ? '≈' : '') + (r.hub ? '⬡' : '');
         }
         if (!li) m.lv.dataset.big = '';
+        if (G.rules.city) { const f = G.fac[id]; const fx = (f.com ? '商' : '') + (f.tr ? '交'.repeat(f.tr) : ''); if (fx) { lvTxt += (lvTxt ? ' ' : '') + fx; m.lv.dataset.big = '1'; } }
       } else m.lv.dataset.big = '';
       m.cap.textContent = ''; m.nm.textContent = (capTxt ? '★' : '') + r.short; m.nm.dataset.cap = capTxt ? '1' : ''; m.lv.textContent = lvTxt; m.sp.textContent = spTxt;
       m.nm.style.fill = G && G.owner[id] ? '#fff' : '#1a2430';
@@ -176,6 +177,7 @@
       }
     }
     if (humanTurn() && G.phase === 'playing' && G.mustChoose === G.current) for (const id of E.ownedIds(G, G.current)) add(id, 'cap');
+    if (G.phase === 'pick' && G.rules.capitalPool && G.g.data.capitalPool) for (const c of G.g.data.capitalPool) if (!G.owner[c.id]) add(c.id, 'cap');
     if (sel && graph.idSet.has(sel)) add(sel, 'sel');
     // 海运渡口
     const sl = $('#seaLayer'); sl.textContent = '';
@@ -210,7 +212,8 @@
         <div class="hd"><b>${PN[p]}</b><span class="tag">${ctrl[p] === 'ai' ? 'AI' : '玩家'} · ${G.first === p ? '先手' : '后手'}</span><span class="big" title="总分 = 领土 + 区域 + 战略">${sc.total}</span></div>
         <div class="row"><span>领土 <b>${sc.s1}</b></span><span>区域分 <b>${sc.s2}</b></span><span>战略分 <b>${sc.s3}</b></span></div>
         <div class="row"><span>金币 <b>${pl.gold}</b>/${G.rules.goldCap}</span><span>首都 <b>${cap}</b></span><span>省域 <b>${E.provinceControl(G, p).length}</b></span></div>
-        ${active && G.phase === 'playing' ? `<div class="row"><span>行动力 ${pips(pl.ap, apTotal, G.rules.ap)}</span></div>` : ''}</div>`;
+        ${active && G.phase === 'playing' ? `<div class="row"><span>行动力 ${pips(pl.ap, apTotal, G.rules.ap)}</span></div>` : ''}
+        ${G.rules.city && G.phase !== 'pick' ? `<div class="row"><span>每回合收入 <b>+${E.cityIncome(G, p).income}</b>（城市产出 ${E.cityIncome(G, p).output}/${G.rules.cityOutputCap}）</span><span>战略区域 <b>${(pl.zones || []).length}</b></span></div>` : ''}</div>`;
     }
     box.innerHTML = h;
     const L = G.lead;
@@ -221,7 +224,7 @@
     const b = $('#banner');
     if (!G) return b.classList.add('hidden');
     let t = '';
-    if (G.phase === 'pick') t = `${PN[G.current]}请点击地图选择首都（两个首都至少相隔 ${G.rules.capitalMinDistance} 条邻接边，不能选孤岛）`;
+    if (G.phase === 'pick') t = `${PN[G.current]}请点击地图选择首都（${G.rules.capitalPool ? '只能从黄色虚线标出的 9 个候选城市中选；' : ''}两个首都至少相隔 ${G.rules.capitalMinDistance} 条邻接边，不能选孤岛）`;
     else if (G.phase === 'playing' && G.mustChoose) t = `${PN[G.mustChoose]}首都已失守，请在己方领土中选择新首都`;
     if (t && ctrl[G.current] === 'ai') t = `${PN[G.current]}（AI）正在思考…`;
     b.textContent = t; b.classList.toggle('hidden', !t);
@@ -241,12 +244,14 @@
     let h = `<div class="rp-title">${r.name}<small>${r.prov}</small></div>`;
     if (!ok) { box.innerHTML = h + '<div class="hint">该地区不参与本局（海岛 / 港澳台 / 未开放跨海）。</div>'; return; }
     const o = G.owner[sel];
-    h += chip('t-' + r.terrain, E.TERRAIN_NAME[r.terrain] + ' 防+' + G.rules.terrain[r.terrain]);
+    h += chip('t-' + r.terrain, E.TERRAIN_NAME[r.terrain] + (G.rules.city ? '' : ' 防+' + G.rules.terrain[r.terrain]));
+    if (G.rules.city) h += chip('', 'T' + r.tier + ' 城市') + r.traits.map((t) => chip('sp', E.TRAIT_NAME[t])).join('');
     h += o ? chip(o, PN[o] + (G.players[o].capital === sel ? ' 首都' : '')) : chip('', '中立');
     if (o && !G.supplied[sel]) h += chip('', '孤立');
     const spx = [];
     if (r.provCap) spx.push('省会 +' + G.rules.pointsProvCap); if (r.coast) spx.push('沿海 +' + G.rules.pointsCoast); if (r.hub) spx.push('枢纽 +' + G.rules.pointsHub);
     h += spx.map((x) => chip('sp ' + (G.claimed[sel] ? 'claimed' : ''), x)).join('');
+    if (G.rules.city) h += cityBlock(sel);
     h += '<div class="rp-kv">';
     const li = levelInfo(sel);
     if (o) h += `<span>防御等级</span><span>${li && li.known ? li.n + ' / ' + G.rules.maxLevel + (li.stale ? '（旧情报，可能已变化）' : '') : '未知（需要侦察）'}</span>`;
@@ -271,8 +276,9 @@
         h += `<div class="acts"><button class="act ${can ? 'good' : ''}" id="btnMove" ${can ? '' : 'disabled'}><span class="t">迁都至此</span><span class="d">${can ? '免费。新首都保留该地区当前防御等级。' : '必须选择己方地区'}</span></button></div>`;
       } else {
         h += '<div class="acts">';
-        const types = !o ? ['expand'] : o === p ? ['build'] : (openInfo() ? ['attack'] : ['attack', 'scout']);
+        const types = !o ? ['expand'] : o === p ? (G.rules.city ? ['commerce', 'transport', 'fort', 'fortress'] : ['build']) : (openInfo() ? ['attack'] : ['attack', 'scout']);
         for (const t of types) h += actButton(t, p, sel);
+        if (G.rules.city && o === p) h += devButtons(p, sel);
         h += '</div>';
       }
     }
@@ -282,19 +288,43 @@
     box.querySelectorAll('.n').forEach((el) => (el.onclick = () => selectRegion(el.dataset.n)));
     const bp = $('#btnPick'); if (bp) bp.onclick = () => humanPick(sel);
     const bm = $('#btnMove'); if (bm) bm.onclick = () => humanRelocate(sel);
-    box.querySelectorAll('[data-act]').forEach((b) => (b.onclick = () => humanAct(b.dataset.act, sel)));
+    box.querySelectorAll('[data-act]').forEach((b) => (b.onclick = () => humanAct(b.dataset.act, sel, b.dataset.dir)));
   }
-  const ACT_NAME = { expand: '扩张', attack: '进攻', build: '建设', scout: '侦察' };
+  const BAR = (n) => '<span class="bar">' + '■'.repeat(n) + '<i>' + '■'.repeat(5 - n) + '</i></span>';
+  function cityBlock(id) {
+    const r = RMAP[id], a = r.attr, f = G.fac[id], o = G.owner[id];
+    let h = '<div class="attrs">' + [['经济', 'E'], ['防御', 'D'], ['交通', 'T'], ['人口', 'P'], ['战略', 'S'], ['后勤', 'L']].map(([n, k]) => `<span>${n}</span>${BAR(a[k])}`).join('') + '</div>';
+    h += `<div class="rp-kv"><span>天然防御</span><span>+${E.naturalDef(G, id)}（由防御属性 ${E.effD(G, id)} 换算，上限 +2）</span>`;
+    h += `<span>基础产出</span><span>${Math.floor((E.effE(G, id) + 1) / 2)} 金币/回合${f.com ? ' + 商业设施' : ''}</span>`;
+    if (o) h += `<span>支援能力</span><span>${E.supAbility(G, id)} / 2${G.supplied[id] ? '' : '（孤立，失效）'}</span>`;
+    h += `<span>建设容量</span><span>${E.capacityUsed(G, id)} / ${r.capacity}（商业 ${f.com}，交通 ${f.tr}，防御 ${o && levelInfo(id) && levelInfo(id).known ? G.level[id] : '?'}）</span>`;
+    h += `<span>发展方向</span><span>${f.dir ? E.DIR_NAME[f.dir] : '未选择'}</span>`;
+    h += `<span>连接度</span><span>${r.deg} 个相邻地区</span>`;
+    const zs = (G.g.data.zones || []).filter((z) => z.members.includes(id));
+    if (zs.length) h += `<span>战略区域</span><span>${zs.map((z) => z.name).join('、')}</span>`;
+    return h + '</div>';
+  }
+  const DEV_TIP = { econ: '产出等级 E+1，商业设施减 1 金', transport: '支援能力 +1，交通设施减 1 金', defense: '天然防御属性 +1，防御设施减 1 金', balanced: '商业、交通设施各减 1 金' };
+  function devButtons(p, id) {
+    const f = G.fac[id]; if (f.dir) return '';
+    const c = E.costOf(G, p, { type: 'develop', id }); const err = E.check(G, p, { type: 'develop', id });
+    return `<div class="hint" style="margin-top:8px">选择发展方向（每地区仅一次，${c.ap} AP · ${c.gold} 金币）${err ? '：' + err : ''}</div><div class="devs">` + Object.keys(E.DIR_NAME).map((d) => `<button data-act="develop" data-dir="${d}" title="${DEV_TIP[d]}" ${err ? 'disabled' : ''}>${E.DIR_NAME[d]}</button>`).join('') + '</div>';
+  }
+  const ACT_NAME = { expand: '扩张', attack: '进攻', build: '建设', scout: '侦察', commerce: '商业设施', transport: '交通设施', fort: '防御工事', fortress: '要塞', develop: '发展方向' };
   function actButton(type, p, id) {
-    const c = G.rules.cost[type]; const err = E.check(G, p, { type, id });
+    const c = E.costOf(G, p, { type, id }); const err = E.check(G, p, { type, id });
     let d = '', cls = '';
     if (err) { d = err; cls = 'bad'; }
-    else if (type === 'expand') { d = '占领该中立地区，防御等级 0'; cls = 'good'; }
+    else if (type === 'commerce') { d = `该地区每回合 +${1 + (RMAP[id].attr.P >= 4 ? 1 : 0)} 金币（高人口额外 +1，受城市产出上限约束）`; cls = 'good'; }
+    else if (type === 'transport') { d = `交通等级 +1，支援能力 ${E.supAbility(G, id)} → 最高 2`; cls = 'good'; }
+    else if (type === 'fort') { d = '防御工事：防御 +1，占用 1 容量，与要塞互斥'; cls = 'good'; }
+    else if (type === 'fortress') { d = '要塞：防御 +2，占用 2 容量，与工事互斥'; cls = 'good'; }
+    else if (type === 'expand') { d = '占领该中立地区，防御等级 0' + (G.rules.city && G.rules.expandScale ? `（金币成本随领土增长：基础 1 + 领土/${G.rules.expandScale}）` : ''); cls = 'good'; }
     else if (type === 'build') { d = `防御等级 ${G.level[id]} → ${G.level[id] + 1}`; cls = 'good'; }
     else if (type === 'scout') { d = '查看其防御等级（地形已公开）'; cls = 'good'; }
     else if (type === 'attack') {
       const pv = E.preview(G, p, id, openInfo());
-      d = `攻击 ${pv.atk}（支援 ${pv.atkSupport}${pv.siege ? '+围攻' : ''}） vs 防御 ${pv.def}${pv.exact ? '' : '（估算，等级按已知情报）'} → ${pv.win ? '预计成功' : '预计失败'}`;
+      d = G.rules.city ? `攻击 ${pv.atk}（基础 4 + 交通支援 ${pv.atkSupport}） vs 防御 ${pv.def}（基础 4 + 天然 ${pv.terrain} + 工事 ${pv.level} + 支援 ${pv.defSupport}）${pv.exact ? '' : '（估算）'} → ${pv.win ? '预计成功' : '预计失败'}` : `攻击 ${pv.atk}（支援 ${pv.atkSupport}${pv.siege ? '+围攻' : ''}） vs 防御 ${pv.def}${pv.exact ? '' : '（估算，等级按已知情报）'} → ${pv.win ? '预计成功' : '预计失败'}`;
       cls = pv.win ? 'good' : '';
     }
     return `<button class="act ${cls}" data-act="${type}" ${err ? 'disabled' : ''}><span class="t"><span>${ACT_NAME[type]}</span><span class="c">${c.ap} AP · ${c.gold} 金币</span></span><span class="d">${d}</span></button>`;
@@ -338,10 +368,10 @@
     if (!r.ok) return toast(r.msg, 'warn');
     toast('已迁都 ' + RMAP[id].short, 'good'); render(); tick();
   }
-  function humanAct(type, id) {
+  function humanAct(type, id, dir) {
     if (!humanTurn()) return;
     const p = G.current;
-    const r = E.perform(G, p, { type, id });
+    const r = E.perform(G, p, { type, id, dir });
     if (!r.ok) return toast(r.msg, 'warn');
     reportResult(p, r);
     render();
@@ -352,6 +382,8 @@
     const nm = RMAP[r.id].short;
     if (r.type === 'expand') { flash(r.id, 'flash-capture'); toast(`${PN[p]}占领 ${nm}`, 'good'); }
     if (r.type === 'build') toast(`${nm} 防御等级 ${G.level[r.id]}`, 'good');
+    if (['commerce', 'transport', 'fort', 'fortress'].includes(r.type)) toast(`${nm}：${ACT_NAME[r.type]}建成`, 'good');
+    if (r.type === 'develop') toast(`${nm} 发展方向：${E.DIR_NAME[G.fac[r.id].dir]}`, 'good');
     if (r.type === 'scout') toast(`${nm} 防御等级 ${r.level}`, '');
     if (r.type === 'attack') {
       const b = r.battle;
@@ -423,7 +455,7 @@
   function openSetup() { $('#setup').classList.remove('hidden'); }
   function fillPresets() {
     const sel = $('#optPreset'); sel.innerHTML = '';
-    for (const k of ['v12', 'v10', 'v11']) { const o = document.createElement('option'); o.value = k; o.textContent = E.PRESETS[k].label + (k === 'v12' ? '（推荐）' : ''); sel.appendChild(o); }
+    for (const k of ['v20', 'v12', 'v10', 'v11']) { const o = document.createElement('option'); o.value = k; o.textContent = E.PRESETS[k].label + (k === 'v20' ? '（推荐）' : ''); sel.appendChild(o); }
     const upd = () => ($('#presetDesc').textContent = E.PRESETS[sel.value].desc);
     sel.onchange = upd; upd();
   }
@@ -481,6 +513,14 @@
     <p>每回合结算：收入 = 2 + min(领土数, 5) + 首都 2 + 省域 1×省数，金币上限 15。</p>
     <h3>胜利</h3>
     <p>① 占据 60% 地区 ② 总分领先 25 分并连续 3 个完整回合 ③ 30 回合后积分高者（平分比领土 → 省域 → 金币）。</p>
+    <h3>V2.0 城市特色规则（选择该版本时生效）</h3>
+    <ul><li>每个地区有六维属性（经济/防御/交通/人口/战略/后勤，0~5）、城市等级 T1~T4（决定建设容量 1/2/3/3）、最多 2 个预配置标签。</li>
+    <li>收入 = 3 + min(8, 补给正常地区的城市产出之和) + 首都 2 + 省域/商业中心奖励，上限 15；金币上限 25。地区产出 = ⌊(E+1)/2⌋（+商业设施）。</li>
+    <li>战斗：攻击 = 4 + 交通支援（相邻己方补给地区支援能力之和，≤2）；防御 = 4 + 天然防御（⌊D/2⌋≤2）+ 防御设施（工事 +1 / 要塞 +2）+ 邻接支援（≤2）。</li>
+    <li>孤立地区：无产出、无支援、不能建设，防御设施效果 -1。</li>
+    <li>每个地区可一次性选择发展方向（经济/交通/防御/综合），获得属性加成与建设折扣。</li>
+    <li>跨省战略区域（长三角/珠三角/京津冀/长江中游/成渝/中原）：补给正常地区≥ 60% 每回合 +1 区域分（不给金币）。</li>
+    <li>首都在竞技候选池（东部经济/中部交通/西部防御各 3 个）中选。扩张金币成本随领土增长，后勤差的地区扩张更贵。</li></ul>
     <h3>版本</h3>
     <p><b>V1.0</b> 即原始规则。模拟对战发现它先手几乎必胜且进攻很难成功，所以提供两个修正版：<b>V1.1</b> 进攻方支援最多算 3；<b>V1.2</b> 再加“后手首回合 +1 AP”与“落后 12 分以上 +1 AP”。详见 README。</p>`;
     $('#rulesModal').classList.remove('hidden');

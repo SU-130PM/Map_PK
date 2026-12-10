@@ -75,7 +75,8 @@
     return lost;
   }
 
-  function candidates(s, p) {
+  function candidates(s, p, st) {
+    st = Object.assign({ econ: 1, atk: 1, def: 1, tr: 1, exp: 1 }, st || {});
     const out = [];
     const pl = s.players[p]; const e = OPP[p];
     const last = roundsLeft(s) <= 1;
@@ -96,6 +97,13 @@
         if (eatk > def) v -= 0.9;
       }
       if (last) v += 0.2;
+      if (s.rules.city) {
+        const hor = Math.min(roundsLeft(s), 14);
+        v += Math.floor((E.effE(s, id) + 1) / 2) * hor * 0.07 * st.econ + (r.tier - 1) * 0.25 + r.traits.length * 0.2 + (r.attr.T >= 4 ? 0.3 : 0);
+        v -= (E.logisticsOf(s, id, p) <= 1 ? 0.35 : 0);
+        if (enNb.length && E.cityTSupport(s, id, e) > E.naturalDef(s, id)) v -= 0.6;
+      }
+      v *= st.exp;
       out.push({ a: { type: 'expand', id }, cost: 1, v });
     }
     // 进攻
@@ -108,7 +116,7 @@
       v += cutValue(s, p, id) * 0.7;
       v += (E.provinceProgress(s, e, r.pid).own >= E.provinceProgress(s, e, r.pid).need && s.g.provinces[r.pid].controllable) ? 1.5 : 0;
       if (!kn.known) v *= 0.55; else if (kn.stale) v *= 0.8;
-      out.push({ a: { type: 'attack', id }, cost: 2, v: v - 0.3 });
+      out.push({ a: { type: 'attack', id }, cost: 2, v: (v - 0.3) * st.atk });
     }
     // 建设
     for (const id of E.legalTargets(s, p, 'build')) {
@@ -122,6 +130,36 @@
       } else if (th.margin >= -1 && th.margin > -9) v += 0.25 + (isCap ? 0.5 : 0);
       if (isCap && E.isFrontier(s, id)) v += 0.2;
       out.push({ a: { type: 'build', id }, cost: 1, v });
+    }
+    // 城市特色规则：经济 / 交通 / 防御设施与发展方向
+    if (s.rules.city) {
+      const hor = Math.min(roundsLeft(s), 14);
+      for (const id of E.ownedIds(s, p)) {
+        if (!s.supplied[id]) continue;
+        const r = E.info(s, id);
+        const front = E.isFrontier(s, id);
+        if (!E.check(s, p, { type: 'commerce', id }) && hor > 3) out.push({ a: { type: 'commerce', id }, cost: 2, v: (1 + (r.attr.P >= 4 ? 1 : 0)) * hor * 0.1 * st.econ - 0.2 });
+        if (!E.check(s, p, { type: 'transport', id })) {
+          const nbOwn = s.g.nb[id].filter((n) => s.owner[n] === p).length;
+          const gain = E.supAbility(s, id) < 2 ? 1 : 0;
+          out.push({ a: { type: 'transport', id }, cost: 2, v: gain * (0.25 + (front ? 0.5 : 0) + nbOwn * 0.05) * st.tr + (hor > 8 ? 0.1 : 0) });
+        }
+        for (const t of ['fort', 'fortress']) {
+          if (E.check(s, p, { type: t, id })) continue;
+          const lv = t === 'fort' ? 1 : 2;
+          const th = enemyThreat(s, p, id);
+          const th2 = enemyThreat(s, p, id, lv);
+          const isCap = pl.capital === id;
+          let v = 0.05;
+          if (th.can) { const loss = 2 + specialPts(s, id) + (isCap ? 12 : 0) + cutValue(s, e, id) * 0.5; v += th2.can ? loss * 0.1 : loss * 0.7; }
+          else if (th.margin >= -1 && th.margin > -9) v += 0.25 + (isCap ? 0.4 : 0);
+          out.push({ a: { type: t, id }, cost: t === 'fort' ? 1 : 2, v: v * st.def });
+        }
+        if (!E.check(s, p, { type: 'develop', id })) {
+          const dir = r.attr.E >= 3 ? 'econ' : front ? 'defense' : r.attr.T >= 3 ? 'transport' : 'balanced';
+          out.push({ a: { type: 'develop', id, dir }, cost: 1, v: 0.3 + (r.attr.E >= 3 ? 0.4 : 0) + (front && dir === 'defense' ? 0.3 : 0) });
+        }
+      }
     }
     // 侦察：对紧邻前线、若已知则可进攻的目标
     for (const id of s.g.ids) {
@@ -141,14 +179,14 @@
     return out;
   }
 
-  function chooseAction(s, p) {
+  function chooseAction(s, p, style) {
     const pl = s.players[p];
     if (pl.ap <= 0) return { type: 'end' };
-    const cs = candidates(s, p);
+    const cs = candidates(s, p, style);
     let best = null, bs = 0.3;
     for (const c of cs) {
       // 金币储备：保留一点钱用于下回合
-      const score = c.v / c.cost;
+      const score = c.v / c.cost * (1 + ((style && style.noise !== undefined ? style.noise : 0.1) * (Math.random() * 2 - 1)));
       if (score > bs) { bs = score; best = c.a; }
     }
     return best || { type: 'end' };

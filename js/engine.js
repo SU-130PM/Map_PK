@@ -11,6 +11,8 @@
   const OPP = { red: 'blue', blue: 'red' };
   const PNAME = { red: '红方', blue: '蓝方' };
   const TERRAIN_NAME = { plain: '平原', hill: '丘陵', mountain: '山地', plateau: '高原' };
+  const DIR_NAME = { econ: '经济开发', transport: '交通建设', defense: '防御建设', balanced: '综合发展' };
+  const TRAIT_NAME = { commercial: '商业中心', hub: '交通枢纽', political: '政治中心', regional: '区域中心', barrier: '天然屏障' };
 
   // ------------------------------------------------------------------ 规则参数
   const BASE_RULES = {
@@ -27,7 +29,7 @@
     siege: false, siegeBonus: 1,
     secondMoverAp: 0, comebackDiff: 0, comebackAp: 1,
     // ---- V2.0 城市特色规则（city=true 时启用）
-    city: false, capitalPool: false,
+    city: false, capitalPool: false, expandScale: 0, expandEcon: 0, pointsByS: false,
     cityBaseIncome: 3, cityOutputCap: 8, cityIncomeCap: 15, expandLogisticsExtra: 1,
     zoneRatio: 0.6, zonePoints: 1,
     cityCost: { fort: { ap: 1, gold: 3 }, fortress: { ap: 2, gold: 6 }, commerce: { ap: 2, gold: 4 }, transport: { ap: 2, gold: 4 }, develop: { ap: 1, gold: 1 } },
@@ -35,7 +37,7 @@
   const PRESETS = {
     v10: { label: 'V1.0 原始规则', desc: '严格按《山河对弈》V1.0 文档执行。', rules: {} },
     v11: { label: 'V1.1 包围修正', desc: '在 V1.0 基础上：进攻方的“支援”最多计 3 个相邻补给地区（防守方仍为 2）。必须包围目标才能突破；防守方靠建设和地形反制。', rules: { atkSupportCap: 3 } },
-    v20: { label: 'V2.0 城市特色', desc: '六维属性（经济/防御/交通/人口/战略/后勤）、城市等级 T1~T4、商业/交通/防御设施、特殊标签、发展方向、跨省战略区域。战斗 A=4+交通支援，D=4+天然防御+工事+邻接支援。', rules: { city: true, capitalPool: true, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 } },
+    v20: { label: 'V2.0 城市特色', desc: '六维属性（经济/防御/交通/人口/战略/后勤）、城市等级 T1~T4、商业/交通/防御设施、特殊标签、发展方向、跨省战略区域。战斗 A=4+交通支援，D=4+天然防御+工事+邻接支援。', rules: { city: true, capitalPool: true, expandScale: 8, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 } },
     v12: { label: 'V1.2 平衡修正', desc: 'V1.1 基础上再加两条：后手方第 1 回合多 1 AP（补偿先手节奏）；总积分落后对手 12 分以上的一方，行动阶段多 1 AP（反制滚雪球）。', rules: { atkSupportCap: 3, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 } },
   };
   function makeRules(presetKey) {
@@ -102,12 +104,12 @@
     const first = options.first || (Math.random() < 0.5 ? 'red' : 'blue');
     const s = {
       g: graph, rules, phase: 'pick', first, second: OPP[first], current: first, pickIdx: 0,
-      round: 1, owner: {}, level: {}, supplied: {}, claimed: {}, siege: {}, builtRound: {}, attackedRound: {},
+      round: 1, owner: {}, level: {}, supplied: {}, claimed: {}, siege: {}, builtRound: {}, attackedRound: {}, fac: {}, zoneCtl: { red: [], blue: [] },
       players: { red: newPlayer(), blue: newPlayer() },
       lead: { who: null, count: 0 }, winner: null, reason: '', log: [], events: [], stats: newStats(),
       mustChoose: null,
     };
-    for (const id of graph.ids) { s.owner[id] = null; s.level[id] = 0; s.supplied[id] = false; }
+    for (const id of graph.ids) { s.owner[id] = null; s.level[id] = 0; s.supplied[id] = false; s.fac[id] = { com: 0, tr: 0, dir: null }; }
     addLog(s, `对局开始：${PNAME[first]}先手。${PNAME[first]}先选择首都。`);
     return s;
   }
@@ -120,11 +122,12 @@
     return Object.assign({}, s, {
       owner: Object.assign({}, s.owner), level: Object.assign({}, s.level), supplied: Object.assign({}, s.supplied),
       claimed: Object.assign({}, s.claimed), siege: Object.assign({}, s.siege), builtRound: Object.assign({}, s.builtRound),
-      attackedRound: Object.assign({}, s.attackedRound),
+      attackedRound: Object.assign({}, s.attackedRound), fac: cloneFac(s.fac), zoneCtl: { red: s.zoneCtl.red.slice(), blue: s.zoneCtl.blue.slice() },
       players: { red: clonePlayer(s.players.red), blue: clonePlayer(s.players.blue) },
       lead: Object.assign({}, s.lead), log: [], events: [], stats: newStats(), _noLog: true,
     });
   }
+  function cloneFac(f) { const o = {}; for (const k in f) o[k] = Object.assign({}, f[k]); return o; }
   function clonePlayer(p) { return Object.assign({}, p, { seen: Object.assign({}, p.seen), controlled: p.controlled.slice() }); }
 
   function addLog(s, text, only) {
@@ -167,16 +170,71 @@
     if (!viewer || s.owner[id] === viewer) return { level: s.level[id], exact: true, round: s.round };
     const rec = s.players[viewer].seen[id];
     if (rec) return { level: rec.level, exact: rec.round >= s.round, stale: rec.round < s.round, round: rec.round, known: true };
-    const guess = s.players[OPP[viewer]].capital === id ? s.rules.capitalLevel : 0;
+    const guess = s.players[OPP[viewer]].capital === id ? (s.rules.city ? 1 : s.rules.capitalLevel) : 0;
     return { level: guess, exact: false, round: null, known: false };
   }
 
+  // ---- V2.0 城市特色：属性、支援、天然防御、经济产出
+  const hasTrait = (s, id, t) => info(s, id).traits.indexOf(t) >= 0;
+  function effD(s, id) { const r = info(s, id); return Math.min(5, r.attr.D + (hasTrait(s, id, 'barrier') ? 2 : 0) + (s.fac[id].dir === 'defense' ? 1 : 0)); }
+  function naturalDef(s, id) { return Math.min(2, Math.floor(effD(s, id) / 2)); }
+  function effE(s, id) { return Math.min(5, info(s, id).attr.E + (s.fac[id].dir === 'econ' ? 1 : 0)); }
+  function tBase(t) { return t <= 1 ? 0 : t <= 3 ? 1 : 2; }
+  function hubAura(s, id, p) {
+    for (const n of s.g.nb[id]) if (s.owner[n] === p && s.supplied[n] && hasTrait(s, n, 'hub')) return 1;
+    return 0;
+  }
+  /** 己方补给正常地区可提供的邻接支援（0~2） */
+  function supAbility(s, id) {
+    const p = s.owner[id]; if (!p || !s.supplied[id]) return 0;
+    const f = s.fac[id];
+    return Math.min(2, tBase(info(s, id).attr.T) + f.tr + (f.dir === 'transport' ? 1 : 0) + (hasTrait(s, id, 'hub') ? 1 : 0) + hubAura(s, id, p));
+  }
+  function cityOutput(s, id) {
+    if (!s.supplied[id]) return 0;
+    const r = info(s, id); const f = s.fac[id];
+    return Math.floor((effE(s, id) + 1) / 2) + (f.com ? 1 + (r.attr.P >= 4 ? 1 : 0) : 0);
+  }
+  function cityTSupport(s, target, player) {
+    let n = 0;
+    for (const nb of s.g.nb[target]) if (s.owner[nb] === player && s.supplied[nb]) n += supAbility(s, nb);
+    return Math.min(2, n);
+  }
+  function capacityUsed(s, id) { const f = s.fac[id]; return f.com + f.tr + s.level[id]; }
+  function logisticsOf(s, id, p) {
+    let l = info(s, id).attr.L;
+    for (const n of s.g.nb[id]) if (s.owner[n] === p && s.supplied[n] && (info(s, n).attr.T >= 4 || hasTrait(s, n, 'hub'))) { l += 1; break; }
+    return Math.min(5, l);
+  }
+  function costOf(s, p, a) {
+    const t = a.type;
+    const base = s.rules.cost[t] || (s.rules.city && s.rules.cityCost[t]);
+    if (!base) return null;
+    let gold = base.gold; const ap = base.ap;
+    if (!s.rules.city) return base;
+    const id = a.id; const dir = id && s.fac[id] ? s.fac[id].dir : null;
+    if (t === 'expand' && id && logisticsOf(s, id, p) <= 1) gold += s.rules.expandLogisticsExtra;
+    if (t === 'expand' && s.rules.expandScale) gold += Math.floor(territory(s, p) / s.rules.expandScale);
+    if (t === 'expand' && s.rules.expandEcon) gold += Math.floor(info(s, id).attr.E / s.rules.expandEcon);
+    if (t === 'commerce' && (dir === 'econ' || dir === 'balanced')) gold -= 1;
+    if (t === 'transport' && (dir === 'transport' || dir === 'balanced')) gold -= 1;
+    if ((t === 'fort' || t === 'fortress') && dir === 'defense') gold -= 1;
+    return { ap, gold };
+  }
+
   function defensePower(s, id, level) {
+    if (s.rules.city) {
+      const o = s.owner[id]; const sup = o && s.supplied[id] ? cityTSupport(s, id, o) : 0;
+      const db = o && !s.supplied[id] ? Math.max(0, level - 1) : level;
+      const dt = naturalDef(s, id);
+      return { total: 4 + dt + db + sup, level: db, terrain: dt, support: sup };
+    }
     const o = s.owner[id];
     const sup = o && s.supplied[id] ? supportCount(s, id, o) : 0;
     return { total: s.rules.baseDef + level + terrainBonus(s, id) + sup, level, terrain: terrainBonus(s, id), support: sup };
   }
   function attackPower(s, p, id) {
+    if (s.rules.city) { const t = cityTSupport(s, id, p); return { total: 4 + t, support: t, siege: 0 }; }
     const sup = supportCount(s, id, p, s.rules.atkSupportCap);
     const sg = s.siege[id];
     const sb = s.rules.siege && sg && sg.by === p && sg.round < s.round ? s.rules.siegeBonus : 0;
@@ -196,6 +254,7 @@
     if (s.current !== p) return '还没轮到该玩家';
     if (!s.g.landMain.has(id) || !s.g.idSet.has(id)) return '首都必须是大陆上的可参与地区（不能选孤岛）';
     if (s.owner[id]) return '该地区已被占据';
+    if (s.rules.capitalPool && s.g.data.capitalPool && !s.g.data.capitalPool.some((c) => c.id === id)) return '竞技首都池：只能从 9 个候选城市中选择（东部经济 / 中部交通 / 西部防御各 3 个）';
     const other = s.players[OPP[p]].capital;
     if (other && distance(s.g, id, other, s.rules.capitalMinDistance - 1) < s.rules.capitalMinDistance) return `两个首都之间至少相隔 ${s.rules.capitalMinDistance} 条邻接边`;
     return null;
@@ -241,8 +300,9 @@
     if (e) return e;
     const pl = s.players[p];
     const id = a.id;
-    const c = s.rules.cost[a.type];
+    const c = costOf(s, p, a);
     if (!c) return '未知行动';
+    if (s.rules.city && a.type === 'build') return '未知行动';
     if (!s.g.idSet.has(id)) return '该地区不参与游戏';
     if (pl.ap < c.ap) return `行动力不足（需要 ${c.ap} AP）`;
     if (pl.gold < c.gold) return `金币不足（需要 ${c.gold} 金币）`;
@@ -265,12 +325,25 @@
       case 'scout':
         if (s.owner[id] !== OPP[p]) return '只能侦察敌方地区';
         return null;
+      case 'commerce': case 'transport': case 'fort': case 'fortress': case 'develop': {
+        if (s.owner[id] !== p) return '只能建设己方地区';
+        if (!s.supplied[id]) return '孤立地区不能建设';
+        const f = s.fac[id]; const cap = info(s, id).capacity; const t = a.type;
+        if (t === 'develop') { if (f.dir) return '该地区已选择过发展方向（每地区仅一次）'; return null; }
+        if (s.builtRound[id] === s.round) return '该地区本回合已建设过';
+        if (t === 'commerce' && f.com) return '商业设施每地区最多 1 个';
+        if (t === 'transport' && f.tr >= 2) return '交通设施已达上限（2 级）';
+        if ((t === 'fort' || t === 'fortress') && s.level[id] > 0) return '防御工事与要塞互斥，已有防御设施';
+        const need = t === 'fortress' ? 2 : 1;
+        if (capacityUsed(s, id) + need > cap) return `建设容量不足（该地区 ${cap}，已用 ${capacityUsed(s, id)}，需要 ${need}）`;
+        return null;
+      }
     }
     return '未知行动';
   }
 
-  function spend(s, p, type) {
-    const c = s.rules.cost[type]; const pl = s.players[p];
+  function spend(s, p, a) {
+    const c = costOf(s, p, a); const pl = s.players[p];
     pl.ap -= c.ap; pl.gold -= c.gold;
   }
   function award(s, p, id) {
@@ -280,6 +353,7 @@
     if (r.provCap) { pts += s.rules.pointsProvCap; tags.push('省会'); }
     if (r.coast) { pts += s.rules.pointsCoast; tags.push('沿海'); }
     if (r.hub) { pts += s.rules.pointsHub; tags.push('枢纽'); }
+    if (s.rules.pointsByS) { pts = Math.max(0, r.attr.S - 2); if (!pts) return 0; if (!tags.length) tags.push('战略'); }
     if (!tags.length) return 0;
     s.claimed[id] = true; s.players[p].s3 += pts;
     addLog(s, `${PNAME[p]}首次占领${r.short}（${tags.join('·')}）+${pts} 分。`);
@@ -291,7 +365,7 @@
     if (err) return { ok: false, msg: err };
     const id = a.id; const r = info(s, id); const st = s.stats[p];
     s.events = [];
-    spend(s, p, a.type);
+    spend(s, p, a);
     let res = { ok: true, type: a.type, id };
     if (a.type === 'expand') {
       s.owner[id] = p; s.level[id] = 0;
@@ -300,6 +374,15 @@
       recomputeSupply(s);
       addLog(s, `${PNAME[p]}扩张：占领 ${r.short}。`);
       s.events.push({ type: 'expand', id, p });
+    } else if (a.type === 'commerce' || a.type === 'transport' || a.type === 'fort' || a.type === 'fortress') {
+      const f = s.fac[id]; s.builtRound[id] = s.round; st.build++;
+      if (a.type === 'commerce') f.com = 1; else if (a.type === 'transport') f.tr++; else s.level[id] = a.type === 'fort' ? 1 : 2;
+      const nm = { commerce: '商业设施', transport: '交通设施', fort: '防御工事', fortress: '要塞' }[a.type];
+      addLog(s, `${PNAME[p]}在 ${r.short} 建成${nm}。`, p);
+      s.events.push({ type: 'build', id, p });
+    } else if (a.type === 'develop') {
+      s.fac[id].dir = a.dir || 'balanced'; st.build++;
+      addLog(s, `${PNAME[p]}确定 ${r.short} 的发展方向：${DIR_NAME[s.fac[id].dir]}。`);
     } else if (a.type === 'build') {
       s.level[id]++; s.builtRound[id] = s.round; st.build++;
       addLog(s, `${PNAME[p]}建设了 ${r.short}，防御等级 → ${s.level[id]}。`, p);
@@ -318,7 +401,7 @@
       const win = atk.total > def.total;
       res.battle = { atk: atk.total, def: def.total, atkSupport: atk.support, siege: atk.siege, defSupport: def.support, terrain: def.terrain, level: def.level, win };
       s.players[p].seen[id] = { level: s.level[id], round: s.round };
-      const detail = `攻击 ${atk.total}（基础${s.rules.baseAtk}+支援${atk.support}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${def.total}（基础${s.rules.baseDef}+等级${def.level}+地形${def.terrain}+支援${def.support}）`;
+      const detail = s.rules.city ? `攻击 ${atk.total}（基础 4 + 交通支援 ${atk.support}） vs 防御 ${def.total}（基础 4 + 天然 ${def.terrain} + 工事 ${def.level} + 支援 ${def.support}）` : `攻击 ${atk.total}（基础${s.rules.baseAtk}+支援${atk.support}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${def.total}（基础${s.rules.baseDef}+等级${def.level}+地形${def.terrain}+支援${def.support}）`;
       if (win) {
         st.attackWin++;
         const wasCapital = s.players[defender].capital === id;
@@ -393,11 +476,39 @@
     return { own: n, total: pr.ids.length, need: Math.ceil(s.rules.provinceRatio * pr.ids.length - 1e-9) };
   }
 
+  function zoneMembers(s, z) { return z.members.filter((id) => s.g.idSet.has(id)); }
+  function zoneProgress(s, p, z) {
+    const m = zoneMembers(s, z); let n = 0;
+    for (const id of m) if (s.owner[id] === p && s.supplied[id]) n++;
+    return { own: n, total: m.length, need: Math.ceil(s.rules.zoneRatio * m.length - 1e-9) };
+  }
+  function cityIncome(s, p) {
+    const pl = s.players[p]; let out = 0, com = 0;
+    for (const id of s.g.ids) if (s.owner[id] === p && s.supplied[id]) { out += cityOutput(s, id); if (hasTrait(s, id, 'commercial')) com += 2; }
+    const R = pl.controlled.length * s.rules.provinceGold + com;
+    const raw = s.rules.cityBaseIncome + Math.min(s.rules.cityOutputCap, out) + (pl.capital ? s.rules.capitalIncome : 0) + R;
+    return { income: Math.min(s.rules.cityIncomeCap, raw), output: out, raw };
+  }
   function settle(s) {
     recomputeSupply(s);
     for (const p of ['red', 'blue']) {
       const pl = s.players[p];
       pl.controlled = provinceControl(s, p);
+      if (s.rules.city) {
+        const ci = cityIncome(s, p);
+        pl.income = ci.income; pl.rawIncome = ci.raw; pl.output = ci.output;
+        pl.gold = Math.min(s.rules.goldCap, pl.gold + ci.income);
+        let pts = pl.controlled.length * s.rules.provinceScore;
+        // 区域中心：每个已控制省份每回合最多额外 +1
+        for (const pid of pl.controlled) if (s.g.provinces[pid].ids.some((id) => s.owner[id] === p && s.supplied[id] && hasTrait(s, id, 'regional'))) pts += 1;
+        // 战略区域
+        pl.zones = [];
+        for (const z of (s.g.data.zones || [])) { const zp = zoneProgress(s, p, z); if (zp.total >= 2 && zp.own >= zp.need) { pl.zones.push(z.id); pts += s.rules.zonePoints; } }
+        pl.s2 += pts;
+        // 政治中心：+1 战略积分
+        for (const id of s.g.ids) if (s.owner[id] === p && s.supplied[id] && hasTrait(s, id, 'political')) pl.s3 += 1;
+        continue;
+      }
       const terr = territory(s, p);
       const income = s.rules.baseIncome + Math.min(terr, s.rules.territoryIncomeCap) + (pl.capital ? s.rules.capitalIncome : 0) + pl.controlled.length * s.rules.provinceGold;
       pl.income = income;
@@ -448,7 +559,8 @@
   }
 
   return {
-    OPP, PNAME, TERRAIN_NAME, BASE_RULES, PRESETS, makeRules, buildGraph, newGame, clone, distance,
+    OPP, PNAME, TERRAIN_NAME, DIR_NAME, TRAIT_NAME, BASE_RULES, PRESETS, makeRules, buildGraph, newGame, clone, distance,
+    costOf, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, settle,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,
