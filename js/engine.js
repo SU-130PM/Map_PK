@@ -8,8 +8,9 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
+  const ALL_PLAYERS = ['red', 'blue', 'green'];
   const OPP = { red: 'blue', blue: 'red' };
-  const PNAME = { red: '红方', blue: '蓝方' };
+  const PNAME = { red: '红方', blue: '蓝方', green: '绿方' };
   const TERRAIN_NAME = { plain: '平原', hill: '丘陵', mountain: '山地', plateau: '高原' };
   const DIR_NAME = { econ: '经济开发', transport: '交通建设', defense: '防御建设', balanced: '综合发展' };
   const TRAIT_NAME = { commercial: '商业中心', hub: '交通枢纽', political: '政治中心', regional: '区域中心', barrier: '天然屏障' };
@@ -107,30 +108,35 @@
   function newGame(graph, options) {
     options = options || {};
     const rules = options.rules || makeRules('v10');
-    const first = options.first || (Math.random() < 0.5 ? 'red' : 'blue');
+    const active = (options.players || ['red', 'blue']).filter((p, i, a) => a.indexOf(p) === i && ALL_PLAYERS.includes(p));
+    const requested = options.first && active.includes(options.first) ? options.first : null;
+    const first = requested || (active.length > 2 ? active[0] : (Math.random() < 0.5 ? 'red' : 'blue'));
+    const idx = active.indexOf(first);
+    const order = active.slice(idx).concat(active.slice(0, idx));
     const s = {
-      g: graph, rules, phase: 'pick', first, second: OPP[first], current: first, pickIdx: 0,
-      round: 1, owner: {}, level: {}, supplied: {}, claimed: {}, siege: {}, builtRound: {}, attackedRound: {}, fac: {}, zoneCtl: { red: [], blue: [] }, stratPending: { red: 0, blue: 0 }, polGain: { red: 0, blue: 0 },
-      players: { red: newPlayer(), blue: newPlayer() },
-      lead: { who: null, count: 0 }, winner: null, reason: '', log: [], events: [], stats: newStats(),
+      g: graph, rules, phase: 'pick', first, second: order[1] || null, last: order[order.length - 1], order, current: first, pickIdx: 0,
+      round: 1, owner: {}, level: {}, supplied: {}, claimed: {}, siege: {}, builtRound: {}, attackedRound: {}, fac: {}, zoneCtl: {}, stratPending: {}, polGain: {},
+      players: {}, lead: { who: null, count: 0 }, winner: null, reason: '', log: [], events: [], stats: newStats(order),
       mustChoose: null,
     };
+    for (const p of order) { s.players[p] = newPlayer(); s.zoneCtl[p] = []; s.stratPending[p] = 0; s.polGain[p] = 0; }
     for (const id of graph.ids) { s.owner[id] = null; s.level[id] = 0; s.supplied[id] = false; s.fac[id] = { com: 0, tr: 0, dir: null }; }
     addLog(s, `对局开始：${PNAME[first]}先手。${PNAME[first]}先选择首都。`);
     return s;
   }
-  function newStats() {
+  function newStats(order) {
     const one = () => ({ expand: 0, attack: 0, attackWin: 0, build: 0, scout: 0, idle: 0 });
-    return { red: one(), blue: one() };
+    const out = {}; for (const p of (order || ['red', 'blue'])) out[p] = one(); return out;
   }
 
   function clone(s) {
+    const players = {}, zoneCtl = {}, stratPending = {}, polGain = {};
+    for (const p of s.order) { players[p] = clonePlayer(s.players[p]); zoneCtl[p] = s.zoneCtl[p].slice(); stratPending[p] = s.stratPending[p]; polGain[p] = s.polGain[p]; }
     return Object.assign({}, s, {
       owner: Object.assign({}, s.owner), level: Object.assign({}, s.level), supplied: Object.assign({}, s.supplied),
       claimed: Object.assign({}, s.claimed), siege: Object.assign({}, s.siege), builtRound: Object.assign({}, s.builtRound),
-      attackedRound: Object.assign({}, s.attackedRound), fac: cloneFac(s.fac), zoneCtl: { red: s.zoneCtl.red.slice(), blue: s.zoneCtl.blue.slice() }, stratPending: Object.assign({}, s.stratPending), polGain: Object.assign({}, s.polGain),
-      players: { red: clonePlayer(s.players.red), blue: clonePlayer(s.players.blue) },
-      lead: Object.assign({}, s.lead), log: [], events: [], stats: newStats(), _noLog: true,
+      attackedRound: Object.assign({}, s.attackedRound), fac: cloneFac(s.fac), zoneCtl, stratPending, polGain,
+      players, lead: Object.assign({}, s.lead), log: [], events: [], stats: newStats(s.order), _noLog: true,
     });
   }
   function cloneFac(f) { const o = {}; for (const k in f) o[k] = Object.assign({}, f[k]); return o; }
@@ -150,7 +156,7 @@
 
   function recomputeSupply(s) {
     for (const id of s.g.ids) s.supplied[id] = false;
-    for (const p of ['red', 'blue']) {
+    for (const p of s.order) {
       const cap = s.players[p].capital;
       if (!cap || s.owner[cap] !== p) { // 迁都中：宽限期内视为补给正常
         for (const id of s.g.ids) if (s.owner[id] === p) s.supplied[id] = true;
@@ -176,7 +182,7 @@
     if (!viewer || s.owner[id] === viewer) return { level: s.level[id], exact: true, round: s.round };
     const rec = s.players[viewer].seen[id];
     if (rec) return { level: rec.level, exact: rec.round >= s.round, stale: rec.round < s.round, round: rec.round, known: true };
-    const guess = s.players[OPP[viewer]].capital === id ? (s.rules.city ? 1 : s.rules.capitalLevel) : 0;
+    const guess = s.order.some((o) => o !== viewer && s.players[o].capital === id) ? (s.rules.city ? 1 : s.rules.capitalLevel) : 0;
     return { level: guess, exact: false, round: null, known: false };
   }
 
@@ -300,8 +306,11 @@
     if (!s.g.idSet.has(id)) return '该地区不参与本局（岛屿/未开放）';
     if (s.owner[id]) return '该地区已被占据';
     if (s.rules.capitalPool && s.g.data.capitalPool && !s.g.data.capitalPool.some((c) => c.id === id)) return '竞技首都池：只能从候选城市中选择';
-    const other = s.players[OPP[p]].capital;
-    if (other && distance(s.g, id, other, s.rules.capitalMinDistance - 1) < s.rules.capitalMinDistance) return `两个首都之间至少相隔 ${s.rules.capitalMinDistance} 条邻接边`;
+    for (const o of s.order) {
+      if (o === p) continue;
+      const other = s.players[o].capital;
+      if (other && distance(s.g, id, other, s.rules.capitalMinDistance - 1) < s.rules.capitalMinDistance) return `各首都之间至少相隔 ${s.rules.capitalMinDistance} 条邻接边`;
+    }
     return null;
   }
   function pickCapital(s, p, id) {
@@ -310,13 +319,13 @@
     s.owner[id] = p; s.players[p].capital = id; s.level[id] = s.rules.capitalLevel; s.claimed[id] = true;
     addLog(s, `${PNAME[p]}选择 ${info(s, id).short} 为首都。`);
     s.pickIdx++;
-    if (s.pickIdx === 1) s.current = s.second;
+    if (s.pickIdx < s.order.length) s.current = s.order[s.pickIdx];
     else startPlay(s);
     return { ok: true };
   }
   function startPlay(s) {
     s.phase = 'playing';
-    for (const p of ['red', 'blue']) s.players[p].gold = s.rules.startGold;
+    for (const p of s.order) s.players[p].gold = s.rules.startGold;
     s.round = 1; s.current = s.first;
     recomputeSupply(s);
     beginPhase(s);
@@ -325,8 +334,13 @@
   function beginPhase(s) {
     const pl = s.players[s.current];
     pl.ap = s.rules.ap;
-    if (s.round === 1 && s.current === s.second) pl.ap += s.rules.secondMoverAp;
-    if (s.rules.comebackDiff && total(s, OPP[s.current]) - total(s, s.current) >= s.rules.comebackDiff) { pl.ap += s.rules.comebackAp; pl.bonusAp = s.rules.comebackAp; addLog(s, PNAME[s.current] + '落后 ' + (total(s, OPP[s.current]) - total(s, s.current)) + ' 分，本阶段获得追赶行动力 +' + s.rules.comebackAp + ' AP。'); } else pl.bonusAp = 0;
+    if (s.round === 1 && s.current === s.last) pl.ap += s.rules.secondMoverAp;
+    if (s.rules.comebackDiff) {
+      const best = Math.max(...s.order.filter((p) => p !== s.current).map((p) => total(s, p)));
+      const gap = best - total(s, s.current);
+      if (gap >= s.rules.comebackDiff) { pl.ap += s.rules.comebackAp; pl.bonusAp = s.rules.comebackAp; addLog(s, `${PNAME[s.current]}落后 ${gap} 分，本阶段获得追赶行动力 +${s.rules.comebackAp} AP。`); }
+      else pl.bonusAp = 0;
+    } else pl.bonusAp = 0;
     s.mustChoose = pl.pendingCapital ? s.current : null;
   }
 
@@ -357,7 +371,7 @@
         if (!hasSuppliedNeighbor(s, id, p)) return '需要与一个“补给正常”的己方地区接壤';
         return null;
       case 'attack':
-        if (s.owner[id] !== OPP[p]) return '只能进攻敌方地区';
+        if (!s.owner[id] || s.owner[id] === p) return '只能进攻敌方地区';
         if (s.attackedRound[id] === s.round) return '该地区本回合已受到过一次攻击';
         if (!hasSuppliedNeighbor(s, id, p)) return '需要与一个“补给正常”的己方地区接壤';
         return null;
@@ -368,7 +382,7 @@
         if (s.builtRound[id] === s.round) return '该地区本回合已建设过';
         return null;
       case 'scout':
-        if (s.owner[id] !== OPP[p]) return '只能侦察敌方地区';
+        if (!s.owner[id] || s.owner[id] === p) return '只能侦察敌方地区';
         return null;
       case 'commerce': case 'transport': case 'fort': case 'fortress': case 'develop': {
         if (s.owner[id] !== p) return '只能建设己方地区';
@@ -456,7 +470,7 @@
       res.level = s.level[id];
     } else if (a.type === 'attack') {
       st.attack++;
-      const defender = OPP[p];
+      const defender = s.owner[id];
       const atk = attackPower(s, p, id);
       const def = defensePower(s, id, s.level[id]);
       s.attackedRound[id] = s.round;
@@ -484,7 +498,10 @@
           addLog(s, `${PNAME[p]}攻陷了${PNAME[defender]}首都 ${r.short}！${PNAME[p]} +${s.rules.pointsCapitalCapture} 分，${PNAME[defender]} −${s.rules.pointsCapitalLoss} 分。`);
         }
         recomputeSupply(s);
-        if (territory(s, defender) === 0) finish(s, p, `${PNAME[defender]}失去全部领土`);
+        if (territory(s, defender) === 0) {
+          if (s.order.length > 2) eliminatePlayer(s, defender);
+          else finish(s, p, `${PNAME[defender]}失去全部领土`);
+        }
       } else {
         if (s.rules.siege) s.siege[id] = { by: p, round: s.round };
         addLog(s, `${PNAME[p]}进攻 ${r.short} 失败。`);
@@ -515,11 +532,13 @@
     s.players[p].ap = 0;
     // 围攻标记：持续到发起方“下一次行动阶段”结束
     for (const id of Object.keys(s.siege)) if (s.siege[id].by === p && s.siege[id].round < s.round) delete s.siege[id];
-    if (p === s.second) {
+    if (p === s.last) {
       settle(s);
       if (s.phase === 'playing') { s.round++; s.current = s.first; beginPhase(s); addLog(s, `第 ${s.round} 回合开始，${PNAME[s.current]}行动。`); }
     } else {
-      s.current = s.second; beginPhase(s);
+      const idx = s.order.indexOf(p);
+      s.current = s.order[idx + 1];
+      beginPhase(s);
     }
     return { ok: true };
   }
@@ -555,8 +574,8 @@
   }
   function settle(s) {
     recomputeSupply(s);
-    if (s.rules.strategicCap) for (const p of ['red', 'blue']) { s.players[p].s3 += Math.min(s.rules.strategicCap, s.stratPending[p]); s.stratPending[p] = 0; }
-    for (const p of ['red', 'blue']) {
+    if (s.rules.strategicCap) for (const p of s.order) { s.players[p].s3 += Math.min(s.rules.strategicCap, s.stratPending[p]); s.stratPending[p] = 0; }
+    for (const p of s.order) {
       const pl = s.players[p];
       pl.controlled = provinceControl(s, p);
       if (s.rules.city) {
@@ -587,32 +606,41 @@
       pl.gold = Math.min(s.rules.goldCap, pl.gold + income);
       pl.s2 += pl.controlled.length * s.rules.provinceScore;
     }
-    addLog(s, `第 ${s.round} 回合结算：红方 +${s.players.red.income} 金币（控制 ${s.players.red.controlled.length} 省），蓝方 +${s.players.blue.income} 金币（控制 ${s.players.blue.controlled.length} 省）。`);
+    addLog(s, `第 ${s.round} 回合结算：` + s.order.map((p) => `${PNAME[p]} +${s.players[p].income} 金币（控制 ${s.players[p].controlled.length} 省）`).join('，') + '。');
     checkVictory(s);
   }
 
   function checkVictory(s) {
     const N = s.g.ids.length;
-    // 1) 领土比例
-    for (const p of ['red', 'blue']) {
+    for (const p of s.order) {
       if (territory(s, p) >= s.rules.winTerritoryRatio * N) return finish(s, p, `控制了 ${Math.round(s.rules.winTerritoryRatio * 100)}% 以上的可参与地区`);
     }
-    // 2) 积分领先 25 分并连续 3 个完整回合
-    const tr = total(s, 'red'), tb = total(s, 'blue');
-    const leader = tr - tb >= s.rules.leadDiff ? 'red' : tb - tr >= s.rules.leadDiff ? 'blue' : null;
+    if (s.order.length === 1) return finish(s, s.order[0], '其余玩家已失去全部领土');
+    const totals = s.order.map((p) => ({ p, v: total(s, p) })).sort((a, b) => b.v - a.v);
+    const top = totals[0], second = totals[1];
+    const leader = top.v - second.v >= s.rules.leadDiff ? top.p : null;
     if (leader) { s.lead = s.lead.who === leader ? { who: leader, count: s.lead.count + 1 } : { who: leader, count: 1 }; } else s.lead = { who: null, count: 0 };
     if (s.lead.count >= s.rules.leadRounds) return finish(s, leader, `总积分领先 ${s.rules.leadDiff} 分以上并保持 ${s.rules.leadRounds} 个完整回合`);
-    // 3) 回合结束
     if (s.round >= s.rules.rounds) {
-      const cmp = [
-        [tr, tb, '总积分'], [territory(s, 'red'), territory(s, 'blue'), '领土数量'],
-        [s.players.red.controlled.length, s.players.blue.controlled.length, '控制省份数'], [s.players.red.gold, s.players.blue.gold, '剩余金币'],
+      const metrics = [
+        (p) => total(s, p), (p) => territory(s, p), (p) => s.players[p].controlled.length, (p) => s.players[p].gold,
       ];
-      for (const [a, b, name] of cmp) {
-        if (a !== b) return finish(s, a > b ? 'red' : 'blue', `${s.rules.rounds} 回合结束，${name}领先（${a} : ${b}）`);
+      const names = ['总积分', '领土数量', '控制省份数', '剩余金币'];
+      for (let i = 0; i < metrics.length; i++) {
+        const vals = s.order.map((p) => ({ p, v: metrics[i](p) })).sort((a, b) => b.v - a.v);
+        if (vals[0].v !== vals[1].v) return finish(s, vals[0].p, `${s.rules.rounds} 回合结束，${names[i]}领先（${vals[0].v} : ${vals[1].v}）`);
       }
       return finish(s, 'draw', `${s.rules.rounds} 回合结束，各项指标完全相同`);
     }
+  }
+  function eliminatePlayer(s, p) {
+    s.players[p].out = true;
+    s.order = s.order.filter((x) => x !== p);
+    if (!s.order.length) return finish(s, 'draw', '所有玩家都已失去领土');
+    s.first = s.order[0]; s.last = s.order[s.order.length - 1]; s.second = s.order[1] || null;
+    s.lead = { who: null, count: 0 };
+    addLog(s, `${PNAME[p]}失去全部领土，退出对局。`);
+    if (s.order.length === 1) finish(s, s.order[0], '其余玩家已失去全部领土');
   }
   function finish(s, winner, reason) {
     s.phase = 'over'; s.winner = winner; s.reason = reason;

@@ -25,6 +25,7 @@
       <defs>
         <pattern id="hatch-red" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f0a3a5"/><rect width="2.6" height="6" fill="#b3262c"/></pattern>
         <pattern id="hatch-blue" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#a9c6ff"/><rect width="2.6" height="6" fill="#1f56b8"/></pattern>
+        <pattern id="hatch-green" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#9be7bd"/><rect width="2.6" height="6" fill="#047a33"/></pattern>
         <pattern id="hatch-off" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#aeb4ba"/><rect width="1.2" height="6" fill="#8b9299"/></pattern>
       </defs>
       <g id="viewport">
@@ -76,6 +77,7 @@
         <select id="optMode">
           <option value="pve-red">人机对战 · 我执红</option>
           <option value="pvp-open">1P VS 2P · 双人对战（信息全公开）</option>
+          <option value="pvp3">三人同屏 · 混战（信息全公开）</option>
           <option value="eve">AI 对 AI 观战</option>
         </select>
         <div id="modeDesc" class="hint"></div>
@@ -85,7 +87,7 @@
       </label>
       <div id="presetDesc" class="hint"></div>
       <label>先后手
-        <select id="optFirst"><option value="random">随机</option><option value="red">红方先手</option><option value="blue">蓝方先手</option></select>
+        <select id="optFirst"><option value="random">随机</option><option value="red">红方先手</option><option value="blue">蓝方先手</option><option value="green">绿方先手</option></select>
       </label>
       <label class="check"><input type="checkbox" id="optSea"> 开启跨海渡口（跨海 10 条：湛江–海口、宁波/上海–舟山、大连–烟台、上海–宁波、威海/天津–大连、北海–海口、深圳–珠海、三亚–三沙）</label>
       <label class="check"><input type="checkbox" id="optSar"> 纳入港澳台（香港、澳门、台湾 22 县市；自动接入 9 条港澳台渡口）</label>

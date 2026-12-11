@@ -9,7 +9,7 @@
   let G = null, graph = null, cfg = null, ctrl = { red: 'human', blue: 'human' };
   let sel = null, aiTimer = null, showSpecial = false, spectatorOver = false;
   /** 1P VS 2P 模式：双方信息全公开（防御等级、战报、侦察不可用） */
-  const openInfo = () => !!cfg && cfg.mode === 'pvp-open';
+  const openInfo = () => !!cfg && (cfg.mode === 'pvp-open' || cfg.mode === 'pvp3');
   let view = { k: 1, x: 0, y: 0 };
   const els = {}; const marks = {};
 
@@ -205,7 +205,7 @@
       card.classList.toggle('active', sel === sid);
       const o = G && G.owner[sid];
       const cap = !!(o && G.players[o].capital === sid);
-      card.classList.toggle('o-red', o === 'red'); card.classList.toggle('o-blue', o === 'blue');
+      card.classList.toggle('o-red', o === 'red'); card.classList.toggle('o-blue', o === 'blue'); card.classList.toggle('o-green', o === 'green');
       card.classList.toggle('capital', cap);
       const ownerEl = $('#sanshaOwner');
       if (ownerEl) { ownerEl.textContent = o ? PN[o] + (cap ? ' ★' : '') : '中立'; ownerEl.className = 'sansha-owner' + (o ? ' ' + o : ''); }
@@ -245,7 +245,8 @@
     const tb = $('#turnBox');
     if (G.phase === 'over') { tb.className = 'turnbox'; tb.textContent = '对局结束'; return; }
     tb.className = 'turnbox ' + G.current;
-    tb.textContent = `${PN[G.current]}${G.current === G.first ? '（先手）' : '（后手）'}${ctrl[G.current] === 'ai' ? ' · AI' : ''}`;
+    const role = G.current === G.first ? '先手' : (G.order.length > 2 ? (G.current === G.last ? '末位' : '中间') : '后手');
+    tb.textContent = `${PN[G.current]}${`（${role}）`}${ctrl[G.current] === 'ai' ? ' · AI' : ''}`;
   }
   function pips(n, total, bonusFrom) {
     let h = '<span class="pips">';
@@ -255,13 +256,14 @@
   function renderPlayers() {
     const box = $('#players'); if (!G) { box.innerHTML = ''; return; }
     let h = '';
-    for (const p of ['red', 'blue']) {
+    for (const p of G.order) {
       const pl = G.players[p], sc = E.scoreParts(G, p);
       const cap = pl.capital ? RMAP[pl.capital].short : '—';
       const active = G.phase !== 'over' && G.current === p;
       const apTotal = Math.max(G.rules.ap, pl.ap);
+      const role = G.first === p ? '先手' : (G.order.length > 2 ? (G.last === p ? '末位' : '中间') : '后手');
       h += `<div class="pcard ${p} ${active ? 'active' : ''}"><i class="dot"></i>
-        <div class="hd"><b>${PN[p]}</b><span class="tag">${ctrl[p] === 'ai' ? 'AI' : '玩家'} · ${G.first === p ? '先手' : '后手'}</span><span class="big" title="总分 = 领土 + 区域 + 战略">${sc.total}</span></div>
+        <div class="hd"><b>${PN[p]}</b><span class="tag">${ctrl[p] === 'ai' ? 'AI' : '玩家'} · ${role}</span><span class="big" title="总分 = 领土 + 区域 + 战略">${sc.total}</span></div>
         <div class="row"><span>领土 <b>${sc.s1}</b></span><span>区域分 <b>${sc.s2}</b></span><span>战略分 <b>${sc.s3}</b></span></div>
         <div class="row"><span>金币 <b>${pl.gold}</b>/${G.rules.goldCap}</span><span>首都 <b>${cap}</b></span><span>省域 <b>${E.provinceControl(G, p).length}</b></span></div>
         ${active && G.phase === 'playing' ? `<div class="row"><span>行动力 ${pips(pl.ap, apTotal, G.rules.ap)}</span></div>` : ''}
@@ -276,7 +278,7 @@
     const b = $('#banner');
     if (!G) return b.classList.add('hidden');
     let t = '';
-    if (G.phase === 'pick') t = `${PN[G.current]}请点击地图选择首都（${G.rules.capitalPool ? '只能从黄色虚线标出的候选城市中选；' : ''}两个首都至少相隔 ${G.rules.capitalMinDistance} 条邻接边；未参与本局的岛屿不可选）`;
+    if (G.phase === 'pick') t = `${PN[G.current]}请点击地图选择首都（${G.rules.capitalPool ? '只能从黄色虚线标出的候选城市中选；' : ''}各首都之间至少相隔 ${G.rules.capitalMinDistance} 条邻接边；未参与本局的岛屿不可选）`;
     else if (G.phase === 'playing' && G.mustChoose) t = `${PN[G.mustChoose]}首都已失守，请在己方领土中选择新首都`;
     if (t && ctrl[G.current] === 'ai') t = `${PN[G.current]}（AI）正在思考…`;
     b.textContent = t; b.classList.toggle('hidden', !t);
@@ -315,8 +317,9 @@
     const pr = graph.provinces[r.pid];
     if (pr.controllable) {
       const v = viewer() || (G.current);
-      const me = E.provinceProgress(G, v, r.pid), en = E.provinceProgress(G, E.OPP[v], r.pid);
-      h += `<span>省域</span><span>${r.prov}：${PN[v]} ${me.own}/${me.total}（需 ${me.need}） · ${PN[E.OPP[v]]} ${en.own}</span>`;
+      const me = E.provinceProgress(G, v, r.pid);
+      const others = G.order.filter((p) => p !== v).map((p) => `${PN[p]} ${E.provinceProgress(G, p, r.pid).own}`).join(' · ');
+      h += `<span>省域</span><span>${r.prov}：${PN[v]} ${me.own}/${me.total}（需 ${me.need}） · ${others}</span>`;
     } else h += `<span>省域</span><span>${r.prov}（直辖市/特区，无省域奖励）</span>`;
     h += `<span>相邻</span><span>${graph.nb[sel].length} 个地区</span></div>`;
 
@@ -510,7 +513,7 @@
   function showGameOver() {
     const w = G.winner;
     $('#goTitle').innerHTML = w === 'draw' ? '平局' : `<span class="win-${w}">${PN[w]}获胜</span>`;
-    const rows = ['red', 'blue'].map((p) => { const s = E.scoreParts(G, p); return `<tr><td class="win-${p}">${PN[p]}</td><td>${s.s1}</td><td>${s.s2}</td><td>${s.s3}</td><td><b>${s.total}</b></td><td>${G.players[p].gold}</td></tr>`; }).join('');
+    const rows = G.order.map((p) => { const s = E.scoreParts(G, p); return `<tr><td class="win-${p}">${PN[p]}</td><td>${s.s1}</td><td>${s.s2}</td><td>${s.s3}</td><td><b>${s.total}</b></td><td>${G.players[p].gold}</td></tr>`; }).join('');
     $('#goBody').innerHTML = `<p class="hint">${G.reason}</p><table class="go-table"><tr><th></th><th>领土</th><th>区域</th><th>战略</th><th>总分</th><th>金币</th></tr>${rows}</table>`;
     $('#gameover').classList.remove('hidden');
     render();
@@ -577,15 +580,23 @@
   const MODE_DESC = {
     'pve-red': '你执红方，对阵 AI。可选先手/后手；敌方防御等级默认隐藏，需要侦察。',
     'pvp-open': '1P VS 2P 同屏对战：双方信息全公开，防御等级直接可见，侦察行动不可用。',
+    'pvp3': '三人同屏混战：红、蓝、绿三方轮流行动，信息全公开，侦察不可用。',
     'eve': '两位 AI 自动对战，双方信息全公开，适合观战或测试。',
   };
-  function updateModeHint() { $('#modeDesc').textContent = MODE_DESC[$('#optMode').value] || ''; }
+  function updateModeHint() {
+    const mode = $('#optMode').value;
+    $('#modeDesc').textContent = MODE_DESC[mode] || '';
+    const gOpt = $('#optFirst option[value="green"]');
+    if (gOpt) gOpt.disabled = mode !== 'pvp3';
+    if (mode !== 'pvp3' && $('#optFirst').value === 'green') $('#optFirst').value = 'random';
+  }
   function startGame() {
     clearTimeout(aiTimer);
     cfg = { mode: $('#optMode').value, preset: $('#optPreset').value, first: $('#optFirst').value, sea: $('#optSea').checked, sar: $('#optSar').checked };
-    ctrl = cfg.mode === 'pvp-open' ? { red: 'human', blue: 'human' } : cfg.mode === 'eve' ? { red: 'ai', blue: 'ai' } : { red: 'human', blue: 'ai' };
+    const players = cfg.mode === 'pvp3' ? ['red', 'blue', 'green'] : ['red', 'blue'];
+    ctrl = cfg.mode === 'pvp-open' || cfg.mode === 'pvp3' ? Object.fromEntries(players.map((p) => [p, 'human'])) : cfg.mode === 'eve' ? Object.fromEntries(players.map((p) => [p, 'ai'])) : { red: 'human', blue: 'ai' };
     graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
-    G = E.newGame(graph, { rules: E.makeRules(cfg.preset), first: cfg.first === 'random' ? undefined : cfg.first });
+    G = E.newGame(graph, { rules: E.makeRules(cfg.preset), players, first: cfg.first === 'random' ? undefined : cfg.first });
     sel = null;
     $('#setup').classList.add('hidden'); $('#gameover').classList.add('hidden');
     $('#toasts').textContent = '';
@@ -620,13 +631,13 @@
 
     <h3>2. 开局</h3>
     <ul>
-      <li><b>模式</b>：人机对战（你执红，可选先手/后手，敌方防御等级隐藏）；1P VS 2P（同屏双人，双方信息全公开，不可侦察）；AI 观战。</li>
-      <li><b>首都</b>：任意可参与地区；两个首都至少相隔 3 条邻接边。勾选港澳台后台湾 22 县市与港澳可选；海南、舟山、三沙需开跨海渡口；三沙用右下角卡片选择，可作首都，先扩张三亚。</li>
+      <li><b>模式</b>：人机对战（你执红，可选先手/后手，敌方防御等级隐藏）；1P VS 2P（同屏双人，信息全公开，不可侦察）；三人同屏混战（红/蓝/绿三方轮流行动，信息全公开）；AI 观战。</li>
+      <li><b>首都</b>：任意可参与地区；各首都之间至少相隔 3 条邻接边。勾选港澳台后台湾 22 县市与港澳可选；海南、舟山、三沙需开跨海渡口；三沙用右下角卡片选择，可作首都，先扩张三亚。</li>
       <li><b>渡口</b>：跨海 10 条（湛江–海口、宁波–舟山、上海–舟山、大连–烟台、上海–宁波、威海–大连、天津–大连、北海–海口、深圳–珠海、三亚–三沙）；港澳台 9 条（深圳–香港、福州–基隆、泉州–台中、高雄–澎湖、福州–连江、厦门–金门、香港–澳门、厦门–澎湖、泉州–金门）自动接入。</li>
     </ul>
 
     <h3>3. 回合与行动</h3>
-    <p>双方轮流行动，每个行动阶段 <b>3 AP</b>。V2.0 后手第一回合 +1 AP；总分落后 12 分以上的一方 +1 AP。AP 不保留到下回合。</p>
+    <p>各方轮流行动，每个行动阶段 <b>3 AP</b>。V2.0 最后行动方第一回合 +1 AP；总分落后领先者 12 分以上的一方 +1 AP。AP 不保留到下回合。</p>
     <table class="rules-actions">
       <tr><th>行动</th><th>消耗</th><th>说明</th></tr>
       <tr><td>扩张</td><td>1 AP + 金币</td><td>占领与己方补给正常地区相邻的中立地区；金币 = 1 + ⌊己方领土/8⌋，目标的后勤 L（含相邻高交通/枢纽 +1）≤1 时再 +1。</td></tr>
@@ -709,7 +720,7 @@
     <ul>
       <li>共 391 个地级行政区；默认可参与 347，开跨海渡口 367，纳入港澳台 371，两者都开 391。</li>
       <li>台湾 22 县市；香港、澳门；三沙为南海前哨，需跨海渡口，全国视图用右下角卡片选择，放大南海可见实际岛礁；三沙可作首都。</li>
-      <li>1P VS 2P：双方信息全公开、防御等级直接可见、战报公开、不可侦察；人机模式敌方防御等级隐藏，需要侦察。</li>
+      <li>1P VS 2P / 三人同屏：信息全公开、防御等级直接可见、战报公开、不可侦察；人机模式敌方防御等级隐藏，需要侦察。</li>
       <li>顶栏「城市图鉴」可查全部 391 座城市的六维、T 级、标签、容量与所在地图区域。</li>
     </ul>
 
