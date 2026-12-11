@@ -9,7 +9,7 @@
   let G = null, graph = null, cfg = null, ctrl = { red: 'human', blue: 'human' };
   let sel = null, aiTimer = null, showSpecial = false, spectatorOver = false;
   /** 1P VS 2P 模式：双方信息全公开（防御等级、战报、侦察不可用） */
-  const openInfo = () => !!cfg && (cfg.mode === 'pvp-open' || cfg.mode === 'pvp3');
+  const openInfo = () => !!cfg && (cfg.mode === 'pvp-open' || cfg.mode === 'pvp3' || cfg.mode === 'pvp3-2h');
   let view = { k: 1, x: 0, y: 0 };
   const els = {}; const marks = {};
 
@@ -127,7 +127,7 @@
   // ------------------------------------------------------------------ 视角 / 信息可见性
   function viewer() {
     if (!G) return null;
-    if (G.phase === 'over' || cfg.mode === 'eve' || openInfo()) return null;
+    if (G.phase === 'over' || cfg.mode === 'eve' || cfg.mode === 'eve3' || openInfo()) return null;
     return 'red';
   }
   const humanTurn = () => G && (G.phase === 'pick' || G.phase === 'playing') && ctrl[G.current] === 'human';
@@ -501,7 +501,7 @@
     if (a.type === 'end') { finishPhase(p); return; }
     const r = E.perform(G, p, a);
     if (!r.ok) { finishPhase(p); return; }
-    if (cfg.mode === 'eve' || viewerSeesAction(p, a)) reportResult(p, r);
+    if (cfg.mode === 'eve' || cfg.mode === 'eve3' || viewerSeesAction(p, a)) reportResult(p, r);
     render();
     if (G.phase === 'over') return showGameOver();
     if (r.autoEnd) { aiTimer = setTimeout(() => finishPhase(p), 650); return; }
@@ -581,20 +581,31 @@
     'pve-red': '你执红方，对阵 AI。可选先手/后手；敌方防御等级默认隐藏，需要侦察。',
     'pvp-open': '1P VS 2P 同屏对战：双方信息全公开，防御等级直接可见，侦察行动不可用。',
     'pvp3': '三人同屏混战：红、蓝、绿三方轮流行动，信息全公开，侦察不可用。',
+    'pve3': '你执红方，对抗蓝、绿两个 AI；敌方防御等级隐藏，需要侦察。',
+    'pvp3-2h': '红、蓝两名玩家与绿方 AI 进行三方混战；信息全公开，侦察不可用。',
+    'eve3': '红、蓝、绿三个 AI 自动混战，适合观战或平衡测试。',
     'eve': '两位 AI 自动对战，双方信息全公开，适合观战或测试。',
   };
   function updateModeHint() {
     const mode = $('#optMode').value;
     $('#modeDesc').textContent = MODE_DESC[mode] || '';
+    const three = ['pvp3', 'pve3', 'pvp3-2h', 'eve3'].includes(mode);
     const gOpt = $('#optFirst option[value="green"]');
-    if (gOpt) gOpt.disabled = mode !== 'pvp3';
-    if (mode !== 'pvp3' && $('#optFirst').value === 'green') $('#optFirst').value = 'random';
+    if (gOpt) gOpt.disabled = !three;
+    if (!three && $('#optFirst').value === 'green') $('#optFirst').value = 'random';
   }
   function startGame() {
     clearTimeout(aiTimer);
     cfg = { mode: $('#optMode').value, preset: $('#optPreset').value, first: $('#optFirst').value, sea: $('#optSea').checked, sar: $('#optSar').checked };
-    const players = cfg.mode === 'pvp3' ? ['red', 'blue', 'green'] : ['red', 'blue'];
-    ctrl = cfg.mode === 'pvp-open' || cfg.mode === 'pvp3' ? Object.fromEntries(players.map((p) => [p, 'human'])) : cfg.mode === 'eve' ? Object.fromEntries(players.map((p) => [p, 'ai'])) : { red: 'human', blue: 'ai' };
+    const three = ['pvp3', 'pve3', 'pvp3-2h', 'eve3'].includes(cfg.mode);
+    const players = three ? ['red', 'blue', 'green'] : ['red', 'blue'];
+    if (cfg.mode === 'pvp3') ctrl = { red: 'human', blue: 'human', green: 'human' };
+    else if (cfg.mode === 'pvp3-2h') ctrl = { red: 'human', blue: 'human', green: 'ai' };
+    else if (cfg.mode === 'pve3') ctrl = { red: 'human', blue: 'ai', green: 'ai' };
+    else if (cfg.mode === 'eve3') ctrl = { red: 'ai', blue: 'ai', green: 'ai' };
+    else if (cfg.mode === 'pvp-open') ctrl = { red: 'human', blue: 'human' };
+    else if (cfg.mode === 'eve') ctrl = { red: 'ai', blue: 'ai' };
+    else ctrl = { red: 'human', blue: 'ai' };
     graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
     G = E.newGame(graph, { rules: E.makeRules(cfg.preset), players, first: cfg.first === 'random' ? undefined : cfg.first });
     sel = null;
@@ -631,7 +642,7 @@
 
     <h3>2. 开局</h3>
     <ul>
-      <li><b>模式</b>：人机对战（你执红，可选先手/后手，敌方防御等级隐藏）；1P VS 2P（同屏双人，信息全公开，不可侦察）；三人同屏混战（红/蓝/绿三方轮流行动，信息全公开）；AI 观战。</li>
+      <li><b>模式</b>：人机对战（你执红，可选先手/后手，敌方防御等级隐藏）；1P VS 2P（同屏双人，信息全公开，不可侦察）；三人同屏混战（红/蓝/绿三方轮流行动，信息全公开）；三国混战 1 人+2 AI、2 人+1 AI、3 AI 观战；AI 双人对战。</li>
       <li><b>首都</b>：任意可参与地区；各首都之间至少相隔 3 条邻接边。勾选港澳台后台湾 22 县市与港澳可选；海南、舟山、三沙需开跨海渡口；三沙用右下角卡片选择，可作首都，先扩张三亚。</li>
       <li><b>渡口</b>：跨海 10 条（湛江–海口、宁波–舟山、上海–舟山、大连–烟台、上海–宁波、威海–大连、天津–大连、北海–海口、深圳–珠海、三亚–三沙）；港澳台 9 条（深圳–香港、福州–基隆、泉州–台中、高雄–澎湖、福州–连江、厦门–金门、香港–澳门、厦门–澎湖、泉州–金门）自动接入。</li>
     </ul>
@@ -720,7 +731,7 @@
     <ul>
       <li>共 391 个地级行政区；默认可参与 347，开跨海渡口 367，纳入港澳台 371，两者都开 391。</li>
       <li>台湾 22 县市；香港、澳门；三沙为南海前哨，需跨海渡口，全国视图用右下角卡片选择，放大南海可见实际岛礁；三沙可作首都。</li>
-      <li>1P VS 2P / 三人同屏：信息全公开、防御等级直接可见、战报公开、不可侦察；人机模式敌方防御等级隐藏，需要侦察。</li>
+      <li>1P VS 2P / 三人同屏 / 三人混战：信息全公开、防御等级直接可见、战报公开、不可侦察；人机与 1 人+2 AI 模式敌方防御等级隐藏，需要侦察。</li>
       <li>顶栏「城市图鉴」可查全部 391 座城市的六维、T 级、标签、容量与所在地图区域。</li>
     </ul>
 

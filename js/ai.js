@@ -6,7 +6,7 @@
   else root.AI = factory(root.Engine);
 })(typeof self !== 'undefined' ? self : this, function (E) {
   'use strict';
-  const { OPP } = E;
+  const rivals = (s, p) => s.order.filter((x) => x !== p);
 
   function pickCapital(s, p) {
     const cands = [];
@@ -27,7 +27,7 @@
     for (const id of E.ownedIds(s, p)) {
       let size = 0; const seen = new Set([id]); const q = [id];
       while (q.length) { const c = q.pop(); size++; for (const n of s.g.nb[c]) if (s.owner[n] === p && !seen.has(n)) { seen.add(n); q.push(n); } }
-      const enemyAdj = s.g.nb[id].filter((n) => s.owner[n] === OPP[p]).length;
+      const enemyAdj = s.g.nb[id].filter((n) => s.owner[n] && s.owner[n] !== p).length;
       const r = E.info(s, id);
       const sc = size - enemyAdj * 3 + s.level[id] * 2 + ({ plain: 0, hill: 1, mountain: 2, plateau: 2 }[r.terrain]) * 1.5;
       if (sc > bs) { bs = sc; best = id; }
@@ -45,42 +45,47 @@
 
   // 一个地区若被敌方进攻，最坏情况下能否被打下（敌方对自己已知）
   function enemyThreat(s, p, id, level) {
-    const e = OPP[p];
-    if (!E.hasSuppliedNeighbor(s, id, e)) return { can: false, margin: -9 };
-    const atk = E.attackPower(s, e, id).total;
-    const def = E.defensePower(s, id, level === undefined ? s.level[id] : level).total;
-    return { can: atk > def, margin: atk - def };
+    let best = { can: false, margin: -9 };
+    for (const e of rivals(s, p)) {
+      if (!E.hasSuppliedNeighbor(s, id, e)) continue;
+      const atk = E.attackPower(s, e, id).total;
+      const def = E.defensePower(s, id, level === undefined ? s.level[id] : level).total;
+      const t = { can: atk > def, margin: atk - def };
+      if (t.margin > best.margin) best = t;
+    }
+    return best;
   }
 
   function provinceValue(s, p, id, gain) {
     const pid = E.info(s, id).pid; const pr = s.g.provinces[pid];
     if (!pr.controllable) return 0;
-    const me = E.provinceProgress(s, p, pid); const en = E.provinceProgress(s, OPP[p], pid);
+    const me = E.provinceProgress(s, p, pid);
+    let enOwn = 0; for (const o of rivals(s, p)) enOwn = Math.max(enOwn, E.provinceProgress(s, o, pid).own);
     const after = me.own + gain;
     let v = 0;
     if (me.own < me.need && after >= me.need) v += 2.2 * Math.min(roundsLeft(s), 8) / 4; // 达成控制
     else if (me.own < me.need) v += 0.35 * (after / me.need);
     if (gain < 0) return 0;
-    if (en.own >= en.need - 1 && en.own < en.need) v += 0.3;
+    if (enOwn >= me.need - 1 && enOwn < me.need) v += 0.3;
     return v;
   }
 
-  function cutValue(s, p, id) { // 夺取 id 后，对手会有多少地区失去补给
-    const e = OPP[p];
-    const cap = s.players[e].capital;
+  function cutValue(s, victim, id) {
+    if (s.owner[id] !== victim) return 0;
+    const cap = s.players[victim].capital;
     if (!cap) return 0;
     if (cap === id) return 3;
     const seen = new Set([cap]); const q = [cap];
-    while (q.length) { const c = q.pop(); for (const n of s.g.nb[c]) if (s.owner[n] === e && n !== id && !seen.has(n)) { seen.add(n); q.push(n); } }
+    while (q.length) { const c = q.pop(); for (const n of s.g.nb[c]) if (s.owner[n] === victim && n !== id && !seen.has(n)) { seen.add(n); q.push(n); } }
     let lost = 0;
-    for (const x of E.ownedIds(s, e)) if (x !== id && !seen.has(x)) lost++;
+    for (const x of E.ownedIds(s, victim)) if (x !== id && !seen.has(x)) lost++;
     return lost;
   }
 
   function candidates(s, p, st) {
     st = Object.assign({ econ: 1, atk: 1, def: 1, tr: 1, exp: 1 }, st || {});
     const out = [];
-    const pl = s.players[p]; const e = OPP[p];
+    const pl = s.players[p];
     const last = roundsLeft(s) <= 1;
     // 扩张
     for (const id of E.legalTargets(s, p, 'expand')) {
@@ -89,13 +94,12 @@
       // 潜力：周围中立邻居
       const open = s.g.nb[id].filter((n) => !s.owner[n]).length;
       v += Math.min(open, 4) * 0.08;
-      const enNb = s.g.nb[id].filter((n) => s.owner[n] === e);
+      const enNb = s.g.nb[id].filter((n) => s.owner[n] && s.owner[n] !== p);
       if (enNb.length) {
         v += 0.25; // 压迫前线
-        // 新地区防御 = 3+地形+支援，被打下的风险
         const sup = Math.min(2, s.g.nb[id].filter((n) => s.owner[n] === p && s.supplied[n]).length + 0); // 己方支援
-        const def = s.rules.baseDef + s.rules.terrain[r.terrain] + sup;
-        const eatk = s.rules.baseAtk + Math.min(s.rules.atkSupportCap, enNb.filter((n) => s.supplied[n]).length);
+        const def = s.owner[id] ? E.defensePower(s, id, s.level[id]).total : (s.rules.city ? 4 : s.rules.baseDef + s.rules.terrain[r.terrain] + sup);
+        const eatk = Math.max(0, ...rivals(s, p).map((o) => (E.hasSuppliedNeighbor(s, id, o) ? E.attackPower(s, o, id).total : 0)));
         if (eatk > def) v -= 0.9;
       }
       if (last) v += 0.2;
@@ -103,7 +107,8 @@
         const hor = Math.min(roundsLeft(s), 14);
         v += Math.floor((E.effE(s, id) + 1) / 2) * hor * 0.07 * st.econ + (r.tier - 1) * 0.25 + r.traits.length * 0.2 + (r.attr.T >= 4 ? 0.3 : 0) + (s.rules.pointsByS ? Math.max(0, r.attr.S - s.rules.pointsBySBase) * 0.45 : 0);
         v -= (E.logisticsOf(s, id, p) <= 1 ? 0.35 : 0);
-        if (enNb.length && E.cityTSupport(s, id, e) > E.naturalDef(s, id)) v -= 0.6;
+        const naval = Math.max(0, ...rivals(s, p).map((o) => E.cityTSupport(s, id, o)));
+        if (enNb.length && naval > E.naturalDef(s, id)) v -= 0.6;
       }
       v *= st.exp;
       out.push({ a: { type: 'expand', id }, cost: 1, v });
@@ -114,9 +119,10 @@
       const r = E.info(s, id);
       const kn = E.knownLevel(s, p, id);
       if (!pv.win) continue;
-      let v = 2.8 + specialPts(s, id) * 0.95 + provinceValue(s, p, id, 1) + (s.players[e].capital === id ? 2 * s.rules.pointsCapitalCapture * 0.5 + 1 : 0);
-      v += cutValue(s, p, id) * 0.7;
-      v += (E.provinceProgress(s, e, r.pid).own >= E.provinceProgress(s, e, r.pid).need && s.g.provinces[r.pid].controllable) ? 1.5 : 0;
+      const o = s.owner[id];
+      let v = 2.8 + specialPts(s, id) * 0.95 + provinceValue(s, p, id, 1) + (s.players[o].capital === id ? 2 * s.rules.pointsCapitalCapture * 0.5 + 1 : 0);
+      v += cutValue(s, o, id) * 0.7;
+      v += (E.provinceProgress(s, o, r.pid).own >= E.provinceProgress(s, o, r.pid).need && s.g.provinces[r.pid].controllable) ? 1.5 : 0;
       if (!kn.known) v *= 0.55; else if (kn.stale) v *= 0.8;
       out.push({ a: { type: 'attack', id }, cost: 2, v: (v - 0.3) * st.atk });
     }
@@ -127,7 +133,7 @@
       const isCap = pl.capital === id;
       if (th.can) {
         const afterThreat = enemyThreat(s, p, id, s.level[id] + 1);
-        const loss = 2 + specialPts(s, id) + (isCap ? 12 : 0) + cutValue(s, e, id) * 0.5;
+        const loss = 2 + specialPts(s, id) + (isCap ? 12 : 0) + cutValue(s, p, id) * 0.5;
         v += afterThreat.can ? loss * 0.15 : loss * 0.8;
       } else if (th.margin >= -1 && th.margin > -9) v += 0.25 + (isCap ? 0.5 : 0);
       if (isCap && E.isFrontier(s, id)) v += 0.2;
@@ -153,7 +159,7 @@
           const th2 = enemyThreat(s, p, id, lv);
           const isCap = pl.capital === id;
           let v = 0.05;
-          if (th.can) { const loss = 2 + specialPts(s, id) + (isCap ? 12 : 0) + cutValue(s, e, id) * 0.5; v += th2.can ? loss * 0.1 : loss * 0.7; }
+          if (th.can) { const loss = 2 + specialPts(s, id) + (isCap ? 12 : 0) + cutValue(s, p, id) * 0.5; v += th2.can ? loss * 0.1 : loss * 0.7; }
           else if (th.margin >= -1 && th.margin > -9) v += 0.25 + (isCap ? 0.4 : 0);
           out.push({ a: { type: t, id }, cost: t === 'fort' ? 1 : 2, v: v * st.def });
         }
@@ -165,7 +171,7 @@
     }
     // 侦察：对紧邻前线、若已知则可进攻的目标
     for (const id of s.g.ids) {
-      if (s.owner[id] !== e) continue;
+      if (!s.owner[id] || s.owner[id] === p) continue;
       if (!E.hasSuppliedNeighbor(s, id, p)) continue;
       if (E.check(s, p, { type: 'scout', id })) continue;
       const kn = E.knownLevel(s, p, id);
@@ -174,7 +180,8 @@
       // 只有当“如果等级比预期低”就能攻下时才有侦察价值
       const base = pv.atk - (pv.def - pv.level); // 若等级为 0 的防御
       if (base > 0 && pv.atk > (pv.def - pv.level)) {
-        let v = 0.55 + specialPts(s, id) * 0.2 + (s.players[e].capital === id ? 0.8 : 0);
+        const o = s.owner[id];
+        let v = 0.55 + specialPts(s, id) * 0.2 + (s.players[o].capital === id ? 0.8 : 0);
         out.push({ a: { type: 'scout', id }, cost: 1, v });
       }
     }
