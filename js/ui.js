@@ -190,6 +190,7 @@
       if (capTxt) mk.push('<tspan class="mk-cap">★</tspan>');
       if (r.provCap) mk.push('<tspan class="mk-prov">◎</tspan>');
       if (r.hub) mk.push('<tspan class="mk-hub">○</tspan>');
+      if (r.port) mk.push(`<tspan class="mk-port${r.port}">⚓</tspan>`);
       if (r.coast) mk.push('<tspan class="mk-coast">≈</tspan>');
       if ((ZONES_OF[id] || []).length) mk.push('<tspan class="mk-zone">※</tspan>');
       m.cap.textContent = ''; m.nm.innerHTML = mk.join('') + (mk.length ? ' ' : '') + r.short; m.nm.dataset.cap = capTxt ? '1' : ''; m.lv.textContent = lvTxt;
@@ -353,6 +354,7 @@
     if (E.hasTrait(G, id, 'barrier')) h += `<span>天然屏障</span><span>${G.supplied[id] ? '+1 防御（补给正常）' : '孤立：失效'}</span>`;
     if (r.hub) h += `<span>交通枢纽</span><span>自身支援 +1；邻接己方地区支援光环 +1</span>`;
     if (r.coast) h += `<span>沿海</span><span>V2.0 仅地理标记，无额外结算</span>`;
+    if (r.port) h += `<span>港口</span><span>${r.port === 1 ? '枢纽港 · 海运支援 +2' : '区域港口 · 海运支援 +1'}（仅跨海战斗）</span>`;
     if (vis) { const dp = E.defensePower(G, id, G.level[id]); h += `<span>当前防御力</span><span>${dp.total}（天然 ${dp.terrain}${dp.barrier ? ' + 屏障 ' + dp.barrier : ''} + 工事 ${dp.level} + 支援 ${dp.support}，加成上限 +${G.rules.cityDefBonusCap}）</span>`; }
     h += `<span>基础产出</span><span>${Math.floor((E.effE(G, id) + 1) / 2)} 金币/回合${f.com ? ' + 商业设施' : ''}</span>`;
     if (o) h += `<span>支援能力</span><span>${E.supAbility(G, id)} / 2${G.supplied[id] ? '' : '（孤立，失效）'}</span>`;
@@ -387,7 +389,7 @@
     else if (type === 'scout') { d = '查看其防御等级（地形已公开）'; cls = 'good'; }
     else if (type === 'attack') {
       const pv = E.preview(G, p, id, openInfo());
-      d = G.rules.city ? `攻击 ${pv.atk}（基础 ${G.rules.cityAtkBase} + 交通支援 ${pv.atkSupport}${pv.surround ? '+包围' + pv.surround : ''}${pv.siege ? '+围攻' + pv.siege : ''}） vs 防御 ${pv.def}（基础 ${G.rules.cityDefBase} + 天然 ${pv.terrain}${pv.barrier ? ' + 屏障 ' + pv.barrier : ''} + 工事 ${pv.level} + 支援 ${pv.defSupport}${G.rules.cityDefBonusCap < 6 ? '，加成上限 +' + G.rules.cityDefBonusCap : ''}）${pv.exact ? '' : '（估算）'} → ${pv.win ? '预计成功' : '预计失败'}` : `攻击 ${pv.atk}（支援 ${pv.atkSupport}${pv.siege ? '+围攻' : ''}） vs 防御 ${pv.def}${pv.exact ? '' : '（估算，等级按已知情报）'} → ${pv.win ? '预计成功' : '预计失败'}`;
+      d = G.rules.city ? `攻击 ${pv.atk}（基础 ${G.rules.cityAtkBase} + 交通支援 ${pv.atkSupport}${pv.atkNaval ? '（含海运 ' + pv.atkNaval + '）' : ''}${pv.surround ? '+包围' + pv.surround : ''}${pv.siege ? '+围攻' + pv.siege : ''}） vs 防御 ${pv.def}（基础 ${G.rules.cityDefBase} + 天然 ${pv.terrain}${pv.barrier ? ' + 屏障 ' + pv.barrier : ''} + 工事 ${pv.level} + 支援 ${pv.defSupport}${pv.defNaval ? '（含海运 ' + pv.defNaval + '）' : ''}${G.rules.cityDefBonusCap < 6 ? '，加成上限 +' + G.rules.cityDefBonusCap : ''}）${pv.exact ? '' : '（估算）'} → ${pv.win ? '预计成功' : '预计失败'}` : `攻击 ${pv.atk}（支援 ${pv.atkSupport}${pv.siege ? '+围攻' : ''}） vs 防御 ${pv.def}${pv.exact ? '' : '（估算，等级按已知情报）'} → ${pv.win ? '预计成功' : '预计失败'}`;
       cls = pv.win ? 'good' : '';
     }
     return `<button class="act ${cls}" data-act="${type}" ${disabled ? 'disabled' : ''}><span class="t"><span>${ACT_NAME[type]}</span><span class="c">${c.ap} AP · ${c.gold} 金币</span></span><span class="d">${d}</span></button>`;
@@ -631,7 +633,7 @@
       <tr><td>交通设施</td><td>2 AP + 4 金币</td><td>该地区支援能力 +1，最多 2 级。</td></tr>
       <tr><td>防御工事</td><td>1 AP + 3 金币</td><td>防御等级 1；与要塞互斥。</td></tr>
       <tr><td>要塞</td><td>2 AP + 7 金币</td><td>防御等级 2；与工事互斥。</td></tr>
-      <tr><td>发展方向</td><td>1 AP + 2 金币</td><td>四选一，永久，每地区一次；详见第 7 节。</td></tr>
+      <tr><td>发展方向</td><td>1 AP + 2 金币</td><td>四选一，永久，每地区一次；详见第 8 节。</td></tr>
       <tr><td>侦察</td><td>1 AP + 1 金币</td><td>查看敌方防御等级；PvP 与 AI 观战不需要。</td></tr>
       <tr><td>结束行动</td><td>0</td><td>剩余 AP 作废。</td></tr>
     </table>
@@ -663,7 +665,15 @@
       <li>控制一个省（≥60% 地区补给正常）每回合 +1 金币；商业中心标签每地区 +2 金币。</li>
     </ul>
 
-    <h3>7. 城市六维与建设</h3>
+    <h3>7. 港口与海运</h3>
+    <ul>
+      <li>港口分两级：<b>⚓ 枢纽港</b>（上海、宁波、深圳、广州、青岛、天津、大连、香港、高雄）海运支援 +2；<b>⚓ 区域港口</b>（厦门、福州、烟台、威海、营口、秦皇岛、湛江、连云港、唐山、北海、防城港、泉州、苏州、南通、日照、基隆、台中、花莲、舟山、海口、三亚、澳门、三沙）海运支援 +1；普通沿海城市 0。</li>
+      <li>海运支援只在目标与己方港口通过海上渡口相连时生效，港口必须补给正常；每场战斗海运支援最多 2，并与陆路支援合计受攻击 ≤3 / 防守 ≤2 的限制。</li>
+      <li>从区域港口或枢纽港发起跨海扩张：金币 −1（最低 1）；控制枢纽港时，每回合第一次跨海行动返还 1 金币。不减少 AP。</li>
+      <li>港口分级是玩法抽象，不代表现实官方港口等级；沿海只表示地理位置，不等同于港口。</li>
+    </ul>
+
+    <h3>8. 城市六维与建设</h3>
     <ul>
       <li><b>E 经济</b>：产出；<b>D 防御</b>：天然防御/工事；<b>T 交通</b>：支援；<b>P 人口</b>：商业设施额外产出；<b>S 战略</b>：首占战略分；<b>L 后勤</b>：扩张费用。</li>
       <li>等级 T1/T2/T3/T4，建设容量 1/2/3/3。标签：商业中心（+2 金币）、交通枢纽（+1 支援，周围己方地区支援光环 +1）、政治中心（每 2 回合 +1 战略分，每局上限 8）、区域中心（每个有它的控制省 +1 区域分）、天然屏障（补给正常时防御 +1，孤立失效）。</li>
@@ -671,7 +681,7 @@
       <li>商业设施每地区 1 个；交通设施最多 2 级；工事/要塞互斥；防御等级上限 2。</li>
     </ul>
 
-    <h3>8. 计分</h3>
+    <h3>9. 计分</h3>
     <table>
       <tr><th>分数</th><th>来源</th><th>节奏/上限</th></tr>
       <tr><td>领土分</td><td>每占 1 个地区 +1</td><td>即时；含孤立地区</td></tr>
@@ -689,11 +699,11 @@
       <li>已累计的分数不会因丢地扣回；丢省/区域中心/战略区只影响以后每回合的增量（首都失守 −5 除外）。</li>
     </ul>
 
-    <h3>9. 战略区域（12 个）</h3>
+    <h3>10. 战略区域（12 个）</h3>
     <p>长三角、珠三角、京津冀、辽中南、长江中游、成渝、中原、关中平原、滇中、河西走廊、北疆、南疆。</p>
     <p>每个战略区域控制 ≥60% 成员且补给正常，每回合 +1 区域分；所有战略区域合计每回合最多 +1，且不给金币。</p>
 
-    <h3>10. 地图与特殊地区</h3>
+    <h3>11. 地图与特殊地区</h3>
     <ul>
       <li>共 391 个地级行政区；默认可参与 347，开跨海渡口 367，纳入港澳台 371，两者都开 391。</li>
       <li>台湾 22 县市；香港、澳门；三沙为南海前哨，需跨海渡口，全国视图用右下角卡片选择，放大南海可见实际岛礁；三沙可作首都。</li>
@@ -701,7 +711,7 @@
       <li>顶栏「城市图鉴」可查全部 391 座城市的六维、T 级、标签、容量与所在地图区域。</li>
     </ul>
 
-    <h3>11. 版本差异</h3>
+    <h3>12. 版本差异</h3>
     <p><b>V2.0（推荐）</b>：以上全部城市规则，A=5、D=4、防御加成上限 +4、围攻 +2。<b>V1.0</b>：A=3+支援，D=3+防御等级+地形+支援，无六维城市。<b>V1.1</b>：进攻方支援最多 3。<b>V1.2</b>：在 V1.1 上，后手首回合 +1 AP、落后 12 分以上 +1 AP。</p>
     <p class="rules-note">以上数值以当前默认的 V2.0 为准；若开局选择 V1.x，战斗与城市部分按旧版执行。</p>`;
     $('#rulesModal').classList.remove('hidden');

@@ -84,7 +84,7 @@
     for (const p of data.provinces) provinces[p.id] = Object.assign({ ids: [], controllable: false }, p);
     for (const id of ids) provinces[R[id].pid].ids.push(id);
     for (const p of Object.values(provinces)) p.controllable = !p.muni && !p.sar && p.ids.length >= 2;
-    return { data, R, ids, idSet: playableSet, nb, landMain, provinces, opts: { sea: !!opts.sea, sar: !!opts.sar }, seaPairs: data.seaLinks.filter(([a, b]) => playableSet.has(a) && playableSet.has(b) && useSea(a, b)) };
+    return { data, R, ids, idSet: playableSet, nb, land, sea, landMain, provinces, opts: { sea: !!opts.sea, sar: !!opts.sar }, seaPairs: data.seaLinks.filter(([a, b]) => playableSet.has(a) && playableSet.has(b) && useSea(a, b)) };
   }
 
   function distance(g, a, b, limit) {
@@ -102,7 +102,7 @@
   }
 
   // ------------------------------------------------------------------ 状态
-  function newPlayer() { return { capital: null, gold: 0, ap: 0, s2: 0, s3: 0, pendingCapital: false, seen: {}, controlled: [], income: 0 }; }
+  function newPlayer() { return { capital: null, gold: 0, ap: 0, s2: 0, s3: 0, pendingCapital: false, seen: {}, controlled: [], income: 0, seaRefundRound: 0 }; }
 
   function newGame(graph, options) {
     options = options || {};
@@ -210,6 +210,21 @@
     const base = Math.min(2, Math.floor(n / 2));
     return Math.min(3, base + traffic);
   }
+  /** 目标通过海上渡口连接到的己方补给港口；best 为最高港口等级 */
+  function portAssist(s, target, player) {
+    let best = 0, sea = false;
+    for (const nb of s.g.sea[target]) {
+      if (s.owner[nb] === player && s.supplied[nb]) { sea = true; best = Math.max(best, info(s, nb).port || 0); }
+    }
+    return { best, sea };
+  }
+  function navalSupport(pa) { return pa.sea ? (pa.best === 1 ? 2 : pa.best === 2 ? 1 : 0) : 0; }
+  /** 目标没有陆路己方补给邻接、只能跨海抵达 */
+  function seaOnly(s, target, player) {
+    const sea = s.g.sea[target].some((n) => s.owner[n] === player && s.supplied[n]);
+    if (!sea) return false;
+    return !s.g.land[target].some((n) => s.owner[n] === player && s.supplied[n]);
+  }
   function capacityUsed(s, id) { const f = s.fac[id]; return f.com + f.tr + s.level[id]; }
   function logisticsOf(s, id, p) {
     let l = info(s, id).attr.L;
@@ -226,20 +241,24 @@
     if (t === 'expand' && id && logisticsOf(s, id, p) <= 1) gold += s.rules.expandLogisticsExtra;
     if (t === 'expand' && s.rules.expandScale) gold += Math.floor(territory(s, p) / s.rules.expandScale);
     if (t === 'expand' && s.rules.expandEcon) gold += Math.floor(info(s, id).attr.E / s.rules.expandEcon);
+    if (t === 'expand' && id && s.rules.city && seaOnly(s, id, p) && portAssist(s, id, p).best >= 1) gold -= 1;
     if (t === 'commerce' && (dir === 'econ' || dir === 'balanced')) gold -= 1;
     if (t === 'transport' && (dir === 'transport' || dir === 'balanced')) gold -= 1;
-    if ((t === 'fort' || t === 'fortress') && dir === 'defense') gold -= 1;
+    if (t === 'fort' || t === 'fortress') if (dir === 'defense') gold -= 1;
+    if (t === 'expand') gold = Math.max(1, gold);
     return { ap, gold };
   }
 
   function defensePower(s, id, level) {
     if (s.rules.city) {
-      const o = s.owner[id]; const sup = o && s.supplied[id] ? Math.min(2, cityTSupport(s, id, o)) : 0;
+      const o = s.owner[id]; const land = o && s.supplied[id] ? Math.min(2, cityTSupport(s, id, o)) : 0;
+      const pa = o && s.supplied[id] ? portAssist(s, id, o) : { best: 0, sea: false };
+      const naval = navalSupport(pa); const sup = Math.min(2, land + naval);
       const db = o && !s.supplied[id] ? Math.max(0, level - 1) : level;
       const dt = naturalDef(s, id);
       const barrier = o && s.supplied[id] && hasTrait(s, id, 'barrier') ? 1 : 0;
       const bonus = Math.min(s.rules.cityDefBonusCap, dt + barrier + db + sup);
-      return { total: s.rules.cityDefBase + bonus, level: db, terrain: dt, barrier, support: sup, bonus };
+      return { total: s.rules.cityDefBase + bonus, level: db, terrain: dt, barrier, support: sup, landSupport: land, naval, sea: pa.sea, bestPort: pa.best, bonus };
     }
     const o = s.owner[id];
     const sup = o && s.supplied[id] ? supportCount(s, id, o) : 0;
@@ -252,12 +271,14 @@
   }
   function attackPower(s, p, id) {
     if (s.rules.city) {
-      const t = cityTSupport(s, id, p);
+      const land = cityTSupport(s, id, p);
+      const pa = portAssist(s, id, p); const naval = navalSupport(pa);
+      const t = Math.min(3, land + naval);
       let surround = 0;
       if (s.rules.citySurround) { const n = surroundCount(s, p, id); surround = n >= 5 ? 2 : n >= s.rules.citySurroundMin ? 1 : 0; surround *= s.rules.citySurroundBonus; }
       const sg = s.siege[id];
       const siege = s.rules.siege && sg && sg.by === p && sg.round < s.round ? s.rules.siegeBonus : 0;
-      return { total: s.rules.cityAtkBase + t + surround + siege, support: t, surround, siege };
+      return { total: s.rules.cityAtkBase + t + surround + siege, support: t, landSupport: land, naval, sea: pa.sea, bestPort: pa.best, surround, siege };
     }
     const sup = supportCount(s, id, p, s.rules.atkSupportCap);
     const sg = s.siege[id];
@@ -269,7 +290,7 @@
     const kn = useTrue ? { level: s.level[id], exact: true } : knownLevel(s, p, id);
     const a = attackPower(s, p, id);
     const d = defensePower(s, id, kn.level);
-    return { atk: a.total, def: d.total, atkSupport: a.support, surround: a.surround || 0, siege: a.siege, defSupport: d.support, terrain: d.terrain, barrier: d.barrier || 0, level: kn.level, exact: !!kn.exact, win: a.total > d.total };
+    return { atk: a.total, def: d.total, atkSupport: a.support, atkNaval: a.naval || 0, defSupport: d.support, defNaval: d.naval || 0, sea: !!a.sea, surround: a.surround || 0, siege: a.siege, terrain: d.terrain, barrier: d.barrier || 0, level: kn.level, exact: !!kn.exact, win: a.total > d.total };
   }
 
   // ------------------------------------------------------------------ 首都选择
@@ -396,7 +417,17 @@
     if (err) return { ok: false, msg: err };
     const id = a.id; const r = info(s, id); const st = s.stats[p];
     s.events = [];
+    const paidGold = costOf(s, p, a).gold;
     spend(s, p, a);
+    if (s.rules.city && (a.type === 'expand' || a.type === 'attack')) {
+      const pa = portAssist(s, id, p);
+      const pl = s.players[p];
+      if (paidGold > 0 && pa.sea && pa.best === 1 && pl.seaRefundRound !== s.round) {
+        pl.gold = Math.min(s.rules.goldCap, pl.gold + 1);
+        pl.seaRefundRound = s.round;
+        addLog(s, '枢纽港海运补贴：本次跨海行动返还 1 金币。', p);
+      }
+    }
     let res = { ok: true, type: a.type, id };
     if (a.type === 'expand') {
       s.owner[id] = p; s.level[id] = 0;
@@ -433,7 +464,7 @@
       res.battle = { atk: atk.total, def: def.total, atkSupport: atk.support, surround: atk.surround || 0, siege: atk.siege, defSupport: def.support, terrain: def.terrain, level: def.level, win };
       s.players[p].seen[id] = { level: s.level[id], round: s.round };
       const detail = s.rules.city
-        ? `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.surround ? '+包围' + atk.surround : ''}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${def.total}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level} + 支援 ${def.support}${s.rules.cityDefBonusCap < 6 ? '，加成上限 +' + s.rules.cityDefBonusCap : ''}）`
+        ? `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.naval ? '（陆'+atk.landSupport+'+海'+atk.naval+'）' : ''}${atk.surround ? '+包围' + atk.surround : ''}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${def.total}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level} + 支援 ${def.support}${def.naval ? '（含海运 '+def.naval+'）' : ''}${s.rules.cityDefBonusCap < 6 ? '，加成上限 +' + s.rules.cityDefBonusCap : ''}）`
         : `攻击 ${atk.total}（基础${s.rules.baseAtk}+支援${atk.support}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${def.total}（基础${s.rules.baseDef}+等级${def.level}+地形${def.terrain}+支援${def.support}）`;
       if (win) {
         st.attackWin++;
