@@ -214,151 +214,6 @@
     renderHighlights();
     updateLabelVisibility();
   }
-  function buildSeaMask() {
-    if (SEA_MASK) return SEA_MASK;
-    const S = 4, W = Math.ceil(1000 / S), H = Math.ceil(842 / S);
-    const cv = document.createElement('canvas'); cv.width = 1000; cv.height = 842;
-    const ctx = cv.getContext('2d', { willReadFrequently: true });
-    ctx.fillStyle = '#fff';
-    for (const r of D.regions) {
-      if (r.kind === 'sansha') continue;
-      try { ctx.fill(new Path2D(r.d)); } catch (e) { /* ignore */ }
-    }
-    const data = ctx.getImageData(0, 0, 1000, 842).data;
-    const land = new Uint8Array(W * H);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const px = Math.min(999, x * S + 2), py = Math.min(841, y * S + 2);
-      if (data[(py * 1000 + px) * 4 + 3] > 8) land[y * W + x] = 1;
-    }
-    const blocked = new Uint8Array(W * H);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      if (!land[y * W + x]) continue;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        const nx = x + dx, ny = y + dy;
-        if (nx >= 0 && nx < W && ny >= 0 && ny < H) blocked[ny * W + nx] = 1;
-      }
-    }
-    SEA_MASK = { S, W, H, blocked };
-    return SEA_MASK;
-  }
-  function seaCellAt(m, x, y) {
-    const cx = Math.max(0, Math.min(m.W - 1, Math.floor(x / m.S)));
-    const cy = Math.max(0, Math.min(m.H - 1, Math.floor(y / m.S)));
-    if (!m.blocked[cy * m.W + cx]) return { x: cx, y: cy };
-    let best = null, bestD = Infinity;
-    for (let r = 1; r < 80 && !best; r++) {
-      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-        const nx = cx + dx, ny = cy + dy;
-        if (nx < 0 || nx >= m.W || ny < 0 || ny >= m.H) continue;
-        if (m.blocked[ny * m.W + nx]) continue;
-        const d = dx * dx + dy * dy;
-        if (d < bestD) { bestD = d; best = { x: nx, y: ny }; }
-      }
-    }
-    return best;
-  }
-  function seaCellToward(m, x1, y1, x2, y2) {
-    for (let i = 0; i <= 200; i++) {
-      const t = i / 200;
-      const c = seaCellAt(m, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t);
-      if (c && t > 0.02) return c;
-    }
-    return seaCellAt(m, x1, y1) || seaCellAt(m, x2, y2);
-  }
-  function rdp(pts, eps) {
-    if (pts.length < 3) return pts;
-    const first = pts[0], last = pts[pts.length - 1];
-    let maxD = -1, idx = -1;
-    const dx = last.x - first.x, dy = last.y - first.y, len = Math.hypot(dx, dy) || 1;
-    for (let i = 1; i < pts.length - 1; i++) {
-      const d = Math.abs(dy * pts[i].x - dx * pts[i].y + last.x * first.y - last.y * first.x) / len;
-      if (d > maxD) { maxD = d; idx = i; }
-    }
-    if (maxD > eps && idx > 0) {
-      return rdp(pts.slice(0, idx + 1), eps).slice(0, -1).concat(rdp(pts.slice(idx), eps));
-    }
-    return [first, last];
-  }
-  function smoothPath(pts) {
-    let p = pts;
-    for (let pass = 0; pass < 2; pass++) {
-      if (p.length < 3) break;
-      const q = [p[0]];
-      for (let i = 0; i < p.length - 1; i++) {
-        const a = p[i], b = p[i + 1];
-        q.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 });
-        q.push({ x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
-      }
-      q.push(p[p.length - 1]);
-      p = q;
-    }
-    return p;
-  }
-  function buildSeaRoute(a, b) {
-    const m = buildSeaMask();
-    if (!m) return null;
-    const ra = RMAP[a], rb = RMAP[b];
-    const start = seaCellToward(m, ra.lx, ra.ly, rb.lx, rb.ly);
-    const end = seaCellToward(m, rb.lx, rb.ly, ra.lx, ra.ly);
-    if (!start || !end) return null;
-    const N = m.W * m.H, s = start.y * m.W + start.x, e = end.y * m.W + end.x;
-    if (s === e) return [{ x: (start.x + .5) * m.S, y: (start.y + .5) * m.S }];
-    const parent = new Int32Array(N); parent.fill(-2);
-    const q = new Int32Array(N); let head = 0, tail = 0;
-    parent[s] = -1; q[tail++] = s;
-    const DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1];
-    let found = false;
-    while (head < tail) {
-      const cur = q[head++];
-      if (cur === e) { found = true; break; }
-      const x = cur % m.W, y = (cur / m.W) | 0;
-      for (let k = 0; k < 8; k++) {
-        const nx = x + DX[k], ny = y + DY[k];
-        if (nx < 0 || nx >= m.W || ny < 0 || ny >= m.H) continue;
-        const ni = ny * m.W + nx;
-        if (m.blocked[ni] || parent[ni] !== -2) continue;
-        if (k >= 4) {
-          if (m.blocked[y * m.W + nx] || m.blocked[ny * m.W + x]) continue;
-        }
-        parent[ni] = cur; q[tail++] = ni;
-      }
-    }
-    if (!found) return null;
-    const cells = [];
-    for (let cur = e; cur !== -1; cur = parent[cur]) cells.push(cur);
-    cells.reverse();
-    let pts = cells.map((ci) => ({ x: ((ci % m.W) + .5) * m.S, y: (((ci / m.W) | 0) + .5) * m.S }));
-    if (pts.length > 140) pts = pts.filter((_, i) => i % Math.ceil(pts.length / 140) === 0);
-    pts = rdp(pts, 5);
-    pts = smoothPath(pts);
-    return pts;
-  }
-  function seaRoute(a, b) {
-    const key = a < b ? a + '|' + b : b + '|' + a;
-    if (!SEA_ROUTES.has(key)) {
-      let pts = null;
-      try { pts = buildSeaRoute(a, b); } catch (e) { pts = null; }
-      SEA_ROUTES.set(key, pts);
-    }
-    return SEA_ROUTES.get(key);
-  }
-  function coastPoint(id, other) {
-    const r = RMAP[id], o = RMAP[other], el = els[id];
-    const cx = r.lx, cy = r.ly, tx = o.lx, ty = o.ly;
-    if (!el || !el.isPointInFill) return { x: cx, y: cy };
-    const svg = $('#map'), dx = tx - cx, dy = ty - cy, len = Math.hypot(dx, dy) || 1;
-    let last = { x: cx, y: cy };
-    for (let i = 0; i <= 80; i++) {
-      const t = i / 80, pt = svg.createSVGPoint();
-      pt.x = cx + dx * t; pt.y = cy + dy * t;
-      let inside = false;
-      try { inside = el.isPointInFill(pt); } catch (e) { return { x: cx, y: cy }; }
-      if (!inside) return { x: last.x + dx / len * 4, y: last.y + dy / len * 4 };
-      last = { x: pt.x, y: pt.y };
-    }
-    return last;
-  }
   function renderHighlights() {
     const hl = $('#hlLayer'); hl.textContent = '';
     if (!G) return;
@@ -377,21 +232,10 @@
     const sl = $('#seaLayer'); sl.textContent = '';
     for (const [a, b] of graph.seaPairs) {
       if (RMAP[a].kind === 'sansha' || RMAP[b].kind === 'sansha') continue;
-      const pa = coastPoint(a, b), pb = coastPoint(b, a);
-      const x1 = pa.x, y1 = pa.y, x2 = pb.x, y2 = pb.y;
-      if (Math.hypot(x2 - x1, y2 - y1) < 2) continue;
-      const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
-      const nx = -dy / len, ny = dx / len;
-      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-      const bend = Math.min(48, len * 0.30);
-      let cx = mx + nx * bend, cy = my + ny * bend;
-      const ox = mx - nx * bend, oy = my - ny * bend;
-      if (ox + oy > cx + cy) { cx = ox; cy = oy; }
-      const p = document.createElementNS(NS, 'path');
-      p.setAttribute('d', `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`);
-      p.setAttribute('class', 'sea-route');
-      p.dataset.pair = RMAP[a].short + '-' + RMAP[b].short;
-      sl.appendChild(p);
+      const ln = document.createElementNS(NS, 'line');
+      ln.setAttribute('x1', RMAP[a].lx); ln.setAttribute('y1', RMAP[a].ly);
+      ln.setAttribute('x2', RMAP[b].lx); ln.setAttribute('y2', RMAP[b].ly);
+      sl.appendChild(ln);
     }
   }
 
