@@ -232,8 +232,18 @@
     const sl = $('#seaLayer'); sl.textContent = '';
     for (const [a, b] of graph.seaPairs) {
       if (RMAP[a].kind === 'sansha' || RMAP[b].kind === 'sansha') continue;
-      const ln = document.createElementNS(NS, 'line');
-      ln.setAttribute('x1', RMAP[a].lx); ln.setAttribute('y1', RMAP[a].ly); ln.setAttribute('x2', RMAP[b].lx); ln.setAttribute('y2', RMAP[b].ly); sl.appendChild(ln);
+      const x1 = RMAP[a].lx, y1 = RMAP[a].ly, x2 = RMAP[b].lx, y2 = RMAP[b].ly;
+      const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len, ny = dx / len;
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      const bend = Math.min(26, len * 0.18);
+      let cx = mx + nx * bend, cy = my + ny * bend;
+      const ox = mx - nx * bend, oy = my - ny * bend;
+      // 向东南侧弯曲，绝大多数航线外侧就是海面
+      if (ox + oy > cx + cy) { cx = ox; cy = oy; }
+      const p = document.createElementNS(NS, 'path');
+      p.setAttribute('d', `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`);
+      sl.appendChild(p);
     }
   }
 

@@ -52,7 +52,7 @@ select{font:inherit;background:var(--panel2);color:var(--text);border:1px solid 
 .hl.nbr{stroke:#fff;stroke-width:1.6px;stroke-dasharray:2 2}
 .hl.cap{stroke:#ffe27a;stroke-width:2px;stroke-dasharray:4 3;fill:#ffe27a22}
 #zoneLayer .zone-fill{fill-opacity:.10;stroke-opacity:.65;stroke-width:1.3px;stroke-dasharray:5 4;vector-effect:non-scaling-stroke}
-#seaLayer line{stroke:#9fd3ff;stroke-width:1.4px;stroke-dasharray:4 4;vector-effect:non-scaling-stroke;opacity:.9}
+#seaLayer path{fill:none;stroke:#9fd3ff;stroke-width:1.4px;stroke-dasharray:4 4;vector-effect:non-scaling-stroke;opacity:.9}
 #markLayer text{text-anchor:middle;dominant-baseline:central;font-family:inherit;paint-order:stroke;stroke:#0008;stroke-width:.25em;stroke-linejoin:round}
 .sansha-inset{position:absolute;right:14px;bottom:14px;width:178px;padding:8px 10px;border-radius:10px;background:#0d1520e0;border:1px solid var(--line);box-shadow:0 6px 22px #0008;cursor:pointer;z-index:4;transition:.15s;user-select:none}
 .sansha-inset:hover{border-color:#4d6a8a;background:#16212df0}
