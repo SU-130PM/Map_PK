@@ -83,7 +83,7 @@ export const ZONES = [
   { id: 'dz', name: '滇中', members: L('昆明 曲靖 玉溪 楚雄 红河 文山 贵阳 安顺') },
   { id: 'hx', name: '河西走廊', members: L('兰州 白银 武威 金昌 张掖 酒泉 嘉峪关 西宁 海东 定西') },
   { id: 'xjn', name: '北疆', members: L('乌鲁木齐 克拉玛依 昌吉 石河子 伊犁') },
-  { id: 'xjs', name: '南疆', members: L('喀什 阿克苏 巴州 和田 克州') },
+  { id: 'xjs', name: '南疆', members: L('喀什 阿克苏 巴州 和田') },
 ];
 
 // ---- 竞技首都候选池（按东部经济 / 中部交通 / 西部防御三条路线，各 3 个）
