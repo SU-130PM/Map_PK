@@ -70,9 +70,9 @@
       m.nm.style.fontSize = fsz + 'px'; m.nm.style.display = on ? 'block' : 'none';
       m.cap.style.fontSize = (11 / k).toFixed(2) + 'px';
       m.lv.style.fontSize = (7 / k < 1.6 ? 1.6 : 7 / k).toFixed(2) + 'px';
-      m.sp.style.fontSize = (6.5 / k).toFixed(2) + 'px';
+      m.sp.style.fontSize = (11 / k).toFixed(2) + 'px';
       m.lv.style.display = k >= 1.25 || m.lv.dataset.big ? 'block' : 'none';
-      m.sp.style.display = showSpecial && k >= 1.7 ? 'block' : 'none';
+      m.sp.style.display = showSpecial && k >= 1.2 ? 'block' : 'none';
     }
     const sm = els['460300'];
     if (sm) sm.style.display = k > 1.05 ? '' : 'none';
@@ -183,19 +183,23 @@
       el.setAttribute('class', c + (el.classList.contains('flash-capture') ? ' flash-capture' : '') + (el.classList.contains('flash-repel') ? ' flash-repel' : ''));
       const m = marks[id];
       if (!m) continue;
-      let capTxt = '', lvTxt = '', spTxt = '';
+      let capTxt = '', lvTxt = '', spParts = [];
       if (G && graph.idSet.has(id)) {
         const o = G.owner[id];
         if (o && G.players[o].capital === id) capTxt = '★';
         const li = levelInfo(id);
         if (li) { lvTxt = li.known ? (li.n > 0 ? '●'.repeat(li.n) : '') : ''; m.lv.classList.toggle('stale', !!li.stale); m.lv.dataset.big = li.known && li.n > 0 ? '1' : ''; }
         if (G.phase !== 'pick' || true) {
-          if (!G.claimed[id]) spTxt = (r.provCap ? '◆' : '') + (r.coast ? '≈' : '') + (r.hub ? '⬡' : '');
+          if (!G.claimed[id]) {
+          if (r.provCap) spParts.push('<tspan class="sp-prov">◆</tspan>');
+          if (r.coast) spParts.push('<tspan class="sp-coast">≈</tspan>');
+          if (r.hub) spParts.push('<tspan class="sp-hub">⬡</tspan>');
+        }
         }
         if (!li) m.lv.dataset.big = '';
         if (G.rules.city) { const f = G.fac[id]; const fx = (f.com ? '商' : '') + (f.tr ? '交'.repeat(f.tr) : ''); if (fx) { lvTxt += (lvTxt ? ' ' : '') + fx; m.lv.dataset.big = '1'; } }
       } else m.lv.dataset.big = '';
-      m.cap.textContent = ''; m.nm.textContent = (capTxt ? '★' : '') + r.short; m.nm.dataset.cap = capTxt ? '1' : ''; m.lv.textContent = lvTxt; m.sp.textContent = spTxt;
+      m.cap.textContent = ''; m.nm.textContent = (capTxt ? '★' : '') + r.short; m.nm.dataset.cap = capTxt ? '1' : ''; m.lv.textContent = lvTxt; m.sp.innerHTML = spParts.join('');
       m.nm.style.fill = G && G.owner[id] ? '#fff' : '#1a2430';
     }
     // 未知敌方等级显示 ？
