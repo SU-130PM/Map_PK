@@ -29,9 +29,8 @@
         nm.dataset.tier = 1;
         const cap = text('cmk', '', r.lx, r.ly);
         const lv = text('lv', '', r.lx, r.ly + 5.5);
-        const sp = text('spm', '', r.lx, r.ly - 5.5);
-        g.append(nm, cap, lv, sp); mk.appendChild(g);
-        marks[r.id] = { nm, cap, lv, sp };
+        g.append(nm, cap, lv); mk.appendChild(g);
+        marks[r.id] = { nm, cap, lv };
         continue;
       }
       const p = document.createElementNS(NS, 'path');
@@ -42,9 +41,8 @@
       nm.dataset.tier = r.area >= 1500 ? 1 : r.area >= 500 ? 2 : r.area >= 140 ? 3 : 4;
       const cap = text('cmk', '', r.lx, r.ly);
       const lv = text('lv', '', r.lx, r.ly + 5.5);
-      const sp = text('spm', '', r.lx, r.ly - 5.5);
-      g.append(nm, cap, lv, sp); mk.appendChild(g);
-      marks[r.id] = { nm, cap, lv, sp };
+      g.append(nm, cap, lv); mk.appendChild(g);
+      marks[r.id] = { nm, cap, lv };
     }
     $('#provMesh').setAttribute('d', D.provMesh);
     $('#outline').setAttribute('d', D.outline);
@@ -70,9 +68,7 @@
       m.nm.style.fontSize = fsz + 'px'; m.nm.style.display = on ? 'block' : 'none';
       m.cap.style.fontSize = (11 / k).toFixed(2) + 'px';
       m.lv.style.fontSize = (7 / k < 1.6 ? 1.6 : 7 / k).toFixed(2) + 'px';
-      m.sp.style.fontSize = (11 / k).toFixed(2) + 'px';
       m.lv.style.display = k >= 1.25 || m.lv.dataset.big ? 'block' : 'none';
-      m.sp.style.display = showSpecial && k >= 1.2 ? 'block' : 'none';
     }
     const sm = els['460300'];
     if (sm) sm.style.display = k > 1.05 ? '' : 'none';
@@ -152,6 +148,8 @@
   }
   const RMAP = {}; for (const r of D.regions) RMAP[r.id] = r;
   const ZONE_COLORS = ['#f2c14e', '#4ea3ff', '#7bd389', '#ff8a5c', '#c792ea', '#4dd0e1', '#ff6b9d', '#a3e635', '#f59e0b', '#93c5fd', '#fb7185', '#34d399'];
+  const ZONES_OF = {};
+  for (const z of (D.zones || [])) for (const id of z.members) (ZONES_OF[id] || (ZONES_OF[id] = [])).push(z);
   function renderZones() {
     const layer = $('#zoneLayer');
     if (!layer) return;
@@ -183,23 +181,22 @@
       el.setAttribute('class', c + (el.classList.contains('flash-capture') ? ' flash-capture' : '') + (el.classList.contains('flash-repel') ? ' flash-repel' : ''));
       const m = marks[id];
       if (!m) continue;
-      let capTxt = '', lvTxt = '', spParts = [];
+      let capTxt = '', lvTxt = '';
       if (G && graph.idSet.has(id)) {
         const o = G.owner[id];
         if (o && G.players[o].capital === id) capTxt = '★';
         const li = levelInfo(id);
         if (li) { lvTxt = li.known ? (li.n > 0 ? '●'.repeat(li.n) : '') : ''; m.lv.classList.toggle('stale', !!li.stale); m.lv.dataset.big = li.known && li.n > 0 ? '1' : ''; }
-        if (G.phase !== 'pick' || true) {
-          if (!G.claimed[id]) {
-          if (r.provCap) spParts.push('<tspan class="sp-prov">◆</tspan>');
-          if (r.coast) spParts.push('<tspan class="sp-coast">≈</tspan>');
-          if (r.hub) spParts.push('<tspan class="sp-hub">⬡</tspan>');
-        }
-        }
         if (!li) m.lv.dataset.big = '';
         if (G.rules.city) { const f = G.fac[id]; const fx = (f.com ? '商' : '') + (f.tr ? '交'.repeat(f.tr) : ''); if (fx) { lvTxt += (lvTxt ? ' ' : '') + fx; m.lv.dataset.big = '1'; } }
       } else m.lv.dataset.big = '';
-      m.cap.textContent = ''; m.nm.textContent = (capTxt ? '★' : '') + r.short; m.nm.dataset.cap = capTxt ? '1' : ''; m.lv.textContent = lvTxt; m.sp.innerHTML = spParts.join('');
+      const mk = [];
+      if (capTxt) mk.push('<tspan class="mk-cap">★</tspan>');
+      if (r.provCap) mk.push('<tspan class="mk-prov">◎</tspan>');
+      if (r.hub) mk.push('<tspan class="mk-hub">○</tspan>');
+      if (r.coast) mk.push('<tspan class="mk-coast">≈</tspan>');
+      if ((ZONES_OF[id] || []).length) mk.push('<tspan class="mk-zone">※</tspan>');
+      m.cap.textContent = ''; m.nm.innerHTML = mk.join('') + (mk.length ? ' ' : '') + r.short; m.nm.dataset.cap = capTxt ? '1' : ''; m.lv.textContent = lvTxt;
       m.nm.style.fill = G && G.owner[id] ? '#fff' : '#1a2430';
     }
     // 未知敌方等级显示 ？
@@ -358,6 +355,8 @@
     let h = '<div class="attrs">' + [['经济', 'E'], ['防御', 'D'], ['交通', 'T'], ['人口', 'P'], ['战略', 'S'], ['后勤', 'L']].map(([n, k]) => `<span>${n}</span>${BAR(a[k])}`).join('') + '</div>';
     h += `<div class="rp-kv"><span>天然防御</span><span>+${E.naturalDef(G, id)}（由防御属性 ${E.effD(G, id)} 换算，上限 +2）</span>`;
     if (E.hasTrait(G, id, 'barrier')) h += `<span>天然屏障</span><span>${G.supplied[id] ? '+1 防御（补给正常）' : '孤立：失效'}</span>`;
+    if (r.hub) h += `<span>交通枢纽</span><span>自身支援 +1；邻接己方地区支援光环 +1</span>`;
+    if (r.coast) h += `<span>沿海</span><span>V2.0 仅地理标记，无额外结算</span>`;
     if (vis) { const dp = E.defensePower(G, id, G.level[id]); h += `<span>当前防御力</span><span>${dp.total}（天然 ${dp.terrain}${dp.barrier ? ' + 屏障 ' + dp.barrier : ''} + 工事 ${dp.level} + 支援 ${dp.support}，加成上限 +${G.rules.cityDefBonusCap}）</span>`; }
     h += `<span>基础产出</span><span>${Math.floor((E.effE(G, id) + 1) / 2)} 金币/回合${f.com ? ' + 商业设施' : ''}</span>`;
     if (o) h += `<span>支援能力</span><span>${E.supAbility(G, id)} / 2${G.supplied[id] ? '' : '（孤立，失效）'}</span>`;
