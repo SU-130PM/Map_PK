@@ -132,7 +132,7 @@
   function viewer() {
     if (!G) return null;
     if (G.phase === 'over' || cfg.mode === 'eve' || openInfo()) return null;
-    return cfg.mode === 'pve-red' ? 'red' : 'blue';
+    return 'red';
   }
   const humanTurn = () => G && (G.phase === 'pick' || G.phase === 'playing') && ctrl[G.current] === 'human';
   function ownerLabel(id) { const o = G && G.owner[id]; return o ? PN[o] + (G.players[o].capital === id ? '首都' : '') : '中立'; }
@@ -546,8 +546,7 @@
     sel.onchange = upd; upd();
   }
   const MODE_DESC = {
-    'pve-red': '你执红方，对阵 AI。敌方防御等级默认隐藏，需要侦察。',
-    'pve-blue': '你执蓝方，对阵 AI。敌方防御等级默认隐藏，需要侦察。',
+    'pve-red': '你执红方，对阵 AI。可选先手/后手；敌方防御等级默认隐藏，需要侦察。',
     'pvp-open': '1P VS 2P 同屏对战：双方信息全公开，防御等级直接可见，侦察行动不可用。',
     'eve': '两位 AI 自动对战，双方信息全公开，适合观战或测试。',
   };
@@ -555,7 +554,7 @@
   function startGame() {
     clearTimeout(aiTimer);
     cfg = { mode: $('#optMode').value, preset: $('#optPreset').value, first: $('#optFirst').value, sea: $('#optSea').checked, sar: $('#optSar').checked };
-    ctrl = cfg.mode === 'pvp-open' ? { red: 'human', blue: 'human' } : cfg.mode === 'eve' ? { red: 'ai', blue: 'ai' } : cfg.mode === 'pve-red' ? { red: 'human', blue: 'ai' } : { red: 'ai', blue: 'human' };
+    ctrl = cfg.mode === 'pvp-open' ? { red: 'human', blue: 'human' } : cfg.mode === 'eve' ? { red: 'ai', blue: 'ai' } : { red: 'human', blue: 'ai' };
     graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
     G = E.newGame(graph, { rules: E.makeRules(cfg.preset), first: cfg.first === 'random' ? undefined : cfg.first });
     sel = null;
@@ -611,7 +610,7 @@
     <li>孤立地区：无产出、无支援、不能建设，防御设施效果 -1。</li>
     <li>战略分：首次占领 S≥3 的地区得 S-2 分（每回合最多 1 分）；政治中心每 2 回合 +1（每局最多 8 分）。省域控制每回合最多计 3 省，战略区域最多计 1 个。</li>
     <li>每个地区可一次性选择发展方向（经济/交通/防御/综合），获得属性加成与建设折扣。</li>
-    <li>跨省战略区域（长三角/珠三角/京津冀/长江中游/成渝/中原/关中/滇中/河西）：补给正常地区 ≥60% 每回合 +1 区域分（不给金币）。</li>
+    <li>战略区域（长三角/珠三角/京津冀/辽中南/长江中游/成渝/中原/关中/滇中/河西/北疆/南疆）：补给正常地区 ≥60% 每回合 +1 区域分（不给金币），所有战略区合计每回合最多 +1。</li>
     <li>渡口：海南、舟山、三沙、大连–烟台需开「跨海渡口」；三沙经三亚–三沙进入（可作首都，先扩张三亚）；勾选「纳入港澳台」后港澳台自动接入海峡渡口（福州–基隆、泉州–台中、高雄–澎湖、福州–连江、厦门–金门）。</li>
     <li>首都可从任意可参与地区中选择（勾选「纳入港澳台」后，台湾 22 县市与港澳也可选；海南/舟山需再开「跨海渡口」）；两个首都至少相隔 3 条邻接边。扩张金币成本随领土增长；后勤 L≤1 的地区扩张额外 +1 金币。</li></ul>
     <h3>版本</h3>
