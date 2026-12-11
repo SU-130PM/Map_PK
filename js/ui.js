@@ -46,8 +46,10 @@
     }
     for (const id in els) {
       if (RMAP[id].kind === 'sansha') continue;
-      const el = els[id], b = el.getBBox();
-      if (b.width > 0 && b.height > 0) LAND_BB.push({ el, x: b.x, y: b.y, w: b.width, h: b.height });
+      try {
+        const el = els[id], b = el.getBBox();
+        if (b.width > 0 && b.height > 0) LAND_BB.push({ el, x: b.x, y: b.y, w: b.width, h: b.height });
+      } catch (e) { /* 某些浏览器在首次布局前 getBBox 可能抛错，忽略即可 */ }
     }
     $('#provMesh').setAttribute('d', D.provMesh);
     $('#outline').setAttribute('d', D.outline);
@@ -772,7 +774,11 @@
   }
 
   // ------------------------------------------------------------------ 初始化
-  buildMap(); fillPresets(); $('#optMode').onchange = updateModeHint; updateModeHint(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; render();
   openSetup();
+  try {
+    buildMap(); fillPresets(); $('#optMode').onchange = updateModeHint; updateModeHint(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; render();
+  } catch (err) {
+    console.error('初始化地图失败', err);
+  }
   window.__game = { get G() { return G; }, E };
 })();
