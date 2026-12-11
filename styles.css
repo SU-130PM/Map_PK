@@ -85,8 +85,8 @@ select{font:inherit;background:var(--panel2);color:var(--text);border:1px solid 
 .mk-cap{fill:#ffd24a}
 .mk-prov{fill:#ffb86b}
 .mk-hub{fill:#6ec6ff}
-.mk-port1{fill:#ffd24a}
-.mk-port2{fill:#7dd3fc}
+.mk-port1{fill:#ffb000;font-family:"Segoe UI Symbol","Noto Sans Symbols",sans-serif;font-variant-emoji:text;font-weight:700}
+.mk-port2{fill:#00b4ff;font-family:"Segoe UI Symbol","Noto Sans Symbols",sans-serif;font-variant-emoji:text;font-weight:700}
 .mk-coast{fill:#9fd3ff}
 .mk-zone{fill:#c792ea}
 

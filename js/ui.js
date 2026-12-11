@@ -190,7 +190,7 @@
       if (capTxt) mk.push('<tspan class="mk-cap">★</tspan>');
       if (r.provCap) mk.push('<tspan class="mk-prov">◎</tspan>');
       if (r.hub) mk.push('<tspan class="mk-hub">○</tspan>');
-      if (r.port) mk.push(`<tspan class="mk-port${r.port}">⚓</tspan>`);
+      if (r.port) mk.push(`<tspan class="mk-port${r.port}">⚓\uFE0E</tspan>`);
       if (r.coast) mk.push('<tspan class="mk-coast">≈</tspan>');
       if ((ZONES_OF[id] || []).length) mk.push('<tspan class="mk-zone">※</tspan>');
       m.cap.textContent = ''; m.nm.innerHTML = mk.join('') + (mk.length ? ' ' : '') + r.short; m.nm.dataset.cap = capTxt ? '1' : ''; m.lv.textContent = lvTxt;
