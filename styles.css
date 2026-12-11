@@ -66,9 +66,6 @@ select{font:inherit;background:var(--panel2);color:var(--text);border:1px solid 
 .sansha-inset.o-red .sansha-owner{color:#ff9a9d}
 .sansha-inset.o-blue .sansha-owner{color:#8cbaff}
 .sansha-inset.capital .sansha-dot{box-shadow:0 0 0 2px var(--gold),0 0 8px #f2c14e88}
-.sansha-map{stroke-width:1.2px!important}
-.sansha-map.sel{stroke:#ffe27a!important;stroke-width:2.4px!important}
-.sansha-map-label{fill:#fff;font-size:8.5px;text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:#0009;stroke-width:.25em;stroke-linejoin:round;display:none}
 .sansha-body{display:flex;align-items:center;gap:7px;height:26px}
 .sansha-chain{display:flex;align-items:center;gap:3px}
 .sansha-chain i{width:4px;height:4px;border-radius:50%;background:var(--mute);display:block}
