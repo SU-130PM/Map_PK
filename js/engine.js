@@ -35,13 +35,13 @@
     // ---- V2.0 平衡参数（city=true 时生效；默认值=文档原值）
     cityAtkBase: 4, cityDefBase: 4, cityDefBonusCap: 6, barrierBonus: 2,
     citySurround: false, citySurroundBonus: 1, citySurroundMin: 3,
-    provinceScoreCap: 0, zoneCap: 0, strategicCap: 0, politicalS3: 1, politicalEvery: 1, politicalCap: 0,
-    cityCost: { fort: { ap: 1, gold: 3 }, fortress: { ap: 2, gold: 6 }, commerce: { ap: 2, gold: 4 }, transport: { ap: 2, gold: 4 }, develop: { ap: 1, gold: 1 } },
+    provinceScoreCap: 0, regionScoreCap: 0, zoneCap: 0, strategicCap: 0, politicalS3: 1, politicalEvery: 1, politicalCap: 0,
+    cityCost: { attack: { ap: 2, gold: 3 }, fort: { ap: 1, gold: 3 }, fortress: { ap: 2, gold: 7 }, commerce: { ap: 2, gold: 5 }, transport: { ap: 2, gold: 4 }, develop: { ap: 1, gold: 2 } },
   };
   const PRESETS = {
     v10: { label: 'V1.0 原始规则', desc: '严格按《山河对弈》V1.0 文档执行。', rules: {} },
     v11: { label: 'V1.1 包围修正', desc: '在 V1.0 基础上：进攻方的“支援”最多计 3 个相邻补给地区（防守方仍为 2）。必须包围目标才能突破；防守方靠建设和地形反制。', rules: { atkSupportCap: 3 } },
-    v20: { label: 'V2.0 城市特色', desc: '六维属性（经济/防御/交通/人口/战略/后勤）、城市等级 T1~T4、商业/交通/防御设施、特殊标签、发展方向、跨省战略区域。战斗 A=5+交通支援+围攻，D=4+天然+工事+邻接支援（防御加成合计上限 +4）；S 决定首占战略分，省域/区域/战略分设上限。首都可从任意可参与地区中选择。', rules: { city: true, capitalPool: false, expandScale: 8, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 } },
+    v20: { label: 'V2.0 城市特色', desc: '六维属性（经济/防御/交通/人口/战略/后勤）、城市等级 T1~T4、商业/交通/防御设施、特殊标签、发展方向、跨省战略区域。战斗 A=5+交通支援+围攻，D=4+天然+工事+邻接支援（防御加成合计上限 +4）；S 决定首占战略分，省域/区域/战略分设上限。首都可从任意可参与地区中选择。', rules: { city: true, capitalPool: false, expandScale: 8, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, regionScoreCap: 4, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 } },
     v12: { label: 'V1.2 平衡修正', desc: 'V1.1 基础上再加两条：后手方第 1 回合多 1 AP（补偿先手节奏）；总积分落后对手 12 分以上的一方，行动阶段多 1 AP（反制滚雪球）。', rules: { atkSupportCap: 3, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 } },
   };
   function makeRules(presetKey) {
@@ -182,7 +182,7 @@
 
   // ---- V2.0 城市特色：属性、支援、天然防御、经济产出
   const hasTrait = (s, id, t) => info(s, id).traits.indexOf(t) >= 0;
-  function effD(s, id) { const r = info(s, id); return Math.min(5, r.attr.D + (hasTrait(s, id, 'barrier') ? s.rules.barrierBonus : 0) + (s.fac[id].dir === 'defense' ? 1 : 0)); }
+  function effD(s, id) { const r = info(s, id); return Math.min(5, r.attr.D + (s.fac[id].dir === 'defense' ? 1 : 0)); }
   function naturalDef(s, id) { return Math.min(2, Math.floor(effD(s, id) / 2)); }
   function effE(s, id) { return Math.min(5, info(s, id).attr.E + (s.fac[id].dir === 'econ' ? 1 : 0)); }
   function tBase(t) { return t <= 1 ? 0 : t <= 3 ? 1 : 2; }
@@ -201,10 +201,14 @@
     const r = info(s, id); const f = s.fac[id];
     return Math.floor((effE(s, id) + 1) / 2) + (f.com ? 1 + (r.attr.P >= 4 ? 1 : 0) : 0);
   }
+  /** 己方补给正常地区可提供的邻接支援：邻接数量提供基础，最强交通节点提供加成，合计 0~3 */
   function cityTSupport(s, target, player) {
-    let n = 0;
-    for (const nb of s.g.nb[target]) if (s.owner[nb] === player && s.supplied[nb]) n += supAbility(s, nb);
-    return Math.min(2, n);
+    let n = 0, traffic = 0;
+    for (const nb of s.g.nb[target]) {
+      if (s.owner[nb] === player && s.supplied[nb]) { n++; traffic = Math.max(traffic, supAbility(s, nb)); }
+    }
+    const base = Math.min(2, Math.floor(n / 2));
+    return Math.min(3, base + traffic);
   }
   function capacityUsed(s, id) { const f = s.fac[id]; return f.com + f.tr + s.level[id]; }
   function logisticsOf(s, id, p) {
@@ -214,7 +218,7 @@
   }
   function costOf(s, p, a) {
     const t = a.type;
-    const base = s.rules.cost[t] || (s.rules.city && s.rules.cityCost[t]);
+    const base = (s.rules.city && s.rules.cityCost[t]) || s.rules.cost[t];
     if (!base) return null;
     let gold = base.gold; const ap = base.ap;
     if (!s.rules.city) return base;
@@ -230,11 +234,12 @@
 
   function defensePower(s, id, level) {
     if (s.rules.city) {
-      const o = s.owner[id]; const sup = o && s.supplied[id] ? cityTSupport(s, id, o) : 0;
+      const o = s.owner[id]; const sup = o && s.supplied[id] ? Math.min(2, cityTSupport(s, id, o)) : 0;
       const db = o && !s.supplied[id] ? Math.max(0, level - 1) : level;
       const dt = naturalDef(s, id);
-      const bonus = Math.min(s.rules.cityDefBonusCap, dt + db + sup);
-      return { total: s.rules.cityDefBase + bonus, level: db, terrain: dt, support: sup, bonus };
+      const barrier = o && s.supplied[id] && hasTrait(s, id, 'barrier') ? 1 : 0;
+      const bonus = Math.min(s.rules.cityDefBonusCap, dt + barrier + db + sup);
+      return { total: s.rules.cityDefBase + bonus, level: db, terrain: dt, barrier, support: sup, bonus };
     }
     const o = s.owner[id];
     const sup = o && s.supplied[id] ? supportCount(s, id, o) : 0;
@@ -264,7 +269,7 @@
     const kn = useTrue ? { level: s.level[id], exact: true } : knownLevel(s, p, id);
     const a = attackPower(s, p, id);
     const d = defensePower(s, id, kn.level);
-    return { atk: a.total, def: d.total, atkSupport: a.support, surround: a.surround || 0, siege: a.siege, defSupport: d.support, terrain: d.terrain, level: kn.level, exact: !!kn.exact, win: a.total > d.total };
+    return { atk: a.total, def: d.total, atkSupport: a.support, surround: a.surround || 0, siege: a.siege, defSupport: d.support, terrain: d.terrain, barrier: d.barrier || 0, level: kn.level, exact: !!kn.exact, win: a.total > d.total };
   }
 
   // ------------------------------------------------------------------ 首都选择
@@ -428,7 +433,7 @@
       res.battle = { atk: atk.total, def: def.total, atkSupport: atk.support, surround: atk.surround || 0, siege: atk.siege, defSupport: def.support, terrain: def.terrain, level: def.level, win };
       s.players[p].seen[id] = { level: s.level[id], round: s.round };
       const detail = s.rules.city
-        ? `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.surround ? '+包围' + atk.surround : ''}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${def.total}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain} + 工事 ${def.level} + 支援 ${def.support}${s.rules.cityDefBonusCap < 6 ? '，加成上限 +' + s.rules.cityDefBonusCap : ''}）`
+        ? `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.surround ? '+包围' + atk.surround : ''}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${def.total}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level} + 支援 ${def.support}${s.rules.cityDefBonusCap < 6 ? '，加成上限 +' + s.rules.cityDefBonusCap : ''}）`
         : `攻击 ${atk.total}（基础${s.rules.baseAtk}+支援${atk.support}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${def.total}（基础${s.rules.baseDef}+等级${def.level}+地形${def.terrain}+支援${def.support}）`;
       if (win) {
         st.attackWin++;
@@ -534,6 +539,7 @@
         pl.zones = [];
         for (const z of (s.g.data.zones || [])) { const zp = zoneProgress(s, p, z); if (zp.total >= 2 && zp.own >= zp.need) { pl.zones.push(z.id); pts += s.rules.zonePoints; } }
         if (s.rules.zoneCap && pl.zones.length > s.rules.zoneCap) pts -= (pl.zones.length - s.rules.zoneCap) * s.rules.zonePoints;
+        if (s.rules.regionScoreCap) pts = Math.min(pts, s.rules.regionScoreCap);
         pl.s2 += pts;
         // 政治中心：+1 战略积分
         if (!s.rules.politicalEvery || s.round % s.rules.politicalEvery === 0) {
