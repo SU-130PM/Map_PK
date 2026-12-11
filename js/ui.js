@@ -190,7 +190,7 @@
       if (capTxt) mk.push('<tspan class="mk-cap">★</tspan>');
       if (r.provCap) mk.push('<tspan class="mk-prov">◎</tspan>');
       if (r.hub) mk.push('<tspan class="mk-hub">○</tspan>');
-      if (r.port) mk.push(`<tspan class="mk-port${r.port}">⚓\uFE0E</tspan>`);
+      if ((!G || G.rules.ports) && r.port) mk.push(`<tspan class="mk-port${r.port}">⚓\uFE0E</tspan>`);
       if (r.coast) mk.push('<tspan class="mk-coast">≈</tspan>');
       if ((ZONES_OF[id] || []).length) mk.push('<tspan class="mk-zone">※</tspan>');
       m.cap.textContent = ''; m.nm.innerHTML = mk.join('') + (mk.length ? ' ' : '') + r.short; m.nm.dataset.cap = capTxt ? '1' : ''; m.lv.textContent = lvTxt;
@@ -358,8 +358,8 @@
     h += `<div class="rp-kv"><span>天然防御</span><span>+${E.naturalDef(G, id)}（由防御属性 ${E.effD(G, id)} 换算，上限 +2）</span>`;
     if (E.hasTrait(G, id, 'barrier')) h += `<span>天然屏障</span><span>${G.supplied[id] ? '+1 防御（补给正常）' : '孤立：失效'}</span>`;
     if (r.hub) h += `<span>交通枢纽</span><span>自身支援 +1；邻接己方地区支援光环 +1</span>`;
-    if (r.coast) h += `<span>沿海</span><span>V2.0 仅地理标记，无额外结算</span>`;
-    if (r.port) h += `<span>港口</span><span>${r.port === 1 ? '枢纽港 · 海运支援 +2' : '区域港口 · 海运支援 +1'}（仅跨海战斗）</span>`;
+    if (r.coast) h += `<span>沿海</span><span>仅地理标记，无额外结算</span>`;
+    if (G.rules.ports && r.port) h += `<span>港口</span><span>${r.port === 1 ? '枢纽港 · 海运支援 +2' : '区域港口 · 海运支援 +1'}（仅跨海战斗）</span>`;
     if (vis) { const dp = E.defensePower(G, id, G.level[id]); h += `<span>当前防御力</span><span>${dp.total}（天然 ${dp.terrain}${dp.barrier ? ' + 屏障 ' + dp.barrier : ''} + 工事 ${dp.level} + 支援 ${dp.support}，加成上限 +${G.rules.cityDefBonusCap}）</span>`; }
     h += `<span>基础产出</span><span>${Math.floor((E.effE(G, id) + 1) / 2)} 金币/回合${f.com ? ' + 商业设施' : ''}</span>`;
     if (o) h += `<span>支援能力</span><span>${E.supAbility(G, id)} / 2${G.supplied[id] ? '' : '（孤立，失效）'}</span>`;
@@ -573,7 +573,7 @@
   function openSetup() { $('#setup').classList.remove('hidden'); }
   function fillPresets() {
     const sel = $('#optPreset'); sel.innerHTML = '';
-    for (const k of ['v20', 'v12', 'v10', 'v11']) { const o = document.createElement('option'); o.value = k; o.textContent = E.PRESETS[k].label + (k === 'v20' ? '（推荐）' : ''); sel.appendChild(o); }
+    for (const k of ['v21', 'v20', 'v12', 'v10', 'v11']) { const o = document.createElement('option'); o.value = k; o.textContent = E.PRESETS[k].label + (k === 'v21' ? '（推荐）' : ''); sel.appendChild(o); }
     const upd = () => ($('#presetDesc').textContent = E.PRESETS[sel.value].desc);
     sel.onchange = upd; upd();
   }
@@ -630,7 +630,7 @@
 
   function openRules() {
     $('#rulesBody').innerHTML = `
-    <div class="rules-lead"><b>V2.0 城市特色 · 默认规则</b><span>2 人对战 · 30 回合 · 无骰子</span></div>
+    <div class="rules-lead"><b>V2.1 城市特色 + 港口 · 默认规则</b><span>2~3 人对战 · 30 回合 · 无骰子</span></div>
     <h3>1. 目标与胜利</h3>
     <p>总分 = <b>领土分 + 区域分 + 战略分</b>。满足任一条件即胜：</p>
     <ul>
@@ -648,7 +648,7 @@
     </ul>
 
     <h3>3. 回合与行动</h3>
-    <p>各方轮流行动，每个行动阶段 <b>3 AP</b>。V2.0 最后行动方第一回合 +1 AP；总分落后领先者 12 分以上的一方 +1 AP。AP 不保留到下回合。</p>
+    <p>各方轮流行动，每个行动阶段 <b>3 AP</b>。V2.1 最后行动方第一回合 +1 AP；总分落后领先者 12 分以上的一方 +1 AP。AP 不保留到下回合。</p>
     <table class="rules-actions">
       <tr><th>行动</th><th>消耗</th><th>说明</th></tr>
       <tr><td>扩张</td><td>1 AP + 金币</td><td>占领与己方补给正常地区相邻的中立地区；金币 = 1 + ⌊己方领土/8⌋，目标的后勤 L（含相邻高交通/枢纽 +1）≤1 时再 +1。</td></tr>
@@ -689,12 +689,13 @@
       <li>控制一个省（≥60% 地区补给正常）每回合 +1 金币；商业中心标签每地区 +2 金币。</li>
     </ul>
 
-    <h3>7. 港口与海运</h3>
+    <h3>7. 港口与海运（V2.1 新增）</h3>
     <ul>
       <li>港口分两级：<b>⚓ 枢纽港</b>（上海、宁波、深圳、广州、青岛、天津、大连、香港、高雄）海运支援 +2；<b>⚓ 区域港口</b>（厦门、福州、烟台、威海、营口、秦皇岛、湛江、连云港、唐山、北海、防城港、泉州、苏州、南通、日照、基隆、台中、花莲、舟山、海口、三亚、澳门、三沙）海运支援 +1；普通沿海城市 0。</li>
       <li>海运支援只在目标与己方港口通过海上渡口相连时生效，港口必须补给正常；每场战斗海运支援最多 2，并与陆路支援合计受攻击 ≤3 / 防守 ≤2 的限制。</li>
       <li>从区域港口或枢纽港发起跨海扩张：金币 −1（最低 1）；控制枢纽港时，每回合第一次跨海行动返还 1 金币。不减少 AP。</li>
       <li>港口分级是玩法抽象，不代表现实官方港口等级；沿海只表示地理位置，不等同于港口。</li>
+      <li><b>版本差异</b>：V2.1 启用以上港口/海运；V2.0（港口更新前）关闭港口标记、海运支援与跨海费用减免，其余城市规则相同。</li>
     </ul>
 
     <h3>8. 城市六维与建设</h3>
@@ -736,8 +737,8 @@
     </ul>
 
     <h3>12. 版本差异</h3>
-    <p><b>V2.0（推荐）</b>：以上全部城市规则，A=5、D=4、防御加成上限 +4、围攻 +2。<b>V1.0</b>：A=3+支援，D=3+防御等级+地形+支援，无六维城市。<b>V1.1</b>：进攻方支援最多 3。<b>V1.2</b>：在 V1.1 上，后手首回合 +1 AP、落后 12 分以上 +1 AP。</p>
-    <p class="rules-note">以上数值以当前默认的 V2.0 为准；若开局选择 V1.x，战斗与城市部分按旧版执行。</p>`;
+    <p><b>V2.1（推荐）</b>：以上全部城市规则 + 港口/海运。<b>V2.0</b>：同样的城市规则，但关闭港口/海运，是港口更新前的版本。<b>V1.0</b>：A=3+支援，D=3+防御等级+地形+支援，无六维城市。<b>V1.1</b>：进攻方支援最多 3。<b>V1.2</b>：在 V1.1 上，后手首回合 +1 AP、落后 12 分以上 +1 AP。</p>
+    <p class="rules-note">以上数值以当前默认的 V2.1 为准；若开局选择 V2.0 或 V1.x，战斗、城市与港口部分按所选版本执行。</p>`;
     $('#rulesModal').classList.remove('hidden');
   }
 

@@ -38,11 +38,14 @@
     citySurround: false, citySurroundBonus: 1, citySurroundMin: 3,
     provinceScoreCap: 0, regionScoreCap: 0, zoneCap: 0, strategicCap: 0, politicalS3: 1, politicalEvery: 1, politicalCap: 0,
     cityCost: { attack: { ap: 2, gold: 3 }, fort: { ap: 1, gold: 3 }, fortress: { ap: 2, gold: 7 }, commerce: { ap: 2, gold: 5 }, transport: { ap: 2, gold: 4 }, develop: { ap: 1, gold: 2 } },
+    ports: false,
   };
+  const V2_RULES = { city: true, capitalPool: false, expandScale: 8, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, regionScoreCap: 4, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 };
   const PRESETS = {
     v10: { label: 'V1.0 原始规则', desc: '严格按《山河对弈》V1.0 文档执行。', rules: {} },
     v11: { label: 'V1.1 包围修正', desc: '在 V1.0 基础上：进攻方的“支援”最多计 3 个相邻补给地区（防守方仍为 2）。必须包围目标才能突破；防守方靠建设和地形反制。', rules: { atkSupportCap: 3 } },
-    v20: { label: 'V2.0 城市特色', desc: '六维属性（经济/防御/交通/人口/战略/后勤）、城市等级 T1~T4、商业/交通/防御设施、特殊标签、发展方向、跨省战略区域。战斗 A=5+交通支援+围攻，D=4+天然+工事+邻接支援（防御加成合计上限 +4）；S 决定首占战略分，省域/区域/战略分设上限。首都可从任意可参与地区中选择。', rules: { city: true, capitalPool: false, expandScale: 8, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, regionScoreCap: 4, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 } },
+    v20: { label: 'V2.0 城市特色（港口更新前）', desc: 'V2.0 城市规则：六维属性、城市等级、设施、特殊标签、发展方向、跨省战略区域；不含港口/海运支援。', rules: Object.assign({}, V2_RULES, { ports: false }) },
+    v21: { label: 'V2.1 城市特色 + 港口', desc: '在 V2.0 城市规则基础上加入港口与海运：⚓ 枢纽港/区域港口提供跨海支援，跨海扩张费用减免；其余城市/区域规则不变。', rules: Object.assign({}, V2_RULES, { ports: true }) },
     v12: { label: 'V1.2 平衡修正', desc: 'V1.1 基础上再加两条：后手方第 1 回合多 1 AP（补偿先手节奏）；总积分落后对手 12 分以上的一方，行动阶段多 1 AP（反制滚雪球）。', rules: { atkSupportCap: 3, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 } },
   };
   function makeRules(presetKey) {
@@ -218,6 +221,7 @@
   }
   /** 目标通过海上渡口连接到的己方补给港口；best 为最高港口等级 */
   function portAssist(s, target, player) {
+    if (!s.rules.ports || !s.rules.city) return { best: 0, sea: false };
     let best = 0, sea = false;
     for (const nb of s.g.sea[target]) {
       if (s.owner[nb] === player && s.supplied[nb]) { sea = true; best = Math.max(best, info(s, nb).port || 0); }
