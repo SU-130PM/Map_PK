@@ -214,6 +214,23 @@
     renderHighlights();
     updateLabelVisibility();
   }
+  function coastPoint(id, other) {
+    const r = RMAP[id], o = RMAP[other], el = els[id];
+    const cx = r.lx, cy = r.ly, tx = o.lx, ty = o.ly;
+    if (!el || !el.isPointInFill) return { x: cx, y: cy };
+    const svg = $('#map');
+    const dx = tx - cx, dy = ty - cy, len = Math.hypot(dx, dy) || 1;
+    let last = { x: cx, y: cy };
+    for (let i = 0; i <= 80; i++) {
+      const t = i / 80, pt = svg.createSVGPoint();
+      pt.x = cx + dx * t; pt.y = cy + dy * t;
+      let inside = false;
+      try { inside = el.isPointInFill(pt); } catch (e) { return { x: cx, y: cy }; }
+      if (!inside) return { x: last.x + dx / len * 2, y: last.y + dy / len * 2 };
+      last = { x: pt.x, y: pt.y };
+    }
+    return last;
+  }
   function renderHighlights() {
     const hl = $('#hlLayer'); hl.textContent = '';
     if (!G) return;
@@ -230,9 +247,25 @@
     if (sel && graph.idSet.has(sel)) add(sel, 'sel');
     // 海运渡口
     const sl = $('#seaLayer'); sl.textContent = '';
+    const stl = $('#seaStemLayer'); stl.textContent = '';
     for (const [a, b] of graph.seaPairs) {
       if (RMAP[a].kind === 'sansha' || RMAP[b].kind === 'sansha') continue;
-      const x1 = RMAP[a].lx, y1 = RMAP[a].ly, x2 = RMAP[b].lx, y2 = RMAP[b].ly;
+      const pa = coastPoint(a, b), pb = coastPoint(b, a);
+      const stem = (x1, y1, x2, y2) => {
+        if (Math.hypot(x2 - x1, y2 - y1) < 2) return;
+        const ln = document.createElementNS(NS, 'line');
+        ln.setAttribute('x1', x1); ln.setAttribute('y1', y1);
+        ln.setAttribute('x2', x2); ln.setAttribute('y2', y2);
+        ln.setAttribute('class', 'sea-stem'); stl.appendChild(ln);
+      };
+      stem(RMAP[a].lx, RMAP[a].ly, pa.x, pa.y);
+      stem(RMAP[b].lx, RMAP[b].ly, pb.x, pb.y);
+      for (const p of [pa, pb]) {
+        const dot = document.createElementNS(NS, 'circle');
+        dot.setAttribute('cx', p.x); dot.setAttribute('cy', p.y); dot.setAttribute('r', 1.6);
+        dot.setAttribute('class', 'sea-port-dot'); stl.appendChild(dot);
+      }
+      const x1 = pa.x, y1 = pa.y, x2 = pb.x, y2 = pb.y;
       const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
       const nx = -dy / len, ny = dx / len;
       const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
