@@ -44,7 +44,7 @@
   const PRESETS = {
     v10: { label: 'V1.0 原始规则', desc: '严格按《山河对弈》V1.0 文档执行。', rules: {} },
     v11: { label: 'V1.1 包围修正', desc: '在 V1.0 基础上：进攻方的“支援”最多计 3 个相邻补给地区（防守方仍为 2）。必须包围目标才能突破；防守方靠建设和地形反制。', rules: { atkSupportCap: 3 } },
-    v20: { label: 'V2.0 城市特色（港口更新前）', desc: 'V2.0 城市规则：六维属性、城市等级、设施、特殊标签、发展方向、跨省战略区域；不含港口/海运支援。', rules: Object.assign({}, V2_RULES, { ports: false }) },
+    v20: { label: 'V2.0 城市特色', desc: 'V2.0 城市规则：六维属性、城市等级、设施、特殊标签、发展方向、跨省战略区域；不含港口/海运支援。', rules: Object.assign({}, V2_RULES, { ports: false }) },
     v21: { label: 'V2.1 城市特色 + 港口', desc: '在 V2.0 城市规则基础上加入港口与海运：⚓ 枢纽港/区域港口提供跨海支援，跨海扩张费用减免；其余城市/区域规则不变。', rules: Object.assign({}, V2_RULES, { ports: true }) },
     v12: { label: 'V1.2 平衡修正', desc: 'V1.1 基础上再加两条：后手方第 1 回合多 1 AP（补偿先手节奏）；总积分落后对手 12 分以上的一方，行动阶段多 1 AP（反制滚雪球）。', rules: { atkSupportCap: 3, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 } },
   };

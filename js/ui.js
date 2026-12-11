@@ -573,7 +573,7 @@
   function openSetup() { $('#setup').classList.remove('hidden'); }
   function fillPresets() {
     const sel = $('#optPreset'); sel.innerHTML = '';
-    for (const k of ['v21', 'v20', 'v12', 'v10', 'v11']) { const o = document.createElement('option'); o.value = k; o.textContent = E.PRESETS[k].label + (k === 'v21' ? '（推荐）' : ''); sel.appendChild(o); }
+    for (const k of ['v21', 'v20', 'v12', 'v11', 'v10']) { const o = document.createElement('option'); o.value = k; o.textContent = E.PRESETS[k].label + (k === 'v21' ? '（推荐）' : ''); sel.appendChild(o); }
     const upd = () => ($('#presetDesc').textContent = E.PRESETS[sel.value].desc);
     sel.onchange = upd; upd();
   }
@@ -642,7 +642,7 @@
 
     <h3>2. 开局</h3>
     <ul>
-      <li><b>模式</b>：人机对战（你执红，可选先手/后手，敌方防御等级隐藏）；1P VS 2P（同屏双人，信息全公开，不可侦察）；三人同屏混战（红/蓝/绿三方轮流行动，信息全公开）；三国混战 1 人+2 AI、2 人+1 AI、3 AI 观战；AI 双人对战。</li>
+      <li><b>模式</b>：1P VS AI（你执红，可选先手/后手，敌方防御等级隐藏）；1P VS 2P（同屏双人，信息全公开，不可侦察）；AI VS AI（观战）；1P VS 2P VS 3P（三人同屏，信息全公开）；1P VS AI VS AI（单人对双 AI）；1P VS 2P VS AI（双人对 AI）；AI VS AI VS AI（三 AI 观战）。</li>
       <li><b>首都</b>：任意可参与地区；各首都之间至少相隔 3 条邻接边。勾选港澳台后台湾 22 县市与港澳可选；海南、舟山、三沙需开跨海渡口；三沙用右下角卡片选择，可作首都，先扩张三亚。</li>
       <li><b>渡口</b>：跨海 10 条（湛江–海口、宁波–舟山、上海–舟山、大连–烟台、上海–宁波、威海–大连、天津–大连、北海–海口、深圳–珠海、三亚–三沙）；港澳台 9 条（深圳–香港、福州–基隆、泉州–台中、高雄–澎湖、福州–连江、厦门–金门、香港–澳门、厦门–澎湖、泉州–金门）自动接入。</li>
     </ul>
@@ -732,7 +732,7 @@
     <ul>
       <li>共 391 个地级行政区；默认可参与 347，开跨海渡口 367，纳入港澳台 371，两者都开 391。</li>
       <li>台湾 22 县市；香港、澳门；三沙为南海前哨，需跨海渡口，全国视图用右下角卡片选择，放大南海可见实际岛礁；三沙可作首都。</li>
-      <li>1P VS 2P / 三人同屏 / 三人混战：信息全公开、防御等级直接可见、战报公开、不可侦察；人机与 1 人+2 AI 模式敌方防御等级隐藏，需要侦察。</li>
+      <li>1P VS 2P / 1P VS 2P VS 3P / 1P VS 2P VS AI：信息全公开、防御等级直接可见、战报公开、不可侦察；1P VS AI 与 1P VS AI VS AI 模式敌方防御等级隐藏，需要侦察。</li>
       <li>顶栏「城市图鉴」可查全部 391 座城市的六维、T 级、标签、容量与所在地图区域。</li>
     </ul>
 
