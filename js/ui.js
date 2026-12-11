@@ -160,11 +160,7 @@
       if (!ids.length) return;
       const color = ZONE_COLORS[i % ZONE_COLORS.length];
       const d = ids.map((id) => RMAP[id].d).join(' ');
-      const total = ids.reduce((sum, id) => sum + (RMAP[id].area || 1), 0);
-      const lx = ids.reduce((sum, id) => sum + RMAP[id].lx * (RMAP[id].area || 1), 0) / total;
-      const ly = ids.reduce((sum, id) => sum + RMAP[id].ly * (RMAP[id].area || 1), 0) / total;
       h += `<path class="zone-fill" d="${d}" fill="${color}" stroke="${color}"/>`;
-      h += `<text class="zone-label" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" fill="${color}">${z.name}</text>`;
     });
     layer.innerHTML = h;
   }
