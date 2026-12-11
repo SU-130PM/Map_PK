@@ -20,7 +20,20 @@
   function buildMap() {
     const layer = $('#regLayer'), mk = $('#markLayer');
     for (const r of D.regions) {
-      if (r.kind === 'sansha') continue;
+      if (r.kind === 'sansha') {
+        const p = document.createElementNS(NS, 'path');
+        p.setAttribute('d', r.d); p.dataset.id = r.id; p.setAttribute('class', 'reg');
+        layer.appendChild(p); els[r.id] = p;
+        const g = document.createElementNS(NS, 'g');
+        const nm = text('nm', '三沙', r.lx, r.ly - 0.2);
+        nm.dataset.tier = 1;
+        const cap = text('cmk', '', r.lx, r.ly);
+        const lv = text('lv', '', r.lx, r.ly + 5.5);
+        const sp = text('spm', '', r.lx, r.ly - 5.5);
+        g.append(nm, cap, lv, sp); mk.appendChild(g);
+        marks[r.id] = { nm, cap, lv, sp };
+        continue;
+      }
       const p = document.createElementNS(NS, 'path');
       p.setAttribute('d', r.d); p.dataset.id = r.id; p.setAttribute('class', 'reg');
       layer.appendChild(p); els[r.id] = p;
@@ -61,6 +74,8 @@
       m.lv.style.display = k >= 1.25 || m.lv.dataset.big ? 'block' : 'none';
       m.sp.style.display = showSpecial && k >= 1.7 ? 'block' : 'none';
     }
+    const sm = els['460300'];
+    if (sm) sm.style.display = k > 1.05 ? '' : 'none';
   }
   function toSvg(cx, cy) { const pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy; const m = svg.getScreenCTM().inverse(); const q = pt.matrixTransform(m); return { x: q.x, y: q.y }; }
   function zoomAt(factor, cx, cy) {
