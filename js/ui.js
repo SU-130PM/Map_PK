@@ -44,6 +44,11 @@
       g.append(nm, cap, lv); mk.appendChild(g);
       marks[r.id] = { nm, cap, lv };
     }
+    for (const id in els) {
+      if (RMAP[id].kind === 'sansha') continue;
+      const el = els[id], b = el.getBBox();
+      if (b.width > 0 && b.height > 0) LAND_BB.push({ el, x: b.x, y: b.y, w: b.width, h: b.height });
+    }
     $('#provMesh').setAttribute('d', D.provMesh);
     $('#outline').setAttribute('d', D.outline);
     applyView();
@@ -150,6 +155,7 @@
   const ZONE_COLORS = ['#f2c14e', '#4ea3ff', '#7bd389', '#ff8a5c', '#c792ea', '#4dd0e1', '#ff6b9d', '#a3e635', '#f59e0b', '#93c5fd', '#fb7185', '#34d399'];
   const ZONES_OF = {};
   for (const z of (D.zones || [])) for (const id of z.members) (ZONES_OF[id] || (ZONES_OF[id] = [])).push(z);
+  const LAND_BB = [];
   function renderZones() {
     const layer = $('#zoneLayer');
     if (!layer) return;
@@ -231,6 +237,19 @@
     }
     return last;
   }
+  function landCrosses(x1, y1, x2, y2) {
+    const svg = $('#map');
+    const n = 18;
+    for (let i = 1; i < n; i++) {
+      const t = i / n, x = x1 + (x2 - x1) * t, y = y1 + (y2 - y1) * t;
+      for (const b of LAND_BB) {
+        if (x < b.x || x > b.x + b.w || y < b.y || y > b.y + b.h) continue;
+        const p = svg.createSVGPoint(); p.x = x; p.y = y;
+        try { if (b.el.isPointInFill(p)) return true; } catch (e) { /* ignore */ }
+      }
+    }
+    return false;
+  }
   function renderHighlights() {
     const hl = $('#hlLayer'); hl.textContent = '';
     if (!G) return;
@@ -247,25 +266,17 @@
     if (sel && graph.idSet.has(sel)) add(sel, 'sel');
     // 海运渡口
     const sl = $('#seaLayer'); sl.textContent = '';
-    const stl = $('#seaStemLayer'); stl.textContent = '';
     for (const [a, b] of graph.seaPairs) {
       if (RMAP[a].kind === 'sansha' || RMAP[b].kind === 'sansha') continue;
       const pa = coastPoint(a, b), pb = coastPoint(b, a);
-      const stem = (x1, y1, x2, y2) => {
-        if (Math.hypot(x2 - x1, y2 - y1) < 2) return;
+      const x1 = pa.x, y1 = pa.y, x2 = pb.x, y2 = pb.y;
+      if (!landCrosses(x1, y1, x2, y2)) {
         const ln = document.createElementNS(NS, 'line');
         ln.setAttribute('x1', x1); ln.setAttribute('y1', y1);
         ln.setAttribute('x2', x2); ln.setAttribute('y2', y2);
-        ln.setAttribute('class', 'sea-stem'); stl.appendChild(ln);
-      };
-      stem(RMAP[a].lx, RMAP[a].ly, pa.x, pa.y);
-      stem(RMAP[b].lx, RMAP[b].ly, pb.x, pb.y);
-      for (const p of [pa, pb]) {
-        const dot = document.createElementNS(NS, 'circle');
-        dot.setAttribute('cx', p.x); dot.setAttribute('cy', p.y); dot.setAttribute('r', 1.6);
-        dot.setAttribute('class', 'sea-port-dot'); stl.appendChild(dot);
+        ln.setAttribute('class', 'sea-straight'); sl.appendChild(ln);
+        continue;
       }
-      const x1 = pa.x, y1 = pa.y, x2 = pb.x, y2 = pb.y;
       const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
       const nx = -dy / len, ny = dx / len;
       const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
@@ -276,7 +287,7 @@
       if (ox + oy > cx + cy) { cx = ox; cy = oy; }
       const p = document.createElementNS(NS, 'path');
       p.setAttribute('d', `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`);
-      sl.appendChild(p);
+      p.setAttribute('class', 'sea-curved'); sl.appendChild(p);
     }
   }
 
