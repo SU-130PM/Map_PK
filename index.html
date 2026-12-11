@@ -13,7 +13,7 @@
   <div id="turnBox" class="turnbox"></div>
   <div class="top-actions">
     <button id="btnCodex" class="ghost" title="查看全部城市的六维属性、等级与标签">城市图鉴</button>
-    <button id="btnSpecial" class="ghost" title="显示/隐藏战略点标记">战略点</button>
+    <button id="btnSpecial" class="ghost" title="显示/隐藏战略点与战略区域高亮">战略点</button>
     <button id="btnRules" class="ghost">规则</button>
     <button id="btnNew" class="ghost">新对局</button>
   </div>
@@ -29,6 +29,7 @@
       </defs>
       <g id="viewport">
         <g id="regLayer"></g>
+        <g id="zoneLayer" pointer-events="none"></g>
         <g id="hlLayer" pointer-events="none"></g>
         <path id="provMesh" pointer-events="none"/>
         <path id="outline" pointer-events="none"/>

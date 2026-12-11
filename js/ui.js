@@ -7,7 +7,7 @@
   const PN = E.PNAME;
 
   let G = null, graph = null, cfg = null, ctrl = { red: 'human', blue: 'human' };
-  let sel = null, aiTimer = null, showSpecial = true, spectatorOver = false;
+  let sel = null, aiTimer = null, showSpecial = false, spectatorOver = false;
   /** 1P VS 2P 模式：双方信息全公开（防御等级、战报、侦察不可用） */
   const openInfo = () => !!cfg && cfg.mode === 'pvp-open';
   let view = { k: 1, x: 0, y: 0 };
@@ -151,6 +151,25 @@
     renderMap(); renderTop(); renderPlayers(); renderRegionPanel(); renderLog(); renderBanner();
   }
   const RMAP = {}; for (const r of D.regions) RMAP[r.id] = r;
+  const ZONE_COLORS = ['#f2c14e', '#4ea3ff', '#7bd389', '#ff8a5c', '#c792ea', '#4dd0e1', '#ff6b9d', '#a3e635', '#f59e0b', '#93c5fd', '#fb7185', '#34d399'];
+  function renderZones() {
+    const layer = $('#zoneLayer');
+    if (!layer) return;
+    if (!showSpecial || !G || !graph) { layer.innerHTML = ''; return; }
+    let h = '';
+    (G.g.data.zones || []).forEach((z, i) => {
+      const ids = z.members.filter((id) => graph.idSet.has(id) && RMAP[id]);
+      if (!ids.length) return;
+      const color = ZONE_COLORS[i % ZONE_COLORS.length];
+      const d = ids.map((id) => RMAP[id].d).join(' ');
+      const total = ids.reduce((sum, id) => sum + (RMAP[id].area || 1), 0);
+      const lx = ids.reduce((sum, id) => sum + RMAP[id].lx * (RMAP[id].area || 1), 0) / total;
+      const ly = ids.reduce((sum, id) => sum + RMAP[id].ly * (RMAP[id].area || 1), 0) / total;
+      h += `<path class="zone-fill" d="${d}" fill="${color}" stroke="${color}"/>`;
+      h += `<text class="zone-label" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" fill="${color}">${z.name}</text>`;
+    });
+    layer.innerHTML = h;
+  }
   const CODEX = D.regions;
   const codexState = { q: '', tier: 'all', trait: 'all', sort: 'tier' };
   function renderMap() {
@@ -193,6 +212,7 @@
       const ownerEl = $('#sanshaOwner');
       if (ownerEl) { ownerEl.textContent = o ? PN[o] + (cap ? ' ★' : '') : '中立'; ownerEl.className = 'sansha-owner' + (o ? ' ' + o : ''); }
     }
+    renderZones();
     renderHighlights();
     updateLabelVisibility();
   }
@@ -580,7 +600,7 @@
     if (!graph.idSet.has('460300')) return toast('三沙需要先开启「跨海渡口」', 'warn');
     selectRegion('460300');
   };
-  $('#btnSpecial').onclick = () => { showSpecial = !showSpecial; $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; updateLabelVisibility(); };
+  $('#btnSpecial').onclick = () => { showSpecial = !showSpecial; $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; renderZones(); updateLabelVisibility(); };
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { selectRegion(null); $('#rulesModal').classList.add('hidden'); $('#codexModal').classList.add('hidden'); } });
 
   function openRules() {
@@ -689,7 +709,7 @@
   }
 
   // ------------------------------------------------------------------ 初始化
-  buildMap(); fillPresets(); $('#optMode').onchange = updateModeHint; updateModeHint(); render();
+  buildMap(); fillPresets(); $('#optMode').onchange = updateModeHint; updateModeHint(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; render();
   openSetup();
   window.__game = { get G() { return G; }, E };
 })();
