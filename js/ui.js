@@ -44,13 +44,6 @@
       g.append(nm, cap, lv); mk.appendChild(g);
       marks[r.id] = { nm, cap, lv };
     }
-    for (const id in els) {
-      if (RMAP[id].kind === 'sansha') continue;
-      try {
-        const el = els[id], b = el.getBBox();
-        if (b.width > 0 && b.height > 0) LAND_BB.push({ el, x: b.x, y: b.y, w: b.width, h: b.height });
-      } catch (e) { /* 某些浏览器在首次布局前 getBBox 可能抛错，忽略即可 */ }
-    }
     $('#provMesh').setAttribute('d', D.provMesh);
     $('#outline').setAttribute('d', D.outline);
     applyView();
@@ -157,7 +150,6 @@
   const ZONE_COLORS = ['#f2c14e', '#4ea3ff', '#7bd389', '#ff8a5c', '#c792ea', '#4dd0e1', '#ff6b9d', '#a3e635', '#f59e0b', '#93c5fd', '#fb7185', '#34d399'];
   const ZONES_OF = {};
   for (const z of (D.zones || [])) for (const id of z.members) (ZONES_OF[id] || (ZONES_OF[id] = [])).push(z);
-  const LAND_BB = [];
   function renderZones() {
     const layer = $('#zoneLayer');
     if (!layer) return;
@@ -222,36 +214,6 @@
     renderHighlights();
     updateLabelVisibility();
   }
-  function coastPoint(id, other) {
-    const r = RMAP[id], o = RMAP[other], el = els[id];
-    const cx = r.lx, cy = r.ly, tx = o.lx, ty = o.ly;
-    if (!el || !el.isPointInFill) return { x: cx, y: cy };
-    const svg = $('#map');
-    const dx = tx - cx, dy = ty - cy, len = Math.hypot(dx, dy) || 1;
-    let last = { x: cx, y: cy };
-    for (let i = 0; i <= 80; i++) {
-      const t = i / 80, pt = svg.createSVGPoint();
-      pt.x = cx + dx * t; pt.y = cy + dy * t;
-      let inside = false;
-      try { inside = el.isPointInFill(pt); } catch (e) { return { x: cx, y: cy }; }
-      if (!inside) return { x: last.x + dx / len * 2, y: last.y + dy / len * 2 };
-      last = { x: pt.x, y: pt.y };
-    }
-    return last;
-  }
-  function landCrosses(x1, y1, x2, y2) {
-    const svg = $('#map');
-    const n = 18;
-    for (let i = 1; i < n; i++) {
-      const t = i / n, x = x1 + (x2 - x1) * t, y = y1 + (y2 - y1) * t;
-      for (const b of LAND_BB) {
-        if (x < b.x || x > b.x + b.w || y < b.y || y > b.y + b.h) continue;
-        const p = svg.createSVGPoint(); p.x = x; p.y = y;
-        try { if (b.el.isPointInFill(p)) return true; } catch (e) { /* ignore */ }
-      }
-    }
-    return false;
-  }
   function renderHighlights() {
     const hl = $('#hlLayer'); hl.textContent = '';
     if (!G) return;
@@ -270,26 +232,10 @@
     const sl = $('#seaLayer'); sl.textContent = '';
     for (const [a, b] of graph.seaPairs) {
       if (RMAP[a].kind === 'sansha' || RMAP[b].kind === 'sansha') continue;
-      const pa = coastPoint(a, b), pb = coastPoint(b, a);
-      const x1 = pa.x, y1 = pa.y, x2 = pb.x, y2 = pb.y;
-      if (!landCrosses(x1, y1, x2, y2)) {
-        const ln = document.createElementNS(NS, 'line');
-        ln.setAttribute('x1', x1); ln.setAttribute('y1', y1);
-        ln.setAttribute('x2', x2); ln.setAttribute('y2', y2);
-        ln.setAttribute('class', 'sea-straight'); sl.appendChild(ln);
-        continue;
-      }
-      const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
-      const nx = -dy / len, ny = dx / len;
-      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-      const bend = Math.min(26, len * 0.18);
-      let cx = mx + nx * bend, cy = my + ny * bend;
-      const ox = mx - nx * bend, oy = my - ny * bend;
-      // 向东南侧弯曲，绝大多数航线外侧就是海面
-      if (ox + oy > cx + cy) { cx = ox; cy = oy; }
-      const p = document.createElementNS(NS, 'path');
-      p.setAttribute('d', `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`);
-      p.setAttribute('class', 'sea-curved'); sl.appendChild(p);
+      const ln = document.createElementNS(NS, 'line');
+      ln.setAttribute('x1', RMAP[a].lx); ln.setAttribute('y1', RMAP[a].ly);
+      ln.setAttribute('x2', RMAP[b].lx); ln.setAttribute('y2', RMAP[b].ly);
+      sl.appendChild(ln);
     }
   }
 
