@@ -175,7 +175,8 @@
     for (const id in els) {
       const r = RMAP[id]; const el = els[id];
       let c = 'reg';
-      if (!G || !graph.idSet.has(id)) c += ' off';
+      if (!G) c += ' n-' + r.terrain;
+      else if (!graph || !graph.idSet.has(id)) c += ' off';
       else if (G.owner[id]) c += ' o-' + G.owner[id] + (G.supplied[id] || G.phase !== 'playing' ? '' : ' iso');
       else c += ' n-' + r.terrain;
       el.setAttribute('class', c + (el.classList.contains('flash-capture') ? ' flash-capture' : '') + (el.classList.contains('flash-repel') ? ' flash-repel' : ''));
@@ -261,7 +262,7 @@
   }
 
   function renderTop() {
-    if (!G) return;
+    if (!G) { $('#roundBox').innerHTML = '<span class="hint">未开局</span>'; $('#turnBox').textContent = '点击「新对局」或「联机」开始'; return; }
     $('#roundBox').innerHTML = G.phase === 'pick' ? '<b>选择首都</b>' : `回合 <b>${Math.min(G.round, G.rules.rounds)}</b> / ${G.rules.rounds}`;
     const tb = $('#turnBox');
     if (G.phase === 'over') { tb.className = 'turnbox'; tb.textContent = '对局结束'; return; }
@@ -309,7 +310,7 @@
   function renderRegionPanel() {
     const box = $('#regionPanel'); const endRow = $('#endRow');
     endRow.innerHTML = '';
-    if (!G) { box.innerHTML = '<h4>区域</h4><div class="hint">开始新对局后，点击地图上的任一地区查看详情并行动。</div>'; return; }
+    if (!G) { box.innerHTML = '<h4>区域</h4><div class="hint">点击顶栏「新对局」开始单机，或「联机」创建/加入邀请房间。</div>'; return; }
     if (G.phase === 'playing' && humanTurn() && !G.mustChoose) {
       endRow.innerHTML = `<button id="btnEnd" class="${G.players[G.current].ap > 0 ? '' : 'primary'}">${G.players[G.current].ap > 0 ? `结束行动（休整，剩 ${G.players[G.current].ap} AP 作废）` : '结束行动'}</button>`;
       $('#btnEnd').onclick = () => humanEnd();
@@ -1017,7 +1018,6 @@
   }
 
   // ------------------------------------------------------------------ 初始化
-  openSetup();
   try {
     buildMap(); fillPresets(); $('#optMode').onchange = updateModeHint; updateModeHint(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; render();
   } catch (err) {
