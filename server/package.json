@@ -1,0 +1,13 @@
+{
+  "name": "shanyu-online-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Authoritative WebSocket room server for 山河对弈",
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

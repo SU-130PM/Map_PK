@@ -8,8 +8,13 @@
 
   let G = null, graph = null, cfg = null, ctrl = { red: 'human', blue: 'human' };
   let sel = null, aiTimer = null, showSpecial = false, spectatorOver = false;
-  /** 1P VS 2P 模式：双方信息全公开（防御等级、战报、侦察不可用） */
-  const openInfo = () => !!cfg && (cfg.mode === 'pvp-open' || cfg.mode === 'pvp3' || cfg.mode === 'pvp3-2h');
+  const online = {
+    ws: null, code: null, token: null, you: null, host: false,
+    deadline: null, room: null, active: false, intentionalClose: false,
+    reconnectTimer: null, status: '', saved: null,
+  };
+  /** 1P VS 2P / 3P / 在线模式：信息全公开 */
+  const openInfo = () => !!cfg && (cfg.mode === 'pvp-open' || cfg.mode === 'pvp3' || cfg.mode === 'pvp3-2h' || cfg.mode === 'online');
   let view = { k: 1, x: 0, y: 0 };
   const els = {}; const marks = {};
 
@@ -127,8 +132,7 @@
   // ------------------------------------------------------------------ 视角 / 信息可见性
   function viewer() {
     if (!G) return null;
-    if (G.phase === 'over' || cfg.mode === 'eve' || cfg.mode === 'eve3' || openInfo()) return null;
-    return 'red';
+    if (G.phase === 'over' || cfg.mode === 'eve' || cfg.mode === 'eve3' || openInfo()) return null;    return 'red';
   }
   const humanTurn = () => G && (G.phase === 'pick' || G.phase === 'playing') && ctrl[G.current] === 'human';
   function ownerLabel(id) { const o = G && G.owner[id]; return o ? PN[o] + (G.players[o].capital === id ? '首都' : '') : '中立'; }
@@ -464,17 +468,20 @@
 
   function humanPick(id) {
     if (!humanTurn()) return;
+    if (online.active) return onlineSend({ type: 'pick', id });
     const r = E.pickCapital(G, G.current, id);
     if (!r.ok) return toast(r.msg, 'warn');
     sel = null; render(); tick();
   }
   function humanRelocate(id) {
+    if (online.active) return onlineSend({ type: 'relocate', id });
     const r = E.chooseCapital(G, G.current, id);
     if (!r.ok) return toast(r.msg, 'warn');
     toast('已迁都 ' + RMAP[id].short, 'good'); render(); tick();
   }
   function humanAct(type, id, dir) {
     if (!humanTurn()) return;
+    if (online.active) return onlineSend({ type: 'action', action: { type, id, dir } });
     const p = G.current;
     const r = E.perform(G, p, { type, id, dir });
     if (!r.ok) return toast(r.msg, 'warn');
@@ -498,12 +505,14 @@
   }
   function humanEnd(auto) {
     if (!G || G.phase !== 'playing' || !humanTurn()) return;
+    if (online.active) { onlineSend({ type: 'end' }); return; }
     const p = G.current;
     if (G.mustChoose) return;
     finishPhase(p);
   }
   /** 结束 p 的行动阶段，推进到下一方 / AI */
   function finishPhase(p) {
+    if (online.active) return;
     const prevRound = G.round;
     E.endPhase(G, p);
     if (G.phase === 'over') { render(); return showGameOver(); }
@@ -516,7 +525,7 @@
   // ------------------------------------------------------------------ AI 流程
   function tick() {
     clearTimeout(aiTimer);
-    if (!G) return;
+    if (!G || online.active) return;
     if (G.phase !== 'pick' && G.phase !== 'playing') return;
     const p = G.current;
     if (ctrl[p] !== 'ai') return;
@@ -606,7 +615,10 @@
   };
 
   // ------------------------------------------------------------------ 设置 / 开始
-  function openSetup() { $('#setup').classList.remove('hidden'); }
+  function openSetup() {
+    if (online.active || online.code) leaveOnline(true);
+    $('#setup').classList.remove('hidden');
+  }
   function fillPresets() {
     const sel = $('#optPreset'); sel.innerHTML = '';
     const keys = ['v23', 'v22', 'v21', 'v20', 'v12', 'v11', 'v10'].filter((k) => E.PRESETS[k]);
@@ -654,9 +666,218 @@
     render(); tick();
     toast(`${E.PRESETS[cfg.preset].label}｜可参与地区 ${graph.ids.length} 个`, '');
   }
+  // ------------------------------------------------------------------ 远程联机
+  const ONLINE_KEY = 'shanyu.online.v1';
+  const ONLINE_NICK = 'shanyu.online.nick';
+  function loadOnlineSession() {
+    try { return JSON.parse(localStorage.getItem(ONLINE_KEY) || 'null'); } catch { return null; }
+  }
+  function saveOnlineSession() {
+    try { localStorage.setItem(ONLINE_KEY, JSON.stringify({ code: online.code, token: online.token })); } catch {}
+  }
+  function clearOnlineSession() { try { localStorage.removeItem(ONLINE_KEY); } catch {} }
+  function onlineUrl() {
+    const h = location.hostname;
+    if (location.protocol === 'file:' || h === '127.0.0.1' || h === 'localhost') return 'ws://127.0.0.1:8787/ws';
+    return 'wss://game.map-pk.asia/ws';
+  }
+  function onlineMsg(text, cls) {
+    const el = $('#onlineMsg'); if (el) { el.textContent = text || ''; el.className = 'hint' + (cls ? ' ' + cls : ''); }
+    if (text) toast(text, cls === 'bad' ? 'bad' : cls === 'good' ? 'good' : '');
+  }
+  function ensureOnline(cb) {
+    online.intentionalClose = false;
+    if (online.ws && online.ws.readyState === 1) { if (cb) cb(); return; }
+    if (online.ws && online.ws.readyState === 0) { if (cb) online._onopen = cb; return; }
+    online._onopen = cb || null;
+    const ws = new WebSocket(onlineUrl());
+    online.ws = ws;
+    ws.onopen = () => {
+      const fn = online._onopen; online._onopen = null;
+      if (fn) fn();
+      else if (online.code && online.token) ws.send(JSON.stringify({ type: 'resume', code: online.code, token: online.token }));
+    };
+    ws.onmessage = (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      handleOnlineMessage(m);
+    };
+    ws.onclose = () => {
+      if (online.ws !== ws) return;
+      online.ws = null;
+      if (online.intentionalClose) return;
+      if (!online.code && !online.token) return;
+      onlineMsg('连接断开，正在重连…', 'warn');
+      clearTimeout(online.reconnectTimer);
+      online.reconnectTimer = setTimeout(() => {
+        onlineConnectSilent();
+      }, 1800);
+    };
+    ws.onerror = () => { if (!online.ws) onlineMsg('无法连接联机服务器', 'bad'); };
+  }
+  function onlineConnectSilent() {
+    online._onopen = null;
+    ensureOnline(() => {
+      if (online.code && online.token) onlineSend({ type: 'resume', code: online.code, token: online.token });
+    });
+  }
+  function onlineSend(msg) {
+    if (online.ws && online.ws.readyState === 1) { online.ws.send(JSON.stringify(msg)); return; }
+    ensureOnline(() => onlineSend(msg));
+  }
+  function handleOnlineMessage(m) {
+    if (!m || typeof m !== 'object') return;
+    if (m.type === 'session') {
+      online.code = m.code; online.token = m.token; online.you = m.you;
+      saveOnlineSession();
+      return;
+    }
+    if (m.type === 'room') {
+      online.room = m; online.code = m.code; online.you = m.you; online.host = !!m.host;
+      renderOnlineRoom();
+      return;
+    }
+    if (m.type === 'snapshot') {
+      online.code = m.code; online.you = m.you; online.host = !!m.host;
+      online.room = { ...(online.room || {}), code: m.code, host: m.host, started: true, players: m.players, options: m.options };
+      applyOnlineSnapshot(m);
+      return;
+    }
+    if (m.type === 'left') { resetOnlineState(); openSetup(); return; }
+    if (m.type === 'error') {
+      const fatal = /房间已不存在|重连凭证无效|房间不存在/.test(m.message || '');
+      onlineMsg(m.message || '联机错误', 'bad');
+      if (fatal) { clearOnlineSession(); online.code = null; online.token = null; online.active = false; }
+      return;
+    }
+  }
+  function applyOnlineSnapshot(m) {
+    const first = !online.active;
+    cfg = { mode: 'online', preset: m.options.preset, rounds: m.options.rounds, sea: !!m.options.sea, sar: !!m.options.sar };
+    graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
+    G = Object.assign({}, m.state, { g: graph });
+    ctrl = Object.fromEntries((G.order || ['red', 'blue']).map((p) => [p, 'human']));
+    online.active = true;
+    online.deadline = m.deadline || null;
+    online.you = m.you;
+    online.host = !!m.host;
+    saveOnlineSession();
+    if (first) { sel = null; view = { k: 1, x: 0, y: 0 }; applyView(); }
+    $('#setup').classList.add('hidden');
+    $('#onlineModal').classList.add('hidden');
+    $('#gameover').classList.add('hidden');
+    render();
+    updateOnlineBar();
+    if (G.phase === 'over') showGameOver();
+  }
+  function renderOnlineRoom() {
+    const room = online.room;
+    if (!room) return;
+    $('#onlineHome').classList.add('hidden');
+    $('#onlineRoom').classList.remove('hidden');
+    $('#onlineCodeShow').textContent = room.code || '—';
+    const list = $('#onlinePlayerList');
+    const ps = room.players || [];
+    list.innerHTML = ps.map((p) => `<div class="online-player ${p.color}"><i class="dot"></i><b>${escapeHtml(p.nick)}</b><span class="tag">${p.host ? '房主 · ' : ''}${p.color === 'red' ? '红' : p.color === 'blue' ? '蓝' : '绿'}${p.ready ? ' · 已准备' : ' · 未准备'}${p.connected === false ? ' · 离线' : ''}</span></div>`).join('');
+    const me = ps.find((p) => p.color === online.you);
+    const allReady = ps.length === room.maxPlayers && ps.every((p) => p.ready);
+    $('#onlineRoomStatus').textContent = room.started ? '对局已开始' : `等待玩家 ${ps.length}/${room.maxPlayers}${allReady ? ' · 可以开始' : ' · 全部准备后房主开始'}`;
+    $('#btnOnlineReady').textContent = me && me.ready ? '取消准备' : '准备';
+    $('#btnOnlineStart').style.display = online.host ? '' : 'none';
+    $('#btnOnlineStart').disabled = !allReady;
+    $('#onlineMsg').textContent = '';
+  }
+  function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function fillOnlinePresets() {
+    const sel = $('#onlinePreset'); if (!sel) return;
+    const keys = ['v23', 'v22', 'v21'].filter((k) => E.PRESETS[k]);
+    sel.innerHTML = keys.map((k) => `<option value="${k}"${k === 'v21' ? ' selected' : ''}>${E.PRESETS[k].label}</option>`).join('');
+  }
+  function showOnlineHome() {
+    $('#onlineHome').classList.remove('hidden');
+    $('#onlineRoom').classList.add('hidden');
+    $('#onlineMsg').textContent = '';
+  }
+  function openOnline() {
+    $('#onlineModal').classList.remove('hidden');
+    fillOnlinePresets();
+    try { $('#onlineNick').value = localStorage.getItem(ONLINE_NICK) || ''; } catch {}
+    if (online.code && online.token) {
+      showOnlineHome();
+      onlineMsg('正在恢复上次房间…', '');
+      ensureOnline(() => onlineSend({ type: 'resume', code: online.code, token: online.token }));
+    } else {
+      const saved = loadOnlineSession();
+      if (saved && saved.code && saved.token) {
+        online.code = saved.code; online.token = saved.token;
+        showOnlineHome();
+        onlineMsg('正在恢复上次房间…', '');
+        ensureOnline(() => onlineSend({ type: 'resume', code: online.code, token: online.token }));
+      } else showOnlineHome();
+    }
+  }
+  function leaveOnline(silent) {
+    if (!silent && online.ws && online.ws.readyState === 1) {
+      try { online.ws.send(JSON.stringify({ type: 'leave' })); } catch {}
+    }
+    resetOnlineState();
+    if (!silent) openSetup();
+  }
+  function resetOnlineState() {
+    online.intentionalClose = true;
+    clearTimeout(online.reconnectTimer);
+    try { if (online.ws) online.ws.close(); } catch {}
+    online.ws = null; online.code = null; online.token = null; online.you = null;
+    online.host = false; online.deadline = null; online.room = null; online.active = false;
+    clearOnlineSession();
+    $('#onlineBar').classList.add('hidden');
+    $('#onlineRoom').classList.add('hidden');
+    $('#onlineHome').classList.remove('hidden');
+  }
+  function updateOnlineBar() {
+    const bar = $('#onlineBar');
+    if (!bar) return;
+    if (!online.active) { bar.classList.add('hidden'); return; }
+    bar.classList.remove('hidden');
+    $('#onlineBarCode').textContent = online.code || '—';
+    $('#onlineBarYou').textContent = online.you ? `你执${PN[online.you]}` : '';
+    let t = '';
+    if (online.deadline && G && G.phase !== 'over') {
+      const s = Math.max(0, Math.ceil((online.deadline - Date.now()) / 1000));
+      t = `⏱ ${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    }
+    $('#onlineBarTimer').textContent = t;
+  }
+  $('#btnOnline').onclick = openOnline;
+  $('#btnOnlineClose').onclick = () => $('#onlineModal').classList.add('hidden');
+  $('#btnCreateOnline').onclick = () => {
+    const nick = $('#onlineNick').value.trim();
+    if (!nick) return onlineMsg('请填写昵称', 'bad');
+    try { localStorage.setItem(ONLINE_NICK, nick); } catch {}
+    onlineSend({ type: 'create', nick, maxPlayers: +$('#onlinePlayers').value, preset: $('#onlinePreset').value, rounds: +$('#onlineRounds').value, sea: $('#onlineSea').checked, sar: $('#onlineSar').checked });
+    onlineMsg('创建房间中…', '');
+  };
+  $('#btnJoinOnline').onclick = () => {
+    const nick = $('#onlineNick').value.trim();
+    const code = $('#onlineCode').value.trim().toUpperCase();
+    if (!nick) return onlineMsg('请填写昵称', 'bad');
+    if (code.length !== 6) return onlineMsg('请输入 6 位房间码', 'bad');
+    try { localStorage.setItem(ONLINE_NICK, nick); } catch {}
+    onlineSend({ type: 'join', nick, code });
+    onlineMsg('加入房间中…', '');
+  };
+  $('#onlineCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnJoinOnline').click(); });
+  $('#btnOnlineReady').onclick = () => onlineSend({ type: 'ready' });
+  $('#btnOnlineStart').onclick = () => onlineSend({ type: 'start' });
+  $('#btnOnlineLeave').onclick = () => leaveOnline(false);
+  $('#btnCopyCode').onclick = async () => {
+    try { await navigator.clipboard.writeText(online.code || ''); toast('房间码已复制', 'good'); } catch { toast('复制失败，请手动选择', 'warn'); }
+  };
+  setInterval(updateOnlineBar, 1000);
   $('#btnStart').onclick = startGame;
   $('#btnNew').onclick = openSetup;
   $('#btnSetupRules').onclick = () => openRules();
+
+
   $('#btnRules').onclick = () => openRules();
   $('#btnRulesClose').onclick = () => $('#rulesModal').classList.add('hidden');
   $('#sanshaInset').onclick = () => {

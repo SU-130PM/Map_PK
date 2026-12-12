@@ -12,6 +12,7 @@
   <div id="roundBox" class="roundbox"></div>
   <div id="turnBox" class="turnbox"></div>
   <div class="top-actions">
+    <button id="btnOnline" class="ghost" title="创建或加入远程联机房间">联机</button>
     <button id="btnCodex" class="ghost" title="查看全部城市的六维属性、工业、等级、港口与标签">城市图鉴</button>
     <button id="btnSpecial" class="ghost" title="显示/隐藏战略区域高亮；城市名前标记常驻">战略点</button>
     <button id="btnRules" class="ghost">规则</button>
@@ -40,6 +41,11 @@
       </g>
     </svg>
     <div id="banner" class="banner hidden"></div>
+    <div id="onlineBar" class="online-bar hidden">
+      <span>联机房间 <b id="onlineBarCode">—</b></span>
+      <span id="onlineBarYou">—</span>
+      <span id="onlineBarTimer"></span>
+    </div>
     <div id="toasts"></div>
     <div id="tip" class="tip hidden"></div>
     <div class="zoom">
@@ -101,6 +107,56 @@
       <label class="check"><input type="checkbox" id="optSar"> 纳入港澳台（香港、澳门、台湾 22 县市；自动接入 9 条港澳台渡口）</label>
     </div>
     <div class="dialog-actions"><button id="btnStart" class="primary">开始 · 选择首都</button><button id="btnSetupRules" class="ghost">先看规则</button></div>
+  </div>
+</div>
+
+<!-- 远程联机 -->
+<div id="onlineModal" class="modal hidden">
+  <div class="dialog online-dialog">
+    <h2>远程联机 <small>Beta</small></h2>
+    <div id="onlineHome">
+      <div class="form">
+        <label>昵称
+          <input id="onlineNick" maxlength="16" autocomplete="nickname" placeholder="最多 16 字">
+        </label>
+        <div class="online-row">
+          <label>人数
+            <select id="onlinePlayers"><option value="2">2 人</option><option value="3">3 人</option></select>
+          </label>
+          <label>规则
+            <select id="onlinePreset"></select>
+          </label>
+          <label>回合
+            <select id="onlineRounds"><option value="30">30</option><option value="50">50</option></select>
+          </label>
+        </div>
+        <label class="check"><input type="checkbox" id="onlineSea"> 开启跨海渡口</label>
+        <label class="check"><input type="checkbox" id="onlineSar"> 纳入港澳台</label>
+      </div>
+      <div class="dialog-actions">
+        <button id="btnCreateOnline" class="primary">创建房间</button>
+      </div>
+      <div class="online-join">
+        <input id="onlineCode" maxlength="6" placeholder="6 位房间码" autocomplete="off">
+        <button id="btnJoinOnline" class="ghost">加入房间</button>
+      </div>
+    </div>
+
+    <div id="onlineRoom" class="hidden">
+      <div class="online-code">房间码 <b id="onlineCodeShow">—</b><button id="btnCopyCode" class="ghost small">复制</button></div>
+      <div id="onlinePlayerList" class="online-list"></div>
+      <div id="onlineRoomStatus" class="hint"></div>
+      <div class="dialog-actions">
+        <button id="btnOnlineReady" class="primary">准备</button>
+        <button id="btnOnlineStart" class="ghost">开始对局</button>
+        <button id="btnOnlineLeave" class="ghost">离开</button>
+      </div>
+    </div>
+
+    <div id="onlineMsg" class="hint"></div>
+    <div class="dialog-actions">
+      <button id="btnOnlineClose" class="ghost">关闭</button>
+    </div>
   </div>
 </div>
 
