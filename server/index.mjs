@@ -31,8 +31,8 @@ const HOST = process.env.HOST || '127.0.0.1';
 const ROOM_LIMIT = Number(process.env.ROOM_LIMIT || 5);
 const TURN_MS = Number(process.env.TURN_MS || 90000);
 const PICK_MS = Number(process.env.PICK_MS || 60000);
-const ROOM_IDLE_MS = 30 * 60 * 1000;
-const LOBBY_IDLE_MS = 15 * 60 * 1000;
+const ROOM_IDLE_MS = 10 * 60 * 1000;
+const LOBBY_IDLE_MS = 60 * 1000;
 
 const COLORS = ['red', 'blue', 'green'];
 const NICK_LIMIT = 16;
@@ -444,7 +444,7 @@ setInterval(() => {
     const fresh = arr.filter((x) => now() - x < 120_000);
     if (fresh.length) ipBuckets.set(key, fresh); else ipBuckets.delete(key);
   }
-}, 60_000).unref();
+}, 30_000).unref();
 
 setInterval(() => {
   for (const ws of wss.clients) {
