@@ -610,7 +610,7 @@
   }
   function startGame() {
     clearTimeout(aiTimer);
-    cfg = { mode: $('#optMode').value, preset: $('#optPreset').value, first: $('#optFirst').value, sea: $('#optSea').checked, sar: $('#optSar').checked };
+    cfg = { mode: $('#optMode').value, preset: $('#optPreset').value, rounds: +$('#optRounds').value, first: $('#optFirst').value, sea: $('#optSea').checked, sar: $('#optSar').checked };
     const three = ['pvp3', 'pve3', 'pvp3-2h', 'eve3'].includes(cfg.mode);
     const players = three ? ['red', 'blue', 'green'] : ['red', 'blue'];
     if (cfg.mode === 'pvp3') ctrl = { red: 'human', blue: 'human', green: 'human' };
@@ -621,7 +621,8 @@
     else if (cfg.mode === 'eve') ctrl = { red: 'ai', blue: 'ai' };
     else ctrl = { red: 'human', blue: 'ai' };
     graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
-    G = E.newGame(graph, { rules: E.makeRules(cfg.preset), players, first: cfg.first === 'random' ? undefined : cfg.first });
+    const rules = E.makeRules(cfg.preset); rules.rounds = cfg.rounds;
+    G = E.newGame(graph, { rules, players, first: cfg.first === 'random' ? undefined : cfg.first });
     sel = null;
     $('#setup').classList.add('hidden'); $('#gameover').classList.add('hidden');
     $('#toasts').textContent = '';
@@ -644,13 +645,13 @@
 
   function openRules() {
     $('#rulesBody').innerHTML = `
-    <div class="rules-lead"><b>V2.1 城市特色 + 港口 · 默认规则</b><span>2~3 人对战 · 30 回合 · 无骰子</span></div>
+    <div class="rules-lead"><b>V2.1 城市特色 + 港口 · 默认规则</b><span>2~3 人对战 · 30/50 回合 · 无骰子</span></div>
     <h3>1. 目标与胜利</h3>
     <p>总分 = <b>领土分 + 区域分 + 战略分</b>。满足任一条件即胜：</p>
     <ul>
       <li>占据 ≥60% 的<b>可参与地区</b>；</li>
       <li>总分领先 25 分并保持 3 个完整回合；</li>
-      <li>30 回合结束总分更高。</li>
+      <li>所选回合上限（30 或 50）结束总分更高。</li>
     </ul>
     <p>同分依次比较：总积分 → 领土数 → 控制省份数 → 剩余金币。对方失去全部领土也会直接结束。</p>
 
