@@ -249,7 +249,7 @@
     if (!sea) return false;
     return !s.g.land[target].some((n) => s.owner[n] === player && s.supplied[n]);
   }
-  function capacityUsed(s, id) { const f = s.fac[id]; return f.com + f.tr + s.level[id] + (f.ind || 0); }
+  function capacityUsed(s, id) { const f = s.fac[id]; return f.com + f.tr + s.level[id]; }
   function logisticsOf(s, id, p) {
     let l = info(s, id).attr.L;
     for (const n of s.g.nb[id]) if (s.owner[n] === p && s.supplied[n] && (info(s, n).attr.T >= 4 || hasTrait(s, n, 'hub'))) { l += 1; break; }
@@ -417,7 +417,6 @@
         const f = s.fac[id];
         if ((f.ind || 0) >= industryCap(s, id)) return `工业化已达本城上限（${industryCap(s, id)} 级）`;
         if (s.builtRound[id] === s.round) return '该地区本回合已建设过';
-        if (capacityUsed(s, id) + 1 > info(s, id).capacity) return `建设容量不足（该地区 ${info(s, id).capacity}，已用 ${capacityUsed(s, id)}，需要 1）`;
         return null;
       }
       case 'commerce': case 'transport': case 'fort': case 'fortress': case 'develop': {
