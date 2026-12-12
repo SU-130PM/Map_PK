@@ -712,7 +712,9 @@
         onlineConnectSilent();
       }, 1800);
     };
-    ws.onerror = () => { if (!online.ws) onlineMsg('无法连接联机服务器', 'bad'); };
+    ws.onerror = () => {
+      onlineMsg('无法连接联机服务器，请检查网络、代理或域名解析', 'bad');
+    };
   }
   function onlineConnectSilent() {
     online._onopen = null;
