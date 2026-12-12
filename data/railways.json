@@ -1,0 +1,66 @@
+[
+  {
+    "id": "jingguang",
+    "name": "京广铁路",
+    "category": "national",
+    "capacity": 3,
+    "type": "conventional",
+    "cities": ["北京", "保定", "石家庄", "邢台", "邯郸", "安阳", "新乡", "郑州", "许昌", "漯河", "驻马店", "信阳", "孝感", "武汉", "咸宁", "岳阳", "长沙", "株洲", "衡阳", "郴州", "韶关", "清远", "广州"]
+  },
+  {
+    "id": "jinghu",
+    "name": "京沪铁路",
+    "category": "national",
+    "capacity": 3,
+    "type": "conventional",
+    "cities": ["北京", "廊坊", "天津", "沧州", "德州", "济南", "泰安", "济宁", "枣庄", "徐州", "宿州", "蚌埠", "滁州", "南京", "镇江", "常州", "无锡", "苏州", "上海"]
+  },
+  {
+    "id": "jingjiu",
+    "name": "京九铁路",
+    "category": "national",
+    "capacity": 3,
+    "type": "conventional",
+    "cities": ["北京", "廊坊", "沧州", "衡水", "邢台", "聊城", "濮阳", "菏泽", "商丘", "亳州", "阜阳", "信阳", "黄冈", "九江", "南昌", "宜春", "吉安", "赣州", "河源", "惠州", "深圳", "香港"]
+  },
+  {
+    "id": "longhai",
+    "name": "陇海铁路",
+    "category": "national",
+    "capacity": 3,
+    "type": "conventional",
+    "cities": ["连云港", "徐州", "淮北", "商丘", "开封", "郑州", "洛阳", "三门峡", "渭南", "西安", "咸阳", "宝鸡", "天水", "定西", "兰州"]
+  },
+  {
+    "id": "hukun",
+    "name": "沪昆铁路",
+    "category": "national",
+    "capacity": 3,
+    "type": "conventional",
+    "cities": ["上海", "嘉兴", "杭州", "绍兴", "金华", "衢州", "上饶", "鹰潭", "抚州", "南昌", "宜春", "萍乡", "株洲", "湘潭", "娄底", "怀化", "铜仁", "遵义", "贵阳", "安顺", "六盘水", "曲靖", "昆明"]
+  },
+  {
+    "id": "jiaoliu",
+    "name": "焦柳铁路",
+    "category": "regional",
+    "capacity": 2,
+    "type": "conventional",
+    "cities": ["焦作", "洛阳", "平顶山", "南阳", "襄阳", "荆门", "荆州", "常德", "怀化", "柳州"]
+  },
+  {
+    "id": "lanxin",
+    "name": "兰新铁路",
+    "category": "national",
+    "capacity": 3,
+    "type": "conventional",
+    "cities": ["兰州", "武威", "金昌", "张掖", "酒泉", "哈密", "吐鲁番", "乌鲁木齐"]
+  },
+  {
+    "id": "qingzang",
+    "name": "青藏铁路",
+    "category": "regional",
+    "capacity": 2,
+    "type": "conventional",
+    "cities": ["西宁", "海东", "海北", "海西", "那曲", "拉萨"]
+  }
+]

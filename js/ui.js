@@ -211,8 +211,25 @@
       if (ownerEl) { ownerEl.textContent = o ? PN[o] + (cap ? ' ★' : '') : '中立'; ownerEl.className = 'sansha-owner' + (o ? ' ' + o : ''); }
     }
     renderZones();
+    renderRail();
     renderHighlights();
     updateLabelVisibility();
+  }
+  function renderRail() {
+    const layer = $('#railLayer'); layer.textContent = '';
+    if (!G || !graph || !G.rules.rail) return;
+    for (const seg of (graph.railSegments || [])) {
+      const a = RMAP[seg.from], b = RMAP[seg.to];
+      if (!a || !b) continue;
+      const ln = document.createElementNS(NS, 'line');
+      ln.setAttribute('x1', a.lx); ln.setAttribute('y1', a.ly);
+      ln.setAttribute('x2', b.lx); ln.setAttribute('y2', b.ly);
+      const oa = G.owner[seg.from], ob = G.owner[seg.to];
+      const own = oa && oa === ob ? ' rail-' + oa : '';
+      ln.setAttribute('class', `rail ${seg.category}${own}`);
+      ln.dataset.rail = seg.railwayId;
+      layer.appendChild(ln);
+    }
   }
   function renderHighlights() {
     const hl = $('#hlLayer'); hl.textContent = '';
@@ -364,6 +381,11 @@
     if (r.hub) h += `<span>交通枢纽</span><span>自身支援 +1；邻接己方地区支援光环 +1</span>`;
     if (r.coast) h += `<span>沿海</span><span>仅地理标记，无额外结算</span>`;
     if (G.rules.ports && r.port) h += `<span>港口</span><span>${r.port === 1 ? '枢纽港 · 海运支援 +2' : '区域港口 · 海运支援 +1'}（仅跨海战斗）</span>`;
+    if (G.rules.rail) {
+      const lines = (G.g.railways || []).filter((x) => x.cities.includes(id));
+      if (lines.length) h += `<span>铁路</span><span>${lines.map((x) => x.name).join('、')}</span>`;
+      h += `<span>铁路站点</span><span>${f.tr ? (f.tr >= 2 ? '区域交通枢纽（2 级）' : '铁路站点（1 级）') : '未建设（交通设施可接入铁路）'}</span>`;
+    }
     if (G.rules.industry) h += `<span>工业 I</span><span>${iEff}（基础 ${a.I} + 工业化 ${ind}）${iEff >= 3 ? '；军事/交通设施建设 -' + (iEff >= 5 ? 2 : 1) + ' 金' : ''}</span>`;
     if (G.rules.industry) h += `<span>工业化</span><span>${ind} / ${iCap}（不占普通建设容量，每级 2AP + ${5 + ind}金）</span>`;
     if (vis) { const dp = E.defensePower(G, id, G.level[id]); h += `<span>当前防御力</span><span>${dp.total}（天然 ${dp.terrain}${dp.barrier ? ' + 屏障 ' + dp.barrier : ''} + 工事 ${dp.level} + 支援 ${dp.support}，加成上限 +${G.rules.cityDefBonusCap}）</span>`; }
@@ -394,7 +416,7 @@
       d = `基础工业 I ${RMAP[id].attr.I}，当前 ${eff}；工业化 ${ind} → ${ind + 1}（上限 ${E.industryCap(G, id)}），不占普通建设容量。`;
       cls = 'good';
     }
-    else if (type === 'transport') { d = `交通等级 +1，支援能力 ${E.supAbility(G, id)} → 最高 2${indSave ? `；工业 I 降低 ${indSave} 金` : ''}`; cls = 'good'; }
+    else if (type === 'transport') { d = G.rules.rail ? `建设铁路站点/区域枢纽，支援能力 ${E.supAbility(G, id)} → 最高 2；站点接入铁路网络${indSave ? `；工业 I 降低 ${indSave} 金` : ''}` : `交通等级 +1，支援能力 ${E.supAbility(G, id)} → 最高 2${indSave ? `；工业 I 降低 ${indSave} 金` : ''}`; cls = 'good'; }
     else if (type === 'fort' || type === 'fortress') {
       const lvl = type === 'fort' ? 1 : 2;
       const d0 = E.defensePower(G, id, G.level[id]).total, d1 = E.defensePower(G, id, lvl).total;
@@ -406,10 +428,11 @@
     else if (type === 'scout') { d = '查看其防御等级（地形已公开）'; cls = 'good'; }
     else if (type === 'attack') {
       const pv = E.preview(G, p, id, openInfo());
-      d = G.rules.city ? `攻击 ${pv.atk}（基础 ${G.rules.cityAtkBase} + 交通支援 ${pv.atkSupport}${pv.atkNaval ? '（含海运 ' + pv.atkNaval + '）' : ''}${pv.surround ? '+包围' + pv.surround : ''}${pv.siege ? '+围攻' + pv.siege : ''}） vs 防御 ${pv.def}（基础 ${G.rules.cityDefBase} + 天然 ${pv.terrain}${pv.barrier ? ' + 屏障 ' + pv.barrier : ''} + 工事 ${pv.level} + 支援 ${pv.defSupport}${pv.defNaval ? '（含海运 ' + pv.defNaval + '）' : ''}${G.rules.cityDefBonusCap < 6 ? '，加成上限 +' + G.rules.cityDefBonusCap : ''}）${pv.exact ? '' : '（估算）'} → ${pv.win ? '预计成功' : '预计失败'}` : `攻击 ${pv.atk}（支援 ${pv.atkSupport}${pv.siege ? '+围攻' : ''}） vs 防御 ${pv.def}${pv.exact ? '' : '（估算，等级按已知情报）'} → ${pv.win ? '预计成功' : '预计失败'}`;
+      d = G.rules.city ? `攻击 ${pv.atk}（基础 ${G.rules.cityAtkBase} + 交通支援 ${pv.atkSupport}${pv.atkRail ? '（含铁路 ' + pv.atkRail + '）' : ''}${pv.atkNaval ? '（含海运 ' + pv.atkNaval + '）' : ''}${pv.surround ? '+包围' + pv.surround : ''}${pv.siege ? '+围攻' + pv.siege : ''}） vs 防御 ${pv.def}（基础 ${G.rules.cityDefBase} + 天然 ${pv.terrain}${pv.barrier ? ' + 屏障 ' + pv.barrier : ''} + 工事 ${pv.level} + 支援 ${pv.defSupport}${pv.defRail ? '（含铁路 ' + pv.defRail + '）' : ''}${pv.defNaval ? '（含海运 ' + pv.defNaval + '）' : ''}${G.rules.cityDefBonusCap < 6 ? '，加成上限 +' + G.rules.cityDefBonusCap : ''}）${pv.exact ? '' : '（估算）'} → ${pv.win ? '预计成功' : '预计失败'}` : `攻击 ${pv.atk}（支援 ${pv.atkSupport}${pv.siege ? '+围攻' : ''}） vs 防御 ${pv.def}${pv.exact ? '' : '（估算，等级按已知情报）'} → ${pv.win ? '预计成功' : '预计失败'}`;
       cls = pv.win ? 'good' : '';
     }
-    return `<button class="act ${cls}" data-act="${type}" ${disabled ? 'disabled' : ''}><span class="t"><span>${ACT_NAME[type]}</span><span class="c">${c.ap} AP · ${c.gold} 金币</span></span><span class="d">${d}</span></button>`;
+    const label = type === 'transport' && G.rules.rail ? '铁路站点/枢纽' : ACT_NAME[type];
+    return `<button class="act ${cls}" data-act="${type}" ${disabled ? 'disabled' : ''}><span class="t"><span>${label}</span><span class="c">${c.ap} AP · ${c.gold} 金币</span></span><span class="d">${d}</span></button>`;
   }
   function renderLog() {
     const box = $('#log'); if (!G) { box.innerHTML = ''; return; }
@@ -586,7 +609,7 @@
   function openSetup() { $('#setup').classList.remove('hidden'); }
   function fillPresets() {
     const sel = $('#optPreset'); sel.innerHTML = '';
-    const keys = ['v22', 'v21', 'v20', 'v12', 'v11', 'v10'].filter((k) => E.PRESETS[k]);
+    const keys = ['v23', 'v22', 'v21', 'v20', 'v12', 'v11', 'v10'].filter((k) => E.PRESETS[k]);
     for (const k of keys) { const o = document.createElement('option'); o.value = k; o.textContent = E.PRESETS[k].label + (k === 'v21' ? '（推荐）' : ''); sel.appendChild(o); }
     sel.value = keys.includes('v21') ? 'v21' : keys[0];
     const upd = () => ($('#presetDesc').textContent = E.PRESETS[sel.value].desc);
@@ -753,10 +776,20 @@
       <li>顶栏「城市图鉴」可查全部 391 座城市的六维、工业、T 级、港口、标签、容量与所在地图区域。</li>
     </ul>
 
+    <h3>13. 铁路（V2.3 预览）</h3>
+    <ul>
+      <li>V2.3 首批接入 8 条现实干线：京广、京沪、京九、陇海、沪昆、焦柳、兰新、青藏，共 118 个地图相邻区段。区段按地级行政区边界校验，不生成跨缺失地区的捷径。</li>
+      <li>交通设施 1 级为铁路站点，2 级为区域交通枢纽。站点是使用铁路网络的前提；铁路本身开局已存在，不需要“修建线路”。</li>
+      <li>铁路支援：目标必须与己方补给正常的陆地邻接城市接壤；从该前线沿连续己方铁路能找到至少一个己方铁路站点（且不是前线自身），战斗支援最多 +1。</li>
+      <li>铁路只提供远程支援，不允许跨铁路直接进攻非邻接城市，也不替代普通补给、收入或后勤。铁路区段损坏、抢修、扩建、容量和沿线经济留到 V2.4。</li>
+      <li>V2.3 仍是预览版本，默认推荐 V2.1。</li>
+    </ul>
+
     <h3>12. 版本差异</h3>
     <p><b>V2.1（推荐）</b>：以上全部城市规则 + 港口/海运。<b>V2.0</b>：同样的城市规则，但关闭港口/海运，是港口更新前的版本。<b>V1.0</b>：A=3+支援，D=3+防御等级+地形+支援，无六维城市。<b>V1.1</b>：进攻方支援最多 3。<b>V1.2</b>：在 V1.1 上，后手首回合 +1 AP、落后 12 分以上 +1 AP。</p>
     <p><b>V2.2（工业预览）</b>：在 V2.1 基础上加入基础工业 I。I 不产生金币、不直接加攻防；I≥3 使工事/要塞/交通设施建设金币 -1，I=5 时 -2，且最低保留 1 金；不减少 AP。V2.2 可对己方补给城市进行工业化（2AP + 5/6/7 金，不占普通建设容量），上限 T1=1、T2=2、T3/T4=3。高经济城市产出封顶 2；暂不包含围困与贸易。</p>
-    <p class="rules-note">以上数值以当前默认的 V2.1 为准；若开局选择 V2.2 预览，工业折扣生效；选择 V2.0 或 V1.x，战斗、城市与港口部分按所选版本执行。</p>`;
+    <p><b>V2.3（铁路预览）</b>：在 V2.2 基础上启用铁路网络与铁路支援；铁路不直接产金币、不替代补给，暂不包含区段损坏/抢修/扩建。</p>
+    <p class="rules-note">以上数值以当前默认的 V2.1 为准；若开局选择 V2.2/V2.3 预览，工业与铁路规则按所选版本执行；选择 V2.0 或 V1.x，战斗、城市与港口部分按所选版本执行。</p>`;
     $('#rulesModal').classList.remove('hidden');
   }
 

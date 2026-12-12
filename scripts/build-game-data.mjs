@@ -213,6 +213,32 @@ regions.splice(twIdx, 1, ...buildTaiwanRegions());
 const byShort = new Map(regions.map((r) => [r.short, r]));
 const seaLinks = SEA_LINKS.map(([a, b]) => [byShort.get(a)?.id, byShort.get(b)?.id]).filter(([a, b]) => a && b);
 
+// ---------- 铁路：现实干线 -> 地图上的相邻区段 ----------
+const railwayDefs = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'railways.json'), 'utf8'));
+const railSegments = [];
+const railways = railwayDefs.map((line) => {
+  const ids = line.cities.map((name) => {
+    const r = byShort.get(name);
+    if (!r) throw new Error(`铁路 ${line.name} 找不到城市：${name}`);
+    return r.id;
+  });
+  for (let i = 0; i < ids.length - 1; i++) {
+    const a = regions.find((r) => r.id === ids[i]);
+    const b = regions.find((r) => r.id === ids[i + 1]);
+    if (!a.nb.includes(b.id)) throw new Error(`铁路 ${line.name} 区段不邻接：${a.short} -> ${b.short}`);
+    railSegments.push({
+      id: `${line.id}_${String(i + 1).padStart(3, '0')}`,
+      railwayId: line.id,
+      from: a.id,
+      to: b.id,
+      capacity: line.capacity,
+      category: line.category,
+    });
+  }
+  return Object.assign({}, line, { cities: ids });
+});
+fs.writeFileSync(path.join(ROOT, 'data', 'railway-segments.json'), JSON.stringify(railSegments, null, 2) + '\n');
+
 // 省界网格线（省与省之间）
 const provMesh = (() => {
   const mesh = topojson.mesh(projTopo, obj, (a, b) => a.properties.provinceCode !== b.properties.provinceCode);
@@ -244,6 +270,7 @@ const out = {
   width: WIDTH, height: H,
   provinces: [...provinces.values()],
   regions, seaLinks, provMesh, outline, zones, capitalPool: pool,
+  railways, railSegments,
 };
 fs.writeFileSync(path.join(ROOT, 'data', 'game-data.js'), 'window.GAME_DATA=' + JSON.stringify(out) + ';\n');
 fs.writeFileSync(path.join(ROOT, 'data', 'adjacency.json'), JSON.stringify(Object.fromEntries(regions.map((r) => [r.id, { name: r.name, province: r.prov, neighbors: r.nb }])), null, 1));

@@ -43,6 +43,7 @@ const VARIANTS = [
   { key: 'industry', label: '仅工业（折扣+工业化）', make: () => { const r = E.makeRules('v21'); r.industry = true; return r; } },
   { key: 'economy', label: '仅经济产出封顶', make: () => { const r = E.makeRules('v21'); r.economyCap = true; return r; } },
   { key: 'both', label: 'V2.2 工业 + 经济封顶', make: () => E.makeRules('v22') },
+  { key: 'v23', label: 'V2.3 铁路预览', make: () => E.makeRules('v23') },
 ];
 
 function zoneOf(id) {

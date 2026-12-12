@@ -38,7 +38,7 @@
     citySurround: false, citySurroundBonus: 1, citySurroundMin: 3,
     provinceScoreCap: 0, regionScoreCap: 0, zoneCap: 0, strategicCap: 0, politicalS3: 1, politicalEvery: 1, politicalCap: 0,
     cityCost: { attack: { ap: 2, gold: 3 }, fort: { ap: 1, gold: 3 }, fortress: { ap: 2, gold: 7 }, commerce: { ap: 2, gold: 5 }, transport: { ap: 2, gold: 4 }, develop: { ap: 1, gold: 2 } },
-    ports: false, industry: false, economyCap: false,
+    ports: false, industry: false, economyCap: false, rail: false,
   };
   const V2_RULES = { city: true, capitalPool: false, expandScale: 8, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, regionScoreCap: 4, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 };
   const PRESETS = {
@@ -47,6 +47,7 @@
     v20: { label: 'V2.0 城市特色', desc: 'V2.0 城市规则：六维属性、城市等级、设施、特殊标签、发展方向、跨省战略区域；不含港口/海运支援。', rules: Object.assign({}, V2_RULES, { ports: false }) },
     v21: { label: 'V2.1 城市特色 + 港口', desc: '在 V2.0 城市规则基础上加入港口与海运：⚓ 枢纽港/区域港口提供跨海支援，跨海扩张费用减免；其余城市/区域规则不变。', rules: Object.assign({}, V2_RULES, { ports: true }) },
     v22: { label: 'V2.2 工业原型（预览）', desc: 'V2.1 基础上加入基础工业 I：I 不产生金币、不直接加攻防，只降低工事/要塞/交通设施的建设成本；同时高 E 城市产出封顶 2。默认仍推荐 V2.1，待模拟后再转正。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true }) },
+    v23: { label: 'V2.3 铁路原型（预览）', desc: '在 V2.2 基础上加入真实铁路干线骨架：沿线城市可建铁路站点组织运输，连续己方铁路可为前线提供最多 +1 支援；铁路不替代普通补给，不直接产金币。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true }) },
     v12: { label: 'V1.2 平衡修正', desc: 'V1.1 基础上再加两条：后手方第 1 回合多 1 AP（补偿先手节奏）；总积分落后对手 12 分以上的一方，行动阶段多 1 AP（反制滚雪球）。', rules: { atkSupportCap: 3, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 } },
   };
   function makeRules(presetKey) {
@@ -79,6 +80,11 @@
     }
     const nb = {};
     for (const r of data.regions) nb[r.id] = Array.from(new Set(land[r.id].concat(sea[r.id])));
+    // 铁路：只保留双方都在本局地图内的区段
+    const rail = {};
+    for (const r of data.regions) rail[r.id] = [];
+    const railSegments = (data.railSegments || []).filter((seg) => allowed(R[seg.from]) && allowed(R[seg.to]));
+    for (const seg of railSegments) { rail[seg.from].push(seg.to); rail[seg.to].push(seg.from); }
     // 主陆地连通块（以北京为起点，仅陆地，用于地形/兼容判断）
     const start = data.regions.find((r) => r.short === '北京').id;
     const bfs = (adj) => { const seen = new Set([start]); const q = [start]; while (q.length) { const c = q.pop(); for (const n of adj[c]) if (!seen.has(n)) { seen.add(n); q.push(n); } } return seen; };
@@ -89,7 +95,7 @@
     for (const p of data.provinces) provinces[p.id] = Object.assign({ ids: [], controllable: false }, p);
     for (const id of ids) provinces[R[id].pid].ids.push(id);
     for (const p of Object.values(provinces)) p.controllable = !p.muni && !p.sar && p.ids.length >= 2;
-    return { data, R, ids, idSet: playableSet, nb, land, sea, landMain, provinces, opts: { sea: !!opts.sea, sar: !!opts.sar }, seaPairs: data.seaLinks.filter(([a, b]) => playableSet.has(a) && playableSet.has(b) && useSea(a, b)) };
+    return { data, R, ids, idSet: playableSet, nb, land, sea, rail, railSegments, railways: data.railways || [], landMain, provinces, opts: { sea: !!opts.sea, sar: !!opts.sar }, seaPairs: data.seaLinks.filter(([a, b]) => playableSet.has(a) && playableSet.has(b) && useSea(a, b)) };
   }
 
   function distance(g, a, b, limit) {
@@ -241,6 +247,26 @@
     }
     return { best, sea };
   }
+  /** V2.3：连续己方铁路，把后方站点与目标前线的己方邻接城市连接起来，最多 +1 */
+  function railSupport(s, target, player) {
+    if (!s.rules.rail || !s.rules.city || !s.g.rail) return 0;
+    const q = [];
+    const seen = new Set();
+    for (const n of s.g.land[target]) {
+      if (s.owner[n] === player && s.supplied[n]) { q.push({ id: n, d: 0 }); seen.add(n); }
+    }
+    if (!q.length) return 0;
+    while (q.length) {
+      const cur = q.shift();
+      if (cur.d > 0 && (s.fac[cur.id].tr || 0) >= 1) return 1;
+      for (const n of s.g.rail[cur.id]) {
+        if (seen.has(n)) continue;
+        if (s.owner[n] !== player || !s.supplied[n]) continue;
+        seen.add(n); q.push({ id: n, d: cur.d + 1 });
+      }
+    }
+    return 0;
+  }
   /** port 值：1=枢纽港(+2)，2=区域港口(+1)；数值越大不代表等级越高 */
   function navalSupport(pa) { return pa.sea ? (pa.best === 1 ? 2 : pa.best === 2 ? 1 : 0) : 0; }
   /** 目标没有陆路己方补给邻接、只能跨海抵达 */
@@ -285,12 +311,14 @@
     if (s.rules.city) {
       const o = s.owner[id]; const land = o && s.supplied[id] ? Math.min(2, cityTSupport(s, id, o)) : 0;
       const pa = o && s.supplied[id] ? portAssist(s, id, o) : { best: 0, sea: false };
-      const naval = navalSupport(pa); const sup = Math.min(2, land + naval);
+      const naval = navalSupport(pa);
+      const rail = o && s.supplied[id] ? railSupport(s, id, o) : 0;
+      const sup = Math.min(2, land + naval + rail);
       const db = o && !s.supplied[id] ? Math.max(0, level - 1) : level;
       const dt = naturalDef(s, id);
       const barrier = o && s.supplied[id] && hasTrait(s, id, 'barrier') ? 1 : 0;
       const bonus = Math.min(s.rules.cityDefBonusCap, dt + barrier + db + sup);
-      return { total: s.rules.cityDefBase + bonus, level: db, terrain: dt, barrier, support: sup, landSupport: land, naval, sea: pa.sea, bestPort: pa.best, bonus };
+      return { total: s.rules.cityDefBase + bonus, level: db, terrain: dt, barrier, support: sup, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, bonus };
     }
     const o = s.owner[id];
     const sup = o && s.supplied[id] ? supportCount(s, id, o) : 0;
@@ -305,12 +333,13 @@
     if (s.rules.city) {
       const land = cityTSupport(s, id, p);
       const pa = portAssist(s, id, p); const naval = navalSupport(pa);
-      const t = Math.min(3, land + naval);
+      const rail = railSupport(s, id, p);
+      const t = Math.min(3, land + naval + rail);
       let surround = 0;
       if (s.rules.citySurround) { const n = surroundCount(s, p, id); surround = n >= 5 ? 2 : n >= s.rules.citySurroundMin ? 1 : 0; surround *= s.rules.citySurroundBonus; }
       const sg = s.siege[id];
       const siege = s.rules.siege && sg && sg.by === p && sg.round < s.round ? s.rules.siegeBonus : 0;
-      return { total: s.rules.cityAtkBase + t + surround + siege, support: t, landSupport: land, naval, sea: pa.sea, bestPort: pa.best, surround, siege };
+      return { total: s.rules.cityAtkBase + t + surround + siege, support: t, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, surround, siege };
     }
     const sup = supportCount(s, id, p, s.rules.atkSupportCap);
     const sg = s.siege[id];
@@ -322,7 +351,7 @@
     const kn = useTrue ? { level: s.level[id], exact: true } : knownLevel(s, p, id);
     const a = attackPower(s, p, id);
     const d = defensePower(s, id, kn.level);
-    return { atk: a.total, def: d.total, atkSupport: a.support, atkNaval: a.naval || 0, defSupport: d.support, defNaval: d.naval || 0, sea: !!a.sea, surround: a.surround || 0, siege: a.siege, terrain: d.terrain, barrier: d.barrier || 0, level: kn.level, exact: !!kn.exact, win: a.total > d.total };
+    return { atk: a.total, def: d.total, atkSupport: a.support, atkNaval: a.naval || 0, atkRail: a.rail || 0, defSupport: d.support, defNaval: d.naval || 0, defRail: d.rail || 0, sea: !!a.sea, surround: a.surround || 0, siege: a.siege, terrain: d.terrain, barrier: d.barrier || 0, level: kn.level, exact: !!kn.exact, win: a.total > d.total };
   }
 
   // ------------------------------------------------------------------ 首都选择
@@ -515,10 +544,10 @@
       const def = defensePower(s, id, s.level[id]);
       s.attackedRound[id] = s.round;
       const win = atk.total > def.total;
-      res.battle = { atk: atk.total, def: def.total, atkSupport: atk.support, surround: atk.surround || 0, siege: atk.siege, defSupport: def.support, terrain: def.terrain, level: def.level, win };
+      res.battle = { atk: atk.total, def: def.total, atkSupport: atk.support, atkRail: atk.rail || 0, atkNaval: atk.naval || 0, surround: atk.surround || 0, siege: atk.siege, defSupport: def.support, defRail: def.rail || 0, defNaval: def.naval || 0, terrain: def.terrain, level: def.level, win };
       s.players[p].seen[id] = { level: s.level[id], round: s.round };
       const detail = s.rules.city
-        ? `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.naval ? '（陆'+atk.landSupport+'+海'+atk.naval+'）' : ''}${atk.surround ? '+包围' + atk.surround : ''}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${def.total}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level} + 支援 ${def.support}${def.naval ? '（含海运 '+def.naval+'）' : ''}${s.rules.cityDefBonusCap < 6 ? '，加成上限 +' + s.rules.cityDefBonusCap : ''}）`
+        ? `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.rail ? '（含铁路 '+atk.rail+'）' : ''}${atk.naval ? '（含海运 '+atk.naval+'）' : ''}${atk.surround ? '+包围' + atk.surround : ''}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${def.total}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level} + 支援 ${def.support}${def.rail ? '（含铁路 '+def.rail+'）' : ''}${def.naval ? '（含海运 '+def.naval+'）' : ''}${s.rules.cityDefBonusCap < 6 ? '，加成上限 +' + s.rules.cityDefBonusCap : ''}）`
         : `攻击 ${atk.total}（基础${s.rules.baseAtk}+支援${atk.support}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${def.total}（基础${s.rules.baseDef}+等级${def.level}+地形${def.terrain}+支援${def.support}）`;
       if (win) {
         st.attackWin++;
@@ -702,7 +731,7 @@
 
   return {
     OPP, PNAME, TERRAIN_NAME, DIR_NAME, TRAIT_NAME, BASE_RULES, PRESETS, makeRules, buildGraph, newGame, clone, distance,
-    costOf, industryBonus, industryCap, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
+    costOf, industryBonus, industryCap, railSupport, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, settle,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,
