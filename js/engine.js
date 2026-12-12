@@ -135,7 +135,7 @@
     return s;
   }
   function newStats(order) {
-    const one = () => ({ expand: 0, attack: 0, attackWin: 0, build: 0, scout: 0, idle: 0, industry: 0 });
+    const one = () => ({ expand: 0, attack: 0, attackWin: 0, build: 0, scout: 0, idle: 0, industry: 0, rail: 0 });
     const out = {}; for (const p of (order || ['red', 'blue'])) out[p] = one(); return out;
   }
 
@@ -542,6 +542,7 @@
       const defender = s.owner[id];
       const atk = attackPower(s, p, id);
       const def = defensePower(s, id, s.level[id]);
+      if (atk.rail || def.rail) st.rail++;
       s.attackedRound[id] = s.round;
       const win = atk.total > def.total;
       res.battle = { atk: atk.total, def: def.total, atkSupport: atk.support, atkRail: atk.rail || 0, atkNaval: atk.naval || 0, surround: atk.surround || 0, siege: atk.siege, defSupport: def.support, defRail: def.rail || 0, defNaval: def.naval || 0, terrain: def.terrain, level: def.level, win };
