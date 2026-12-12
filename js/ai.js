@@ -139,6 +139,19 @@
       if (isCap && E.isFrontier(s, id)) v += 0.2;
       out.push({ a: { type: 'build', id }, cost: 1, v });
     }
+    // V2.2 工业：优先基础工业较高、容量有余、前线或交通节点的城市
+    if (s.rules.industry) {
+      for (const id of E.ownedIds(s, p)) {
+        if (E.check(s, p, { type: 'industry', id })) continue;
+        const r = E.info(s, id);
+        const used = E.capacityUsed(s, id);
+        let v = 0.95 + (r.attr.I >= 3 ? 0.35 : 0) + (r.attr.I >= 5 ? 0.20 : 0);
+        v += (used >= r.capacity - 1 ? 0.30 : 0.08);
+        v += (E.isFrontier(s, id) ? 0.22 : 0);
+        v += (r.hub || r.port ? 0.12 : 0);
+        out.push({ a: { type: 'industry', id }, cost: 2, v });
+      }
+    }
     // 城市特色规则：经济 / 交通 / 防御设施与发展方向
     if (s.rules.city) {
       const hor = Math.min(roundsLeft(s), 14);
@@ -194,6 +207,8 @@
     const cs = candidates(s, p, style);
     let best = null, bs = 0.3;
     for (const c of cs) {
+      const real = E.costOf(s, p, c.a);
+      if (real && (pl.ap < real.ap || pl.gold < real.gold)) continue;
       // 金币储备：保留一点钱用于下回合
       const score = c.v / c.cost * (1 + ((style && style.noise !== undefined ? style.noise : 0.1) * (Math.random() * 2 - 1)));
       if (score > bs) { bs = score; best = c.a; }

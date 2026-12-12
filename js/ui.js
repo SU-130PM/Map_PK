@@ -337,6 +337,7 @@
       } else {
         h += '<div class="acts">';
         const types = !o ? ['expand'] : o === p ? (G.rules.city ? ['commerce', 'transport', 'fort', 'fortress'] : ['build']) : (openInfo() ? ['attack'] : ['attack', 'scout']);
+        if (G.rules.industry && o === p) types.push('industry');
         for (const t of types) h += actButton(t, p, sel);
         if (G.rules.city && o === p) h += devButtons(p, sel);
         h += '</div>';
@@ -354,19 +355,21 @@
   function cityBlock(id) {
     const r = RMAP[id], a = r.attr, f = G.fac[id], o = G.owner[id];
     const vis = !viewer() || !o || o === viewer();
+    const ind = f.ind || 0, iEff = Math.min(5, (a.I || 0) + ind), iCap = E.industryCap(G, id);
     const attrs = [['经济', 'E'], ['防御', 'D'], ['交通', 'T'], ['人口', 'P'], ['战略', 'S'], ['后勤', 'L']];
     if (G.rules.industry) attrs.push(['工业', 'I']);
-    let h = '<div class="attrs">' + attrs.map(([n, k]) => `<span>${n}</span>${BAR(a[k])}`).join('') + '</div>';
+    let h = '<div class="attrs">' + attrs.map(([n, k]) => `<span>${n}</span>${BAR(k === 'I' ? iEff : a[k])}`).join('') + '</div>';
     h += `<div class="rp-kv"><span>天然防御</span><span>+${E.naturalDef(G, id)}（由防御属性 ${E.effD(G, id)} 换算，上限 +2）</span>`;
     if (E.hasTrait(G, id, 'barrier')) h += `<span>天然屏障</span><span>${G.supplied[id] ? '+1 防御（补给正常）' : '孤立：失效'}</span>`;
     if (r.hub) h += `<span>交通枢纽</span><span>自身支援 +1；邻接己方地区支援光环 +1</span>`;
     if (r.coast) h += `<span>沿海</span><span>仅地理标记，无额外结算</span>`;
     if (G.rules.ports && r.port) h += `<span>港口</span><span>${r.port === 1 ? '枢纽港 · 海运支援 +2' : '区域港口 · 海运支援 +1'}（仅跨海战斗）</span>`;
-    if (G.rules.industry) h += `<span>工业 I</span><span>${a.I}（基础工业，不产生金币）${a.I >= 3 ? '；军事/交通设施建设 -' + (a.I >= 5 ? 2 : 1) + ' 金' : ''}</span>`;
+    if (G.rules.industry) h += `<span>工业 I</span><span>${iEff}（基础 ${a.I} + 工业化 ${ind}）${iEff >= 3 ? '；军事/交通设施建设 -' + (iEff >= 5 ? 2 : 1) + ' 金' : ''}</span>`;
+    if (G.rules.industry) h += `<span>工业化</span><span>${ind} / ${iCap}（占用 ${ind} 建设容量，每级 2AP + ${5 + ind}金）</span>`;
     if (vis) { const dp = E.defensePower(G, id, G.level[id]); h += `<span>当前防御力</span><span>${dp.total}（天然 ${dp.terrain}${dp.barrier ? ' + 屏障 ' + dp.barrier : ''} + 工事 ${dp.level} + 支援 ${dp.support}，加成上限 +${G.rules.cityDefBonusCap}）</span>`; }
-    h += `<span>基础产出</span><span>${Math.floor((E.effE(G, id) + 1) / 2)} 金币/回合${f.com ? ' + 商业设施' : ''}</span>`;
+    h += `<span>基础产出</span><span>${G.rules.industry ? Math.min(2, Math.floor((E.effE(G, id) + 1) / 2)) : Math.floor((E.effE(G, id) + 1) / 2)} 金币/回合${f.com ? ' + 商业设施' : ''}</span>`;
     if (o) h += `<span>支援能力</span><span>${E.supAbility(G, id)} / 2${G.supplied[id] ? '' : '（孤立，失效）'}</span>`;
-    h += `<span>建设容量</span><span>${vis ? E.capacityUsed(G, id) : '?'} / ${r.capacity}（商业 ${f.com}，交通 ${f.tr}，防御 ${vis && o ? G.level[id] : '?'}）</span>`;
+    h += `<span>建设容量</span><span>${vis ? E.capacityUsed(G, id) : '?'} / ${r.capacity}（商业 ${f.com}，交通 ${f.tr}，防御 ${vis && o ? G.level[id] : '?'}${G.rules.industry ? `，工业 ${ind}` : ''}）</span>`;
     h += `<span>发展方向</span><span>${f.dir ? E.DIR_NAME[f.dir] : '未选择'}</span>`;
     h += `<span>连接度</span><span>${r.deg} 个相邻地区</span>`;
     const zs = (G.g.data.zones || []).filter((z) => z.members.includes(id));
@@ -379,13 +382,18 @@
     const c = E.costOf(G, p, { type: 'develop', id }); const err = E.check(G, p, { type: 'develop', id });
     return `<div class="hint" style="margin-top:8px">选择发展方向（每地区仅一次，${c.ap} AP · ${c.gold} 金币）${err ? '：' + err : ''}</div><div class="devs">` + Object.keys(E.DIR_NAME).map((d) => `<button data-act="develop" data-dir="${d}" title="${DEV_TIP[d]}" ${err ? 'disabled' : ''}>${E.DIR_NAME[d]}</button>`).join('') + '</div>';
   }
-  const ACT_NAME = { expand: '扩张', attack: '进攻', build: '建设', scout: '侦察', commerce: '商业设施', transport: '交通设施', fort: '防御工事', fortress: '要塞', develop: '发展方向' };
+  const ACT_NAME = { expand: '扩张', attack: '进攻', build: '建设', scout: '侦察', commerce: '商业设施', transport: '交通设施', fort: '防御工事', fortress: '要塞', develop: '发展方向', industry: '工业化' };
   function actButton(type, p, id) {
     const c = E.costOf(G, p, { type, id }); const err = E.check(G, p, { type, id });
     const indSave = c.industrySave || 0;
     let d = '', cls = '', disabled = !!err;
     if (err) { d = err; cls = 'bad'; }
     else if (type === 'commerce') { d = `该地区每回合 +${1 + (RMAP[id].attr.P >= 4 ? 1 : 0)} 金币（高人口额外 +1，受城市产出上限约束）`; cls = 'good'; }
+    else if (type === 'industry') {
+      const ind = G.fac[id].ind || 0, eff = Math.min(5, (RMAP[id].attr.I || 0) + ind);
+      d = `基础工业 I ${RMAP[id].attr.I}，当前 ${eff}；工业化 ${ind} → ${ind + 1}（上限 ${E.industryCap(G, id)}），占用 1 建设容量。`;
+      cls = 'good';
+    }
     else if (type === 'transport') { d = `交通等级 +1，支援能力 ${E.supAbility(G, id)} → 最高 2${indSave ? `；工业 I 降低 ${indSave} 金` : ''}`; cls = 'good'; }
     else if (type === 'fort' || type === 'fortress') {
       const lvl = type === 'fort' ? 1 : 2;
@@ -710,6 +718,7 @@
       <li>等级 T1/T2/T3/T4，建设容量 1/2/3/3。标签：商业中心（+2 金币）、交通枢纽（+1 支援，周围己方地区支援光环 +1）、政治中心（每 2 回合 +1 战略分，每局上限 8）、区域中心（每个有它的控制省 +1 区域分）、天然屏障（补给正常时防御 +1，孤立失效）。</li>
       <li>发展方向每地区一次：经济（E+1，商业 −1 金）、交通（支援 +1，交通 −1 金）、防御（D+1，工事/要塞 −1 金）、综合（商业/交通各 −1 金）。</li>
       <li>商业设施每地区 1 个；交通设施最多 2 级；工事/要塞互斥；防御等级上限 2。</li>
+      <li><b>V2.2 工业化</b>：己方补给正常城市可花 2AP + 5/6/7 金提升工业等级，每级占用 1 点建设容量；上限 T1=1、T2=2、T3/T4=3。该城市每回合仍只能建设/工业化一次。</li>
     </ul>
 
     <h3>9. 计分</h3>
@@ -744,7 +753,7 @@
 
     <h3>12. 版本差异</h3>
     <p><b>V2.1（推荐）</b>：以上全部城市规则 + 港口/海运。<b>V2.0</b>：同样的城市规则，但关闭港口/海运，是港口更新前的版本。<b>V1.0</b>：A=3+支援，D=3+防御等级+地形+支援，无六维城市。<b>V1.1</b>：进攻方支援最多 3。<b>V1.2</b>：在 V1.1 上，后手首回合 +1 AP、落后 12 分以上 +1 AP。</p>
-    <p><b>V2.2（工业预览）</b>：在 V2.1 基础上加入基础工业 I。I 不产生金币、不直接加攻防；I≥3 使工事/要塞/交通设施建设金币 -1，I=5 时 -2，且最低保留 1 金；不减少 AP。V2.2 暂不包含主动工业化与围困机制。</p>
+    <p><b>V2.2（工业预览）</b>：在 V2.1 基础上加入基础工业 I。I 不产生金币、不直接加攻防；I≥3 使工事/要塞/交通设施建设金币 -1，I=5 时 -2，且最低保留 1 金；不减少 AP。V2.2 可对己方补给城市进行工业化（2AP + 5/6/7 金，占用 1 建设容量/级），上限 T1=1、T2=2、T3/T4=3。高经济城市产出封顶 2；暂不包含围困与贸易。</p>
     <p class="rules-note">以上数值以当前默认的 V2.1 为准；若开局选择 V2.2 预览，工业折扣生效；选择 V2.0 或 V1.x，战斗、城市与港口部分按所选版本执行。</p>`;
     $('#rulesModal').classList.remove('hidden');
   }

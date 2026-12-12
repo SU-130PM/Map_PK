@@ -107,7 +107,7 @@
   }
 
   // ------------------------------------------------------------------ 状态
-  function newPlayer() { return { capital: null, gold: 0, ap: 0, s2: 0, s3: 0, pendingCapital: false, seen: {}, controlled: [], income: 0, seaRefundRound: 0 }; }
+  function newPlayer() { return { capital: null, gold: 0, ap: 0, s2: 0, s3: 0, pendingCapital: false, seen: {}, controlled: [], income: 0, incomeTotal: 0, seaRefundRound: 0 }; }
 
   function newGame(graph, options) {
     options = options || {};
@@ -124,12 +124,12 @@
       mustChoose: null,
     };
     for (const p of order) { s.players[p] = newPlayer(); s.zoneCtl[p] = []; s.stratPending[p] = 0; s.polGain[p] = 0; }
-    for (const id of graph.ids) { s.owner[id] = null; s.level[id] = 0; s.supplied[id] = false; s.fac[id] = { com: 0, tr: 0, dir: null }; }
+    for (const id of graph.ids) { s.owner[id] = null; s.level[id] = 0; s.supplied[id] = false; s.fac[id] = { com: 0, tr: 0, dir: null, ind: 0 }; }
     addLog(s, `对局开始：${PNAME[first]}先手。${PNAME[first]}先选择首都。`);
     return s;
   }
   function newStats(order) {
-    const one = () => ({ expand: 0, attack: 0, attackWin: 0, build: 0, scout: 0, idle: 0 });
+    const one = () => ({ expand: 0, attack: 0, attackWin: 0, build: 0, scout: 0, idle: 0, industry: 0 });
     const out = {}; for (const p of (order || ['red', 'blue'])) out[p] = one(); return out;
   }
 
@@ -209,7 +209,8 @@
   function cityOutput(s, id) {
     if (!s.supplied[id]) return 0;
     const r = info(s, id); const f = s.fac[id];
-    return Math.floor((effE(s, id) + 1) / 2) + (f.com ? 1 + (r.attr.P >= 4 ? 1 : 0) : 0);
+    const base = Math.floor((effE(s, id) + 1) / 2);
+    return (s.rules.industry ? Math.min(2, base) : base) + (f.com ? 1 + (r.attr.P >= 4 ? 1 : 0) : 0);
   }
   /** 己方补给正常地区可提供的邻接支援：邻接数量提供基础，最强交通节点提供加成，合计 0~3 */
   function cityTSupport(s, target, player) {
@@ -221,10 +222,14 @@
     return Math.min(3, base + traffic);
   }
   /** V2.2：工业只降低军事/交通设施金币成本，不产生金币、不减少 AP */
+  function industryCap(s, id) {
+    const t = info(s, id).tier;
+    return t >= 3 ? 3 : t === 2 ? 2 : 1;
+  }
   function industryBonus(s, id, type) {
     if (!s.rules.industry || !s.rules.city || !id) return 0;
     if (!['fort', 'fortress', 'transport'].includes(type)) return 0;
-    const i = info(s, id).attr.I || 0;
+    const i = Math.min(5, (info(s, id).attr.I || 0) + ((s.fac[id] && s.fac[id].ind) || 0));
     return i >= 5 ? 2 : i >= 3 ? 1 : 0;
   }
   /** 目标通过海上渡口连接到的己方补给港口；best 为最高港口等级 */
@@ -244,7 +249,7 @@
     if (!sea) return false;
     return !s.g.land[target].some((n) => s.owner[n] === player && s.supplied[n]);
   }
-  function capacityUsed(s, id) { const f = s.fac[id]; return f.com + f.tr + s.level[id]; }
+  function capacityUsed(s, id) { const f = s.fac[id]; return f.com + f.tr + s.level[id] + (f.ind || 0); }
   function logisticsOf(s, id, p) {
     let l = info(s, id).attr.L;
     for (const n of s.g.nb[id]) if (s.owner[n] === p && s.supplied[n] && (info(s, n).attr.T >= 4 || hasTrait(s, n, 'hub'))) { l += 1; break; }
@@ -252,6 +257,10 @@
   }
   function costOf(s, p, a) {
     const t = a.type;
+    if (t === 'industry') {
+      if (!s.rules.industry || !s.rules.city || !a.id || !s.fac[a.id]) return null;
+      return { ap: 2, gold: 5 + (s.fac[a.id].ind || 0), industrySave: 0 };
+    }
     const base = (s.rules.city && s.rules.cityCost[t]) || s.rules.cost[t];
     if (!base) return null;
     let gold = base.gold; const ap = base.ap;
@@ -401,6 +410,16 @@
       case 'scout':
         if (!s.owner[id] || s.owner[id] === p) return '只能侦察敌方地区';
         return null;
+      case 'industry': {
+        if (!s.rules.industry) return '该版本未启用工业';
+        if (s.owner[id] !== p) return '只能建设己方地区';
+        if (!s.supplied[id]) return '孤立地区不能工业化';
+        const f = s.fac[id];
+        if ((f.ind || 0) >= industryCap(s, id)) return `工业化已达本城上限（${industryCap(s, id)} 级）`;
+        if (s.builtRound[id] === s.round) return '该地区本回合已建设过';
+        if (capacityUsed(s, id) + 1 > info(s, id).capacity) return `建设容量不足（该地区 ${info(s, id).capacity}，已用 ${capacityUsed(s, id)}，需要 1）`;
+        return null;
+      }
       case 'commerce': case 'transport': case 'fort': case 'fortress': case 'develop': {
         if (s.owner[id] !== p) return '只能建设己方地区';
         if (!s.supplied[id]) return '孤立地区不能建设';
@@ -476,6 +495,11 @@
     } else if (a.type === 'develop') {
       s.fac[id].dir = a.dir || 'balanced'; st.build++;
       addLog(s, `${PNAME[p]}确定 ${r.short} 的发展方向：${DIR_NAME[s.fac[id].dir]}。`);
+    } else if (a.type === 'industry') {
+      s.fac[id].ind = (s.fac[id].ind || 0) + 1;
+      s.builtRound[id] = s.round; st.build++; st.industry++;
+      addLog(s, `${PNAME[p]}在 ${r.short} 推进工业化 → ${s.fac[id].ind} 级。`, p);
+      s.events.push({ type: 'industry', id, p });
     } else if (a.type === 'build') {
       s.level[id]++; s.builtRound[id] = s.round; st.build++;
       addLog(s, `${PNAME[p]}建设了 ${r.short}，防御等级 → ${s.level[id]}。`, p);
@@ -598,6 +622,7 @@
       if (s.rules.city) {
         const ci = cityIncome(s, p);
         pl.income = ci.income; pl.rawIncome = ci.raw; pl.output = ci.output;
+        pl.incomeTotal = (pl.incomeTotal || 0) + ci.income;
         pl.gold = Math.min(s.rules.goldCap, pl.gold + ci.income);
         let pts = (s.rules.provinceScoreCap ? Math.min(pl.controlled.length, s.rules.provinceScoreCap) : pl.controlled.length) * s.rules.provinceScore;
         // 区域中心：每个已控制省份每回合最多额外 +1
@@ -620,6 +645,7 @@
       const terr = territory(s, p);
       const income = s.rules.baseIncome + Math.min(terr, s.rules.territoryIncomeCap) + (pl.capital ? s.rules.capitalIncome : 0) + pl.controlled.length * s.rules.provinceGold;
       pl.income = income;
+      pl.incomeTotal = (pl.incomeTotal || 0) + income;
       pl.gold = Math.min(s.rules.goldCap, pl.gold + income);
       pl.s2 += pl.controlled.length * s.rules.provinceScore;
     }
@@ -677,7 +703,7 @@
 
   return {
     OPP, PNAME, TERRAIN_NAME, DIR_NAME, TRAIT_NAME, BASE_RULES, PRESETS, makeRules, buildGraph, newGame, clone, distance,
-    costOf, industryBonus, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
+    costOf, industryBonus, industryCap, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, settle,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,
