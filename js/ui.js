@@ -367,7 +367,7 @@
     if (G.rules.industry) h += `<span>工业 I</span><span>${iEff}（基础 ${a.I} + 工业化 ${ind}）${iEff >= 3 ? '；军事/交通设施建设 -' + (iEff >= 5 ? 2 : 1) + ' 金' : ''}</span>`;
     if (G.rules.industry) h += `<span>工业化</span><span>${ind} / ${iCap}（占用 ${ind} 建设容量，每级 2AP + ${5 + ind}金）</span>`;
     if (vis) { const dp = E.defensePower(G, id, G.level[id]); h += `<span>当前防御力</span><span>${dp.total}（天然 ${dp.terrain}${dp.barrier ? ' + 屏障 ' + dp.barrier : ''} + 工事 ${dp.level} + 支援 ${dp.support}，加成上限 +${G.rules.cityDefBonusCap}）</span>`; }
-    h += `<span>基础产出</span><span>${G.rules.industry ? Math.min(2, Math.floor((E.effE(G, id) + 1) / 2)) : Math.floor((E.effE(G, id) + 1) / 2)} 金币/回合${f.com ? ' + 商业设施' : ''}</span>`;
+    h += `<span>基础产出</span><span>${G.rules.economyCap ? Math.min(2, Math.floor((E.effE(G, id) + 1) / 2)) : Math.floor((E.effE(G, id) + 1) / 2)} 金币/回合${f.com ? ' + 商业设施' : ''}</span>`;
     if (o) h += `<span>支援能力</span><span>${E.supAbility(G, id)} / 2${G.supplied[id] ? '' : '（孤立，失效）'}</span>`;
     h += `<span>建设容量</span><span>${vis ? E.capacityUsed(G, id) : '?'} / ${r.capacity}（商业 ${f.com}，交通 ${f.tr}，防御 ${vis && o ? G.level[id] : '?'}${G.rules.industry ? `，工业 ${ind}` : ''}）</span>`;
     h += `<span>发展方向</span><span>${f.dir ? E.DIR_NAME[f.dir] : '未选择'}</span>`;

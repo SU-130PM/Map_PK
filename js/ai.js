@@ -145,10 +145,12 @@
         if (E.check(s, p, { type: 'industry', id })) continue;
         const r = E.info(s, id);
         const used = E.capacityUsed(s, id);
-        let v = 0.95 + (r.attr.I >= 3 ? 0.35 : 0) + (r.attr.I >= 5 ? 0.20 : 0);
-        v += (used >= r.capacity - 1 ? 0.30 : 0.08);
-        v += (E.isFrontier(s, id) ? 0.22 : 0);
-        v += (r.hub || r.port ? 0.12 : 0);
+        const proj = s.stats[p].industry || 0;
+        let v = 0.95 + (r.attr.I >= 3 ? 0.30 : 0) + (r.attr.I >= 5 ? 0.15 : 0);
+        v += (used >= r.capacity - 1 ? 0.25 : 0.05);
+        v += (E.isFrontier(s, id) ? 0.15 : 0);
+        v += (r.hub || r.port ? 0.08 : 0);
+        v *= Math.max(0.30, 1 - proj * 0.10);
         out.push({ a: { type: 'industry', id }, cost: 2, v });
       }
     }

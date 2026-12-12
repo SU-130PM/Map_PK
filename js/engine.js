@@ -38,7 +38,7 @@
     citySurround: false, citySurroundBonus: 1, citySurroundMin: 3,
     provinceScoreCap: 0, regionScoreCap: 0, zoneCap: 0, strategicCap: 0, politicalS3: 1, politicalEvery: 1, politicalCap: 0,
     cityCost: { attack: { ap: 2, gold: 3 }, fort: { ap: 1, gold: 3 }, fortress: { ap: 2, gold: 7 }, commerce: { ap: 2, gold: 5 }, transport: { ap: 2, gold: 4 }, develop: { ap: 1, gold: 2 } },
-    ports: false, industry: false,
+    ports: false, industry: false, economyCap: false,
   };
   const V2_RULES = { city: true, capitalPool: false, expandScale: 8, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, regionScoreCap: 4, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 };
   const PRESETS = {
@@ -46,7 +46,7 @@
     v11: { label: 'V1.1 包围修正', desc: '在 V1.0 基础上：进攻方的“支援”最多计 3 个相邻补给地区（防守方仍为 2）。必须包围目标才能突破；防守方靠建设和地形反制。', rules: { atkSupportCap: 3 } },
     v20: { label: 'V2.0 城市特色', desc: 'V2.0 城市规则：六维属性、城市等级、设施、特殊标签、发展方向、跨省战略区域；不含港口/海运支援。', rules: Object.assign({}, V2_RULES, { ports: false }) },
     v21: { label: 'V2.1 城市特色 + 港口', desc: '在 V2.0 城市规则基础上加入港口与海运：⚓ 枢纽港/区域港口提供跨海支援，跨海扩张费用减免；其余城市/区域规则不变。', rules: Object.assign({}, V2_RULES, { ports: true }) },
-    v22: { label: 'V2.2 工业原型（预览）', desc: 'V2.1 基础上加入基础工业 I：I 不产生金币、不直接加攻防，只降低工事/要塞/交通设施的建设成本；默认仍推荐 V2.1，待模拟后再转正。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true }) },
+    v22: { label: 'V2.2 工业原型（预览）', desc: 'V2.1 基础上加入基础工业 I：I 不产生金币、不直接加攻防，只降低工事/要塞/交通设施的建设成本；同时高 E 城市产出封顶 2。默认仍推荐 V2.1，待模拟后再转正。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true }) },
     v12: { label: 'V1.2 平衡修正', desc: 'V1.1 基础上再加两条：后手方第 1 回合多 1 AP（补偿先手节奏）；总积分落后对手 12 分以上的一方，行动阶段多 1 AP（反制滚雪球）。', rules: { atkSupportCap: 3, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 } },
   };
   function makeRules(presetKey) {
@@ -210,7 +210,7 @@
     if (!s.supplied[id]) return 0;
     const r = info(s, id); const f = s.fac[id];
     const base = Math.floor((effE(s, id) + 1) / 2);
-    return (s.rules.industry ? Math.min(2, base) : base) + (f.com ? 1 + (r.attr.P >= 4 ? 1 : 0) : 0);
+    return (s.rules.economyCap ? Math.min(2, base) : base) + (f.com ? 1 + (r.attr.P >= 4 ? 1 : 0) : 0);
   }
   /** 己方补给正常地区可提供的邻接支援：邻接数量提供基础，最强交通节点提供加成，合计 0~3 */
   function cityTSupport(s, target, player) {

@@ -38,6 +38,12 @@ const STYLES = {
 const styleNames = Object.keys(STYLES);
 const rnd = (n) => Math.floor(Math.random() * n);
 const pool = D.capitalPool;
+const VARIANTS = [
+  { key: 'v21', label: 'V2.1 基线', make: () => E.makeRules('v21') },
+  { key: 'industry', label: '仅工业（折扣+工业化）', make: () => { const r = E.makeRules('v21'); r.industry = true; return r; } },
+  { key: 'economy', label: '仅经济产出封顶', make: () => { const r = E.makeRules('v21'); r.economyCap = true; return r; } },
+  { key: 'both', label: 'V2.2 工业 + 经济封顶', make: () => E.makeRules('v22') },
+];
 
 function zoneOf(id) {
   const zs = (D.zones || []).filter((z) => z.members.includes(id));
@@ -53,8 +59,8 @@ function weightedAttrs(s, p) {
   const n = Math.max(1, out.n);
   return { E: out.E / n, I: out.I / n, T: out.T / n, L: out.L / n };
 }
-function play(preset, sc) {
-  const rules = E.makeRules(preset);
+function play(variant, sc) {
+  const rules = variant.make();
   const s = E.newGame(graph, { rules, first: sc.first });
   for (const p of [sc.first, sc.first === 'red' ? 'blue' : 'red']) {
     if (!E.pickCapital(s, p, sc[p]).ok) return null;
@@ -101,10 +107,10 @@ function blank() {
 }
 function addAttr(dst, a) { for (const k of ['E', 'I', 'T', 'L']) dst[k] += a[k]; dst.n++; }
 
-function runPreset(preset) {
+function runVariant(variant) {
   const agg = blank();
   for (const sc of scenarios) {
-    const s = play(preset, sc);
+    const s = play(variant, sc);
     if (!s) continue;
     agg.n++;
     agg.rounds += s.round;
@@ -142,13 +148,13 @@ function runPreset(preset) {
 }
 
 function pct(x) { return (x * 100).toFixed(1) + '%'; }
-function statsLabel(preset, agg) {
+function statsLabel(variant, agg) {
   const n = Math.max(1, agg.n);
   const avg = (v) => (v / n).toFixed(1);
   const per = (v) => (v / n / 2).toFixed(2);
   const attr = (o) => o.n ? `E${(o.E / o.n).toFixed(2)} I${(o.I / o.n).toFixed(2)} T${(o.T / o.n).toFixed(2)} L${(o.L / o.n).toFixed(2)}` : '—';
   const re = agg.actions / Math.max(1, agg.incomeTotal + 6 * agg.n * 2);
-  console.log(`\n== ${E.PRESETS[preset].label} · ${agg.n} 局 ==`);
+  console.log(`\n== ${variant.label} · ${agg.n} 局 ==`);
   console.log(`先手 ${agg.firstWin} / 后手 ${agg.secondWin} / 平 ${agg.draw}  平均回合 ${(agg.rounds / n).toFixed(1)}`);
   console.log(`每方每局：扩张 ${per(agg.expand)}  建设 ${per(agg.build)}  工业化 ${per(agg.industry)}  进攻 ${per(agg.attack)}（成功 ${agg.attack ? pct(agg.attackWin / agg.attack) : '—'}）`);
   console.log(`经济转化 R_e ≈ ${re.toFixed(2)}（行动/累计收入）  终局工业项目 ${agg.indSum}  有工业城市 ${agg.indCities}  出现工业的对局 ${agg.gamesWithIndustry}/${agg.n}`);
@@ -157,13 +163,16 @@ function statsLabel(preset, agg) {
   console.log('首都区域胜率', Object.fromEntries(Object.entries(agg.zones).map(([k, v]) => [k, `${pct(v.w / v.n)} (${v.n})`])));
 }
 
-console.log(`V2.1 vs V2.2 对照：${games} 局/版本，跨海=${sea ? '开' : '关'}`);
-const r21 = runPreset('v21');
-const r22 = runPreset('v22');
-statsLabel('v21', r21);
-statsLabel('v22', r22);
+console.log(`V2.2 分项对照：${games} 局/版本，跨海=${sea ? '开' : '关'}`);
+const results = VARIANTS.map((v) => ({ v, agg: runVariant(v) }));
+for (const { v, agg } of results) statsLabel(v, agg);
+const base = results[0].agg;
 const delta = (a, b) => (a - b);
-console.log('\n== 差值（V2.2 - V2.1）==');
-console.log(`先手胜率 ${pct(delta(r22.firstWin, r21.firstWin) / games)}  平均回合 ${delta(r22.rounds / r22.n, r21.rounds / r21.n).toFixed(1)}`);
-console.log(`每方工业化 ${delta(r22.industry / r22.n / 2, r21.industry / r21.n / 2).toFixed(2)}  进攻 ${delta(r22.attack / r22.n / 2, r21.attack / r21.n / 2).toFixed(2)}  建设 ${delta(r22.build / r22.n / 2, r21.build / r21.n / 2).toFixed(2)}`);
-console.log(`胜者 I ${delta(r22.winAttrs.I / Math.max(1, r22.winAttrs.n), r21.winAttrs.I / Math.max(1, r21.winAttrs.n)).toFixed(2)}  败者 I ${delta(r22.loseAttrs.I / Math.max(1, r22.loseAttrs.n), r21.loseAttrs.I / Math.max(1, r21.loseAttrs.n)).toFixed(2)}`);
+console.log('\n== 差值（相对 V2.1 基线）==');
+for (const { v, agg } of results.slice(1)) {
+  const n = Math.max(1, agg.n);
+  console.log(`\n${v.label}`);
+  console.log(`先手胜率 ${pct(delta(agg.firstWin, base.firstWin) / Math.max(1, base.n))}  平均回合 ${delta(agg.rounds / n, base.rounds / Math.max(1, base.n)).toFixed(1)}`);
+  console.log(`每方工业化 ${delta(agg.industry / n / 2, base.industry / Math.max(1, base.n) / 2).toFixed(2)}  进攻 ${delta(agg.attack / n / 2, base.attack / Math.max(1, base.n) / 2).toFixed(2)}  建设 ${delta(agg.build / n / 2, base.build / Math.max(1, base.n) / 2).toFixed(2)}`);
+  console.log(`胜者 I ${delta(agg.winAttrs.I / Math.max(1, agg.winAttrs.n), base.winAttrs.I / Math.max(1, base.winAttrs.n)).toFixed(2)}  败者 I ${delta(agg.loseAttrs.I / Math.max(1, agg.loseAttrs.n), base.loseAttrs.I / Math.max(1, base.loseAttrs.n)).toFixed(2)}`);
+}
