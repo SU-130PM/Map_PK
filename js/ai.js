@@ -166,9 +166,13 @@
         const front = E.isFrontier(s, id);
         if (!E.check(s, p, { type: 'commerce', id }) && hor > 3) out.push({ a: { type: 'commerce', id }, cost: 2, v: (1 + (r.attr.P >= 4 ? 1 : 0)) * hor * 0.1 * st.econ - 0.2 });
         if (!E.check(s, p, { type: 'transport', id })) {
-          const nbOwn = s.g.nb[id].filter((n) => s.owner[n] === p).length;
-          const gain = E.supAbility(s, id) < 2 ? 1 : 0;
-          out.push({ a: { type: 'transport', id }, cost: 2, v: gain * (0.25 + (front ? 0.5 : 0) + nbOwn * 0.05) * st.tr + (hor > 8 ? 0.1 : 0) });
+          const nbOwn = s.g.land[id].filter((n) => s.owner[n] === p).length;
+          const cur = E.supAbility(s, id);
+          if (cur < 2) {
+            const nearFront = s.g.land[id].some((n) => s.owner[n] === p && E.isFrontier(s, n));
+            const v = (0.42 + (front ? 0.75 : 0) + (nearFront ? 0.45 : 0) + nbOwn * 0.08 + (cur === 0 ? 0.15 : 0)) * st.tr;
+            out.push({ a: { type: 'transport', id }, cost: 2, v: v + (hor > 8 ? 0.05 : 0) });
+          }
         }
         for (const t of ['fort', 'fortress']) {
           if (E.check(s, p, { type: t, id })) continue;
