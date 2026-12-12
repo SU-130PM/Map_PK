@@ -354,12 +354,15 @@
   function cityBlock(id) {
     const r = RMAP[id], a = r.attr, f = G.fac[id], o = G.owner[id];
     const vis = !viewer() || !o || o === viewer();
-    let h = '<div class="attrs">' + [['经济', 'E'], ['防御', 'D'], ['交通', 'T'], ['人口', 'P'], ['战略', 'S'], ['后勤', 'L']].map(([n, k]) => `<span>${n}</span>${BAR(a[k])}`).join('') + '</div>';
+    const attrs = [['经济', 'E'], ['防御', 'D'], ['交通', 'T'], ['人口', 'P'], ['战略', 'S'], ['后勤', 'L']];
+    if (G.rules.industry) attrs.push(['工业', 'I']);
+    let h = '<div class="attrs">' + attrs.map(([n, k]) => `<span>${n}</span>${BAR(a[k])}`).join('') + '</div>';
     h += `<div class="rp-kv"><span>天然防御</span><span>+${E.naturalDef(G, id)}（由防御属性 ${E.effD(G, id)} 换算，上限 +2）</span>`;
     if (E.hasTrait(G, id, 'barrier')) h += `<span>天然屏障</span><span>${G.supplied[id] ? '+1 防御（补给正常）' : '孤立：失效'}</span>`;
     if (r.hub) h += `<span>交通枢纽</span><span>自身支援 +1；邻接己方地区支援光环 +1</span>`;
     if (r.coast) h += `<span>沿海</span><span>仅地理标记，无额外结算</span>`;
     if (G.rules.ports && r.port) h += `<span>港口</span><span>${r.port === 1 ? '枢纽港 · 海运支援 +2' : '区域港口 · 海运支援 +1'}（仅跨海战斗）</span>`;
+    if (G.rules.industry) h += `<span>工业 I</span><span>${a.I}（基础工业，不产生金币）${a.I >= 3 ? '；军事/交通设施建设 -' + (a.I >= 5 ? 2 : 1) + ' 金' : ''}</span>`;
     if (vis) { const dp = E.defensePower(G, id, G.level[id]); h += `<span>当前防御力</span><span>${dp.total}（天然 ${dp.terrain}${dp.barrier ? ' + 屏障 ' + dp.barrier : ''} + 工事 ${dp.level} + 支援 ${dp.support}，加成上限 +${G.rules.cityDefBonusCap}）</span>`; }
     h += `<span>基础产出</span><span>${Math.floor((E.effE(G, id) + 1) / 2)} 金币/回合${f.com ? ' + 商业设施' : ''}</span>`;
     if (o) h += `<span>支援能力</span><span>${E.supAbility(G, id)} / 2${G.supplied[id] ? '' : '（孤立，失效）'}</span>`;
@@ -379,14 +382,15 @@
   const ACT_NAME = { expand: '扩张', attack: '进攻', build: '建设', scout: '侦察', commerce: '商业设施', transport: '交通设施', fort: '防御工事', fortress: '要塞', develop: '发展方向' };
   function actButton(type, p, id) {
     const c = E.costOf(G, p, { type, id }); const err = E.check(G, p, { type, id });
+    const indSave = c.industrySave || 0;
     let d = '', cls = '', disabled = !!err;
     if (err) { d = err; cls = 'bad'; }
     else if (type === 'commerce') { d = `该地区每回合 +${1 + (RMAP[id].attr.P >= 4 ? 1 : 0)} 金币（高人口额外 +1，受城市产出上限约束）`; cls = 'good'; }
-    else if (type === 'transport') { d = `交通等级 +1，支援能力 ${E.supAbility(G, id)} → 最高 2`; cls = 'good'; }
+    else if (type === 'transport') { d = `交通等级 +1，支援能力 ${E.supAbility(G, id)} → 最高 2${indSave ? `；工业 I 降低 ${indSave} 金` : ''}`; cls = 'good'; }
     else if (type === 'fort' || type === 'fortress') {
       const lvl = type === 'fort' ? 1 : 2;
       const d0 = E.defensePower(G, id, G.level[id]).total, d1 = E.defensePower(G, id, lvl).total;
-      d = `${type === 'fort' ? '防御工事' : '要塞'}：当前防御 ${d0} → 建设后 ${d1}，占用 ${lvl} 容量，${type === 'fort' ? '与要塞互斥' : '与工事互斥'}`;
+      d = `${type === 'fort' ? '防御工事' : '要塞'}：当前防御 ${d0} → 建设后 ${d1}，占用 ${lvl} 容量，${type === 'fort' ? '与要塞互斥' : '与工事互斥'}${indSave ? `；工业 I 降低 ${indSave} 金` : ''}`;
       if (d1 <= d0) { d += '（无收益）'; cls = 'bad'; disabled = true; } else cls = 'good';
     }
     else if (type === 'expand') { d = '占领该中立地区，防御等级 0' + (G.rules.city && G.rules.expandScale ? `（金币成本随领土增长：基础 1 + 领土/${G.rules.expandScale}）` : ''); cls = 'good'; }
@@ -552,9 +556,9 @@
       const port = r.port === 1 ? '枢纽' : r.port === 2 ? '区域' : '—';
       rows += `<tr data-id="${r.id}" class="${dim ? 'dim' : ''}"><td>${r.name}</td><td>${r.prov}</td><td class="${tcls}">T${r.tier}</td>`
         + cell(r.attr.E) + cell(r.attr.D) + cell(r.attr.T) + cell(r.attr.P) + cell(r.attr.S) + cell(r.attr.L)
-        + `<td class="${r.port ? 'hi' : ''}">${port}</td><td>${tags}</td><td>${r.capacity}</td><td>${r.deg}</td></tr>`;
+        + cell(r.attr.I) + `<td class="${r.port ? 'hi' : ''}">${port}</td><td>${tags}</td><td>${r.capacity}</td><td>${r.deg}</td></tr>`;
     }
-    $('#codexBody').innerHTML = rows || '<tr><td colspan="13" class="hint" style="padding:24px">没有匹配的城市</td></tr>';
+    $('#codexBody').innerHTML = rows || '<tr><td colspan="14" class="hint" style="padding:24px">没有匹配的城市</td></tr>';
     $('#codexCount').textContent = `${list.length} / ${CODEX.length} 座`;
   }
   $('#btnCodex').onclick = openCodex;
@@ -574,7 +578,8 @@
   function openSetup() { $('#setup').classList.remove('hidden'); }
   function fillPresets() {
     const sel = $('#optPreset'); sel.innerHTML = '';
-    for (const k of ['v21', 'v20', 'v12', 'v11', 'v10']) { const o = document.createElement('option'); o.value = k; o.textContent = E.PRESETS[k].label + (k === 'v21' ? '（推荐）' : ''); sel.appendChild(o); }
+    for (const k of ['v22', 'v21', 'v20', 'v12', 'v11', 'v10']) { const o = document.createElement('option'); o.value = k; o.textContent = E.PRESETS[k].label + (k === 'v21' ? '（推荐）' : ''); sel.appendChild(o); }
+    sel.value = 'v21';
     const upd = () => ($('#presetDesc').textContent = E.PRESETS[sel.value].desc);
     sel.onchange = upd; upd();
   }
@@ -699,9 +704,9 @@
       <li><b>版本差异</b>：V2.1 启用以上港口/海运；V2.0（港口更新前）关闭港口标记、海运支援与跨海费用减免，其余城市规则相同。</li>
     </ul>
 
-    <h3>8. 城市六维与建设</h3>
+    <h3>8. 城市属性与建设</h3>
     <ul>
-      <li><b>E 经济</b>：产出；<b>D 防御</b>：天然防御/工事；<b>T 交通</b>：支援；<b>P 人口</b>：商业设施额外产出；<b>S 战略</b>：首占战略分；<b>L 后勤</b>：扩张费用。</li>
+      <li><b>E 经济</b>：产出；<b>D 防御</b>：天然防御/工事；<b>T 交通</b>：支援；<b>P 人口</b>：商业设施额外产出；<b>S 战略</b>：首占战略分；<b>L 后勤</b>：扩张费用。V2.2 预览版额外显示 <b>I 工业</b>。</li>
       <li>等级 T1/T2/T3/T4，建设容量 1/2/3/3。标签：商业中心（+2 金币）、交通枢纽（+1 支援，周围己方地区支援光环 +1）、政治中心（每 2 回合 +1 战略分，每局上限 8）、区域中心（每个有它的控制省 +1 区域分）、天然屏障（补给正常时防御 +1，孤立失效）。</li>
       <li>发展方向每地区一次：经济（E+1，商业 −1 金）、交通（支援 +1，交通 −1 金）、防御（D+1，工事/要塞 −1 金）、综合（商业/交通各 −1 金）。</li>
       <li>商业设施每地区 1 个；交通设施最多 2 级；工事/要塞互斥；防御等级上限 2。</li>
@@ -734,12 +739,13 @@
       <li>共 391 个地级行政区；默认可参与 347，开跨海渡口 367，纳入港澳台 371，两者都开 391。</li>
       <li>台湾 22 县市；香港、澳门；三沙为南海前哨，需跨海渡口，全国视图用右下角卡片选择，放大南海可见实际岛礁；三沙可作首都。</li>
       <li>1P VS 2P / 1P VS 2P VS 3P / 1P VS 2P VS AI：信息全公开、防御等级直接可见、战报公开、不可侦察；1P VS AI 与 1P VS AI VS AI 模式敌方防御等级隐藏，需要侦察。</li>
-      <li>顶栏「城市图鉴」可查全部 391 座城市的六维、T 级、标签、容量与所在地图区域。</li>
+      <li>顶栏「城市图鉴」可查全部 391 座城市的六维、工业、T 级、港口、标签、容量与所在地图区域。</li>
     </ul>
 
     <h3>12. 版本差异</h3>
     <p><b>V2.1（推荐）</b>：以上全部城市规则 + 港口/海运。<b>V2.0</b>：同样的城市规则，但关闭港口/海运，是港口更新前的版本。<b>V1.0</b>：A=3+支援，D=3+防御等级+地形+支援，无六维城市。<b>V1.1</b>：进攻方支援最多 3。<b>V1.2</b>：在 V1.1 上，后手首回合 +1 AP、落后 12 分以上 +1 AP。</p>
-    <p class="rules-note">以上数值以当前默认的 V2.1 为准；若开局选择 V2.0 或 V1.x，战斗、城市与港口部分按所选版本执行。</p>`;
+    <p><b>V2.2（工业预览）</b>：在 V2.1 基础上加入基础工业 I。I 不产生金币、不直接加攻防；I≥3 使工事/要塞/交通设施建设金币 -1，I=5 时 -2，且最低保留 1 金；不减少 AP。V2.2 暂不包含主动工业化与围困机制。</p>
+    <p class="rules-note">以上数值以当前默认的 V2.1 为准；若开局选择 V2.2 预览，工业折扣生效；选择 V2.0 或 V1.x，战斗、城市与港口部分按所选版本执行。</p>`;
     $('#rulesModal').classList.remove('hidden');
   }
 

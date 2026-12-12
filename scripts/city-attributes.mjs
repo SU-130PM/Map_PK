@@ -59,6 +59,7 @@ export function assignAttributes(regions) {
     r.traits = want.slice(0, Math.min(2, slots));
     r.capacity = T.CAPACITY[r.tier];
     r.port = T.PORT_LEVEL[r.short] || 0;
+    r.attr.I = T.INDUSTRY[r.short] ?? (T.INDUSTRY_DEFAULT_BY_TIER[r.tier] ?? 0);
   }
   // 地图连接度（隐藏属性，仅供展示与 AI 参考）
   for (const r of regions) r.deg = r.nb.length;
@@ -70,7 +71,7 @@ export function assignAttributes(regions) {
 }
 
 export function toCsv(regions) {
-  const head = 'id,名称,省份,地形,经济E,防御D,交通T,人口P,战略S,后勤L,等级,港口,标签,建设容量,邻接数';
-  const rows = regions.map((r) => [r.id, r.name, r.prov, r.terrain, r.attr.E, r.attr.D, r.attr.T, r.attr.P, r.attr.S, r.attr.L, 'T' + r.tier, r.port, r.traits.join('|'), r.capacity, r.deg].join(','));
+  const head = 'id,名称,省份,地形,经济E,防御D,交通T,人口P,战略S,后勤L,工业I,等级,港口,标签,建设容量,邻接数';
+  const rows = regions.map((r) => [r.id, r.name, r.prov, r.terrain, r.attr.E, r.attr.D, r.attr.T, r.attr.P, r.attr.S, r.attr.L, r.attr.I, 'T' + r.tier, r.port, r.traits.join('|'), r.capacity, r.deg].join(','));
   return '\ufeff' + [head, ...rows].join('\n');
 }
