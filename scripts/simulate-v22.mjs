@@ -99,7 +99,7 @@ function blank() {
   return {
     n: 0, firstWin: 0, secondWin: 0, draw: 0, rounds: 0,
     expand: 0, attack: 0, attackWin: 0, build: 0, industry: 0, scout: 0,
-    incomeTotal: 0, actions: 0, railBattles: 0, stations: 0,
+    incomeTotal: 0, actions: 0, railBattles: 0, stations: 0, railGames: 0,
     indSum: 0, indCities: 0, gamesWithIndustry: 0,
     winAttrs: { E: 0, I: 0, T: 0, L: 0, n: 0 },
     loseAttrs: { E: 0, I: 0, T: 0, L: 0, n: 0 },
@@ -139,6 +139,7 @@ function runVariant(variant) {
         o.n++; o.w += w;
       }
     }
+    if ((s.stats.red.rail || 0) + (s.stats.blue.rail || 0) > 0) agg.railGames++;
     let any = false, sum = 0, cities = 0;
     for (const id of s.g.ids) {
       const f = s.fac[id];
@@ -160,7 +161,7 @@ function statsLabel(variant, agg) {
   console.log(`\n== ${variant.label} · ${agg.n} 局 ==`);
   console.log(`先手 ${agg.firstWin} / 后手 ${agg.secondWin} / 平 ${agg.draw}  平均回合 ${(agg.rounds / n).toFixed(1)}`);
   console.log(`每方每局：扩张 ${per(agg.expand)}  建设 ${per(agg.build)}  工业化 ${per(agg.industry)}  进攻 ${per(agg.attack)}（成功 ${agg.attack ? pct(agg.attackWin / agg.attack) : '—'}）`);
-  console.log(`铁路：参战 ${per(agg.railBattles)} 次/方  站点 ${per(agg.stations)} 个/方`);
+  console.log(`铁路：参战 ${per(agg.railBattles)} 次/方  站点 ${per(agg.stations)} 个/方  对局 ${agg.railGames}/${agg.n}`);
   console.log(`经济转化 R_e ≈ ${re.toFixed(2)}（行动/累计收入）  终局工业项目 ${agg.indSum}  有工业城市 ${agg.indCities}  出现工业的对局 ${agg.gamesWithIndustry}/${agg.n}`);
   console.log(`胜者属性 ${attr(agg.winAttrs)}   败者属性 ${attr(agg.loseAttrs)}`);
   console.log('结束方式', agg.reasons);

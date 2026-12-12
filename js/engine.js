@@ -253,7 +253,11 @@
     const q = [];
     const seen = new Set();
     for (const n of s.g.land[target]) {
-      if (s.owner[n] === player && s.supplied[n]) { q.push({ id: n, d: 0 }); seen.add(n); }
+      if (s.owner[n] === player && s.supplied[n]) {
+        // 前线自身有站点，且接入一段己方铁路，也可组织铁路支援
+        if ((s.fac[n].tr || 0) >= 1 && s.g.rail[n].some((x) => s.owner[x] === player && s.supplied[x])) return 1;
+        q.push({ id: n, d: 0 }); seen.add(n);
+      }
     }
     if (!q.length) return 0;
     while (q.length) {
