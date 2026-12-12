@@ -196,7 +196,7 @@
   function effE(s, id) { return Math.min(5, info(s, id).attr.E + (s.fac[id].dir === 'econ' ? 1 : 0)); }
   function tBase(t) { return t <= 1 ? 0 : t <= 3 ? 1 : 2; }
   function hubAura(s, id, p) {
-    for (const n of s.g.nb[id]) if (s.owner[n] === p && s.supplied[n] && hasTrait(s, n, 'hub')) return 1;
+    for (const n of s.g.land[id]) if (s.owner[n] === p && s.supplied[n] && hasTrait(s, n, 'hub')) return 1;
     return 0;
   }
   /** 己方补给正常地区可提供的邻接支援（0~2） */
@@ -213,7 +213,7 @@
   /** 己方补给正常地区可提供的邻接支援：邻接数量提供基础，最强交通节点提供加成，合计 0~3 */
   function cityTSupport(s, target, player) {
     let n = 0, traffic = 0;
-    for (const nb of s.g.nb[target]) {
+    for (const nb of s.g.land[target]) {
       if (s.owner[nb] === player && s.supplied[nb]) { n++; traffic = Math.max(traffic, supAbility(s, nb)); }
     }
     const base = Math.min(2, Math.floor(n / 2));
@@ -228,6 +228,7 @@
     }
     return { best, sea };
   }
+  /** port 值：1=枢纽港(+2)，2=区域港口(+1)；数值越大不代表等级越高 */
   function navalSupport(pa) { return pa.sea ? (pa.best === 1 ? 2 : pa.best === 2 ? 1 : 0) : 0; }
   /** 目标没有陆路己方补给邻接、只能跨海抵达 */
   function seaOnly(s, target, player) {

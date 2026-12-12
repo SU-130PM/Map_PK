@@ -549,11 +549,12 @@
       const dim = !!G && !playable;
       const tcls = r.tier === 4 ? 't4' : r.tier === 3 ? 't3' : '';
       const tags = r.traits.length ? r.traits.map((t) => `<span class="chip sp">${E.TRAIT_NAME[t] || t}</span>`).join('') : '<span class="hint">—</span>';
+      const port = r.port === 1 ? '枢纽' : r.port === 2 ? '区域' : '—';
       rows += `<tr data-id="${r.id}" class="${dim ? 'dim' : ''}"><td>${r.name}</td><td>${r.prov}</td><td class="${tcls}">T${r.tier}</td>`
         + cell(r.attr.E) + cell(r.attr.D) + cell(r.attr.T) + cell(r.attr.P) + cell(r.attr.S) + cell(r.attr.L)
-        + `<td>${tags}</td><td>${r.capacity}</td><td>${r.deg}</td></tr>`;
+        + `<td class="${r.port ? 'hi' : ''}">${port}</td><td>${tags}</td><td>${r.capacity}</td><td>${r.deg}</td></tr>`;
     }
-    $('#codexBody').innerHTML = rows || '<tr><td colspan="12" class="hint" style="padding:24px">没有匹配的城市</td></tr>';
+    $('#codexBody').innerHTML = rows || '<tr><td colspan="13" class="hint" style="padding:24px">没有匹配的城市</td></tr>';
     $('#codexCount').textContent = `${list.length} / ${CODEX.length} 座`;
   }
   $('#btnCodex').onclick = openCodex;
