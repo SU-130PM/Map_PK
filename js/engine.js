@@ -264,8 +264,7 @@
     for (const seg of (s.g.railSegments || [])) {
       if (seg.from !== id && seg.to !== id) continue;
       const key = railKey(seg.from, seg.to);
-      if (s.railDown[key]) continue;
-      s.railDown[key] = { from: seg.from, to: seg.to, railwayId: seg.railwayId, round: s.round };
+      if (!s.railDown[key]) s.railDown[key] = { from: seg.from, to: seg.to, railwayId: seg.railwayId, round: s.round };
       broken.push(seg);
     }
     return broken;
