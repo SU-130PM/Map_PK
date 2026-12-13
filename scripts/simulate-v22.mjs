@@ -46,6 +46,7 @@ const VARIANTS = [
   { key: 'v23', label: 'V2.3 铁路预览', make: () => E.makeRules('v23') },
   { key: 'v24', label: 'V2.4 铁路抢修预览', make: () => E.makeRules('v24') },
   { key: 'v26', label: 'V2.6 铁路网络预览', make: () => E.makeRules('v26') },
+  { key: 'v27', label: 'V2.7 市场网络预览', make: () => E.makeRules('v27') },
 ];
 
 function zoneOf(id) {
@@ -102,7 +103,7 @@ function blank() {
     n: 0, firstWin: 0, secondWin: 0, draw: 0, rounds: 0,
     expand: 0, attack: 0, attackWin: 0, build: 0, industry: 0, scout: 0,
     incomeTotal: 0, actions: 0, railBattles: 0, railDecisive: 0, stations: 0, railGames: 0,
-    railDamage: 0, railRepair: 0, railDiscount: 0,
+    railDamage: 0, railRepair: 0, railDiscount: 0, marketCities: 0,
     indSum: 0, indCities: 0, gamesWithIndustry: 0,
     winAttrs: { E: 0, I: 0, T: 0, L: 0, n: 0 },
     loseAttrs: { E: 0, I: 0, T: 0, L: 0, n: 0 },
@@ -135,6 +136,7 @@ function runVariant(variant) {
       agg.railDamage += st.railDamage || 0;
       agg.railRepair += st.railRepair || 0;
       agg.railDiscount += st.railDiscount || 0;
+      for (const id of s.g.ids) if (s.owner[id] === p && E.marketAccess(s, id) === 'market') agg.marketCities++;
       for (const id of s.g.ids) if (s.owner[id] === p) agg.stations += (s.fac[id].tr || 0);
       const attrs = weightedAttrs(s, p);
       const w = s.winner === 'draw' ? 0.5 : s.winner === p ? 1 : 0;
@@ -171,6 +173,7 @@ function statsLabel(variant, agg) {
   console.log(`铁路：参战 ${per(agg.railBattles)} 次/方  站点 ${per(agg.stations)} 个/方  对局 ${agg.railGames}/${agg.n}`);
   console.log(`铁路决胜 ${per(agg.railDecisive)} 次/方  战损 ${per(agg.railDamage)} 段/方  抢修 ${per(agg.railRepair)} 段/方`);
   console.log(`铁路工业折扣生效 ${per(agg.railDiscount)} 次/方`);
+  console.log(`市场接入工业城 ${per(agg.marketCities)} 个/方`);
   console.log(`经济转化 R_e ≈ ${re.toFixed(2)}（行动/累计收入）  终局工业项目 ${agg.indSum}  有工业城市 ${agg.indCities}  出现工业的对局 ${agg.gamesWithIndustry}/${agg.n}`);
   console.log(`胜者属性 ${attr(agg.winAttrs)}   败者属性 ${attr(agg.loseAttrs)}`);
   console.log('结束方式', agg.reasons);

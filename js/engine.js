@@ -39,7 +39,7 @@
     provinceScoreCap: 0, regionScoreCap: 0, zoneCap: 0, strategicCap: 0, politicalS3: 1, politicalEvery: 1, politicalCap: 0,
     cityCost: { attack: { ap: 2, gold: 3 }, fort: { ap: 1, gold: 3 }, fortress: { ap: 2, gold: 7 }, commerce: { ap: 2, gold: 5 }, transport: { ap: 2, gold: 4 }, develop: { ap: 1, gold: 2 } },
     ports: false, industry: false, economyCap: false, rail: false,
-    railDamage: false, railRepair: false, railNetwork: false,
+    railDamage: false, railRepair: false, railNetwork: false, marketNetwork: false,
   };
   const V2_RULES = { city: true, capitalPool: false, expandScale: 8, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, regionScoreCap: 4, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 };
   const PRESETS = {
@@ -47,10 +47,11 @@
     v11: { label: 'V1.1 包围修正', desc: '在 V1.0 基础上：进攻方的“支援”最多计 3 个相邻补给地区（防守方仍为 2）。必须包围目标才能突破；防守方靠建设和地形反制。', rules: { atkSupportCap: 3 } },
     v20: { label: 'V2.0 城市特色', desc: 'V2.0 城市规则：六维属性、城市等级、设施、特殊标签、发展方向、跨省战略区域；不含港口/海运支援。', rules: Object.assign({}, V2_RULES, { ports: false }) },
     v21: { label: 'V2.1 城市特色 + 港口', desc: '在 V2.0 城市规则基础上加入港口与海运：⚓ 枢纽港/区域港口提供跨海支援，跨海扩张费用减免；其余城市/区域规则不变。', rules: Object.assign({}, V2_RULES, { ports: true }) },
-    v22: { label: 'V2.2 工业原型（预览）', desc: 'V2.1 基础上加入基础工业 I：I 不产生金币、不直接加攻防，只降低工事/要塞/交通设施的建设成本；同时高 E 城市产出封顶 2。默认仍推荐 V2.1，待模拟后再转正。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true }) },
+    v22: { label: 'V2.2 工业原型（预览）', desc: 'V2.1 基础上加入基础工业 I：I 不产生金币、不直接加攻防，只降低工事/要塞/交通设施的建设成本；同时高 E 城市产出封顶 2。默认推荐 V2.6，V2.2 保留为工业对照。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true }) },
     v23: { label: 'V2.3 铁路原型（预览）', desc: '在 V2.2 基础上加入真实铁路干线骨架：沿线城市可建铁路站点组织运输，连续己方铁路可为前线提供最多 +1 支援；铁路不替代普通补给，不直接产金币。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true }) },
-    v24: { label: 'V2.4 铁路抢修（预览）', desc: '在 V2.3 基础上加入铁路战损：城市被攻占时，经过该城的铁路区段会中断；控制城市可花 1 AP + 2 金抢修，修复后恢复铁路支援。默认仍推荐 V2.1。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true }) },
-    v26: { label: 'V2.6 铁路网络（预览）', desc: '在 V2.4 基础上加入轻量铁路工业网络：己方铁路站点连接到同一网络中的己方工业中心（有效 I≥3）时，工事/要塞/交通建设获得 -1 金折扣；与工业折扣取最高值，不叠加。区段中断会切断网络。默认仍推荐 V2.1。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true }) },
+    v24: { label: 'V2.4 铁路抢修（预览）', desc: '在 V2.3 基础上加入铁路战损：城市被攻占时，经过该城的铁路区段会中断；控制城市可花 1 AP + 2 金抢修，修复后恢复铁路支援。默认推荐 V2.6。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true }) },
+    v26: { label: 'V2.6 铁路网络（预览）', desc: '在 V2.4 基础上加入轻量铁路工业网络：己方铁路站点连接到同一网络中的己方工业中心（有效 I≥3）时，工事/要塞/交通建设获得 -1 金折扣；与工业折扣取最高值，不叠加。区段中断会切断网络。当前默认推荐 V2.6。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true }) },
+    v27: { label: 'V2.7 市场网络（预览）', desc: '在 V2.6 基础上加入只读市场接入识别：工业中心可通过连续己方铁路连接商业市场节点；当前只显示接入状态，不增加金币、AP 或战斗数值。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true, marketNetwork: true }) },
     v12: { label: 'V1.2 平衡修正', desc: 'V1.1 基础上再加两条：后手方第 1 回合多 1 AP（补偿先手节奏）；总积分落后对手 12 分以上的一方，行动阶段多 1 AP（反制滚雪球）。', rules: { atkSupportCap: 3, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 } },
   };
   function makeRules(presetKey) {
@@ -268,6 +269,32 @@
   function railIndustryBonus(s, id, type) {
     if (!['fort', 'fortress', 'transport'].includes(type)) return 0;
     return railNetworkCenter(s, id) ? 1 : 0;
+  }
+  /** V2.7：商业市场节点 = 天然商业中心或已建商业设施，且己方补给正常。 */
+  function isMarketNode(s, id) {
+    if (!s.rules.marketNetwork || !s.rules.city) return false;
+    if (!s.owner[id] || !s.supplied[id]) return false;
+    return hasTrait(s, id, 'commercial') || (s.fac[id].com || 0) >= 1;
+  }
+  /** V2.7：只读状态；工业中心沿连续己方铁路是否能到达市场节点。 */
+  function marketAccess(s, id) {
+    if (!s.rules.marketNetwork || !s.rules.city) return null;
+    const p = s.owner[id];
+    if (!p || !s.supplied[id] || !isRailStation(s, id) || effI(s, id) < 3) return null;
+    if (isMarketNode(s, id)) return 'market';
+    const q = [id], seen = { [id]: true };
+    while (q.length) {
+      const cur = q.shift();
+      for (const n of (s.g.rail[cur] || [])) {
+        if (seen[n]) continue;
+        if (s.owner[n] !== p || !s.supplied[n]) continue;
+        if (railDamaged(s, cur, n)) continue;
+        seen[n] = true;
+        if (isMarketNode(s, n) && isRailStation(s, n)) return 'market';
+        q.push(n);
+      }
+    }
+    return 'isolated';
   }
   /** 目标通过海上渡口连接到的己方补给港口；best 为最高港口等级 */
   function portAssist(s, target, player) {
@@ -827,10 +854,11 @@
 
   return {
     OPP, PNAME, TERRAIN_NAME, DIR_NAME, TRAIT_NAME, BASE_RULES, PRESETS, makeRules, buildGraph, newGame, clone, distance,
-    costOf, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, railSupport, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
+    costOf, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, marketAccess, isMarketNode, railSupport, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, settle,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,
   };
 });
+
 

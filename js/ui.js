@@ -423,6 +423,10 @@
         const net = center === id ? '本城是工业中心，站点已接入网络；工事/要塞/交通建设折扣 -1（与工业取最高）' : center ? `接入 ${RMAP[center].short} 工业中心；工事/要塞/交通建设折扣 -1（与工业取最高）` : (E.isRailStation(G, id) ? '未连接到己方工业中心（需 I≥3 的铁路站点）' : '需先建铁路站点');
         h += `<span>铁路工业网络</span><span>${net}</span>`;
       }
+      if (G.rules.marketNetwork && o && (ctrl[o] === 'human') && (!online.active || o === online.you)) {
+        const ma = E.marketAccess(G, id);
+        if (ma) h += `<span>市场接入</span><span>${ma === 'market' ? '已接入商业市场' : '未接入商业市场'}</span>`;
+      }
     }
     if (G.rules.industry) h += `<span>工业 I</span><span>${iEff}（基础 ${a.I} + 工业化 ${ind}）${iEff >= 3 ? '；军事/交通设施建设 -' + (iEff >= 5 ? 2 : 1) + ' 金' : ''}</span>`;
     if (G.rules.industry) h += `<span>工业化</span><span>${ind} / ${iCap}（不占普通建设容量，每级 2AP + ${5 + ind}金）</span>`;
@@ -668,9 +672,9 @@
   }
   function fillPresets() {
     const sel = $('#optPreset'); sel.innerHTML = '';
-    const keys = ['v26', 'v24', 'v23', 'v22', 'v21', 'v20', 'v12', 'v11', 'v10'].filter((k) => E.PRESETS[k]);
-    for (const k of keys) { const o = document.createElement('option'); o.value = k; o.textContent = E.PRESETS[k].label + (k === 'v21' ? '（推荐）' : ''); sel.appendChild(o); }
-    sel.value = keys.includes('v21') ? 'v21' : keys[0];
+    const keys = ['v27', 'v26', 'v24', 'v23', 'v22', 'v21', 'v20', 'v12', 'v11', 'v10'].filter((k) => E.PRESETS[k]);
+    for (const k of keys) { const o = document.createElement('option'); o.value = k; o.textContent = E.PRESETS[k].label + (k === 'v26' ? '（默认推荐）' : ''); sel.appendChild(o); }
+    sel.value = keys.includes('v26') ? 'v26' : keys[0];
     const upd = () => ($('#presetDesc').textContent = E.PRESETS[sel.value].desc);
     sel.onchange = upd; upd();
   }
@@ -869,8 +873,8 @@
   }
   function fillOnlinePresets() {
     const sel = $('#onlinePreset'); if (!sel) return;
-    const keys = ['v26', 'v24', 'v23', 'v22', 'v21'].filter((k) => E.PRESETS[k]);
-    sel.innerHTML = keys.map((k) => `<option value="${k}"${k === 'v21' ? ' selected' : ''}>${E.PRESETS[k].label}</option>`).join('');
+    const keys = ['v27', 'v26', 'v24', 'v23', 'v22', 'v21'].filter((k) => E.PRESETS[k]);
+    sel.innerHTML = keys.map((k) => `<option value="${k}"${k === 'v26' ? ' selected' : ''}>${E.PRESETS[k].label}</option>`).join('');
   }
   function showOnlineHome() {
     $('#onlineHome').classList.remove('hidden');
@@ -973,7 +977,7 @@
 
   function openRules() {
     $('#rulesBody').innerHTML = `
-    <div class="rules-lead"><b>V2.1 城市特色 + 港口 · 默认规则</b><span>2~3 人对战 · 30/50 回合 · 无骰子</span></div>
+    <div class="rules-lead"><b>V2.6 铁路网络 · 默认推荐</b><span>2~3 人对战 · 30/50 回合 · 无骰子</span></div>
     <h3>1. 目标与胜利</h3>
     <p>总分 = <b>领土分 + 区域分 + 战略分</b>。满足任一条件即胜：</p>
     <ul>
@@ -1086,15 +1090,16 @@
       <li>交通设施 1 级为铁路站点，2 级为区域交通枢纽。站点是使用铁路网络的前提；铁路本身开局已存在，不需要“修建线路”。位于既有铁路线上的天然 hub 城市视为 1 级站点。</li>
       <li>铁路支援：目标必须与己方补给正常的陆地邻接城市接壤；该前线沿连续己方铁路能找到至少一个己方铁路站点，或前线自身是站点并接入一段己方铁路。战斗支援最多 +1。</li>
       <li>铁路只提供远程支援，不允许跨铁路直接进攻非邻接城市，也不替代普通补给、收入或后勤。铁路区段损坏、抢修、扩建、容量和沿线经济留到 V2.4。</li>
-      <li>V2.3 仍是预览版本，默认推荐 V2.1。</li>
+      <li>V2.3 仍是预览版本，默认推荐 V2.6。</li>
     </ul>
 
     <h3>12. 版本差异</h3>
-    <p><b>V2.1（推荐）</b>：以上全部城市规则 + 港口/海运。<b>V2.0</b>：同样的城市规则，但关闭港口/海运，是港口更新前的版本。<b>V1.0</b>：A=3+支援，D=3+防御等级+地形+支援，无六维城市。<b>V1.1</b>：进攻方支援最多 3。<b>V1.2</b>：在 V1.1 上，后手首回合 +1 AP、落后 12 分以上 +1 AP。</p>
+    <p><b>V2.1</b>：以上全部城市规则 + 港口/海运。<b>V2.0</b>：同样的城市规则，但关闭港口/海运，是港口更新前的版本。<b>V1.0</b>：A=3+支援，D=3+防御等级+地形+支援，无六维城市。<b>V1.1</b>：进攻方支援最多 3。<b>V1.2</b>：在 V1.1 上，后手首回合 +1 AP、落后 12 分以上 +1 AP。</p>
     <p><b>V2.2（工业预览）</b>：在 V2.1 基础上加入基础工业 I。I 不产生金币、不直接加攻防；I≥3 使工事/要塞/交通设施建设金币 -1，I=5 时 -2，且最低保留 1 金；不减少 AP。V2.2 可对己方补给城市进行工业化（2AP + 5/6/7 金，不占普通建设容量），上限 T1=1、T2=2、T3/T4=3。高经济城市产出封顶 2；暂不包含围困与贸易。</p>
     <p><b>V2.3（铁路预览）</b>：在 V2.2 基础上启用铁路网络与铁路支援；铁路不直接产金币、不替代补给，暂不包含区段损坏/抢修/扩建。</p>
     <p><b>V2.4（铁路抢修预览）</b>：在 V2.3 基础上，城市被攻占时经过该城的铁路区段会中断；控制该城可花 1 AP + 2 金抢修，但只修复两端都由己方控制且补给正常的区段。修复后恢复铁路支援。每地区每回合仍只能执行一次建设/抢修类行动，抢修不占普通建设容量。</p>
     <p><b>V2.6（铁路网络预览）</b>：在 V2.4 基础上，己方铁路站点若沿连续、未中断、己方补给正常的铁路连接到一个己方工业中心（有效工业 I≥3 且有站点），该城建设工事/要塞/交通设施时获得 −1 金折扣；该折扣与工业折扣取最高值，不叠加。区段中断会切断网络。位于既有铁路线上的天然 hub 城市视为 1 级站点；普通城市仍需建设交通设施。</p>
+    <p><b>V2.7（市场网络预览）</b>：在 V2.6 基础上，只读识别工业中心能否沿连续己方铁路连接到商业市场节点（天然商业中心或已建商业设施）。当前只显示“已接入/未接入市场”，不增加金币、AP、战斗数值或新资源。</p>
     <p class="rules-note">以上数值以当前默认的 V2.1 为准；若开局选择 V2.2/V2.3 预览，工业与铁路规则按所选版本执行；选择 V2.0 或 V1.x，战斗、城市与港口部分按所选版本执行。</p>`;
     $('#rulesModal').classList.remove('hidden');
   }
