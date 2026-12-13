@@ -134,7 +134,7 @@
     if (!G) return null;
     if (G.phase === 'over' || cfg.mode === 'eve' || cfg.mode === 'eve3' || openInfo()) return null;    return 'red';
   }
-  const humanTurn = () => G && (G.phase === 'pick' || G.phase === 'playing') && ctrl[G.current] === 'human';
+  const humanTurn = () => G && (G.phase === 'pick' || G.phase === 'playing') && ctrl[G.current] === 'human' && (!online.active || G.current === online.you);
   function ownerLabel(id) { const o = G && G.owner[id]; return o ? onlineLabel(o) + (G.players[o].capital === id ? '首都' : '') : '中立'; }
   /** 返回用于显示的防御等级文本：自己=精确；敌方=侦察所得；未知返回 '?' */
   function levelInfo(id) {
@@ -300,6 +300,11 @@
   function renderBanner() {
     const b = $('#banner');
     if (!G) return b.classList.add('hidden');
+    if (online.active && G.phase !== 'over' && G.current !== online.you) {
+      b.textContent = `等待 ${onlineNick(G.current)} ${G.phase === 'pick' ? '选择首都' : G.mustChoose === G.current ? '选择新首都' : '行动'}…`;
+      b.classList.remove('hidden');
+      return;
+    }
     let t = '';
     if (G.phase === 'pick') t = `${onlineNick(G.current)}请点击地图选择首都（${G.rules.capitalPool ? '只能从黄色虚线标出的候选城市中选；' : ''}各首都之间至少相隔 ${G.rules.capitalMinDistance} 条邻接边；未参与本局的岛屿不可选）`;
     else if (G.phase === 'playing' && G.mustChoose) t = `${onlineNick(G.mustChoose)}首都已失守，请在己方领土中选择新首都`;
@@ -486,6 +491,7 @@
     sel = null; render(); tick();
   }
   function humanRelocate(id) {
+    if (!humanTurn()) return;
     if (online.active) return onlineSend({ type: 'relocate', id });
     const r = E.chooseCapital(G, G.current, id);
     if (!r.ok) return toast(r.msg, 'warn');
