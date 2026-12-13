@@ -300,6 +300,10 @@ wss.on('connection', (ws, req) => {
 
 function handleMessage(ws, msg) {
   const type = msg.type;
+  if (type === 'ping') {
+    send(ws, { type: 'pong', t: msg.t, serverTime: now() });
+    return;
+  }
   if (type === 'create') {
     if (!allow(ws.meta.ip, 'create', 8, 60_000)) return fail(ws, '创建房间太频繁');
     if (rooms.size >= ROOM_LIMIT) return fail(ws, '房间已满，请稍后再试');

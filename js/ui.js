@@ -11,7 +11,7 @@
   const online = {
     ws: null, code: null, token: null, you: null, host: false,
     deadline: null, room: null, active: false, intentionalClose: false,
-    reconnectTimer: null, status: '', saved: null,
+    reconnectTimer: null, pingTimer: null, rtt: null, status: '', saved: null, graphKey: '',
   };
   /** 1P VS 2P / 3P / 在线模式：信息全公开 */
   const openInfo = () => !!cfg && (cfg.mode === 'pvp-open' || cfg.mode === 'pvp3' || cfg.mode === 'pvp3-2h' || cfg.mode === 'online');
@@ -709,14 +709,23 @@
       const fn = online._onopen; online._onopen = null;
       if (fn) fn();
       else if (online.code && online.token) ws.send(JSON.stringify({ type: 'resume', code: online.code, token: online.token }));
+      clearInterval(online.pingTimer);
+      online.pingTimer = setInterval(() => {
+        if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'ping', t: Date.now() }));
+      }, 5000);
     };
     ws.onmessage = (ev) => {
       let m; try { m = JSON.parse(ev.data); } catch { return; }
+      if (m.type === 'pong') {
+        if (m.t) { online.rtt = Math.max(0, Date.now() - m.t); updateOnlineBar(); }
+        return;
+      }
       handleOnlineMessage(m);
     };
     ws.onclose = () => {
       if (online.ws !== ws) return;
       online.ws = null;
+      clearInterval(online.pingTimer); online.pingTimer = null;
       if (online.intentionalClose) return;
       if (!online.code && !online.token) return;
       onlineMsg('连接断开，正在重连…', 'warn');
@@ -768,7 +777,9 @@
   function applyOnlineSnapshot(m) {
     const first = !online.active;
     cfg = { mode: 'online', preset: m.options.preset, rounds: m.options.rounds, sea: !!m.options.sea, sar: !!m.options.sar };
-    graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
+    const gk = `${cfg.sea ? 1 : 0}|${cfg.sar ? 1 : 0}`;
+    if (!graph || online.graphKey !== gk) graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
+    online.graphKey = gk;
     G = Object.assign({}, m.state, { g: graph });
     ctrl = Object.fromEntries((G.order || ['red', 'blue']).map((p) => [p, 'human']));
     online.active = true;
@@ -780,9 +791,17 @@
     $('#setup').classList.add('hidden');
     $('#onlineModal').classList.add('hidden');
     $('#gameover').classList.add('hidden');
-    render();
-    updateOnlineBar();
-    if (G.phase === 'over') showGameOver();
+    renderOnlineSoon();
+  }
+  let onlineRaf = 0;
+  function renderOnlineSoon() {
+    if (onlineRaf) return;
+    onlineRaf = requestAnimationFrame(() => {
+      onlineRaf = 0;
+      render();
+      updateOnlineBar();
+      if (G && G.phase === 'over') showGameOver();
+    });
   }
   function renderOnlineRoom() {
     const room = online.room;
@@ -840,6 +859,8 @@
   function resetOnlineState() {
     online.intentionalClose = true;
     clearTimeout(online.reconnectTimer);
+    clearInterval(online.pingTimer); online.pingTimer = null;
+    online.rtt = null;
     try { if (online.ws) online.ws.close(); } catch {}
     online.ws = null; online.code = null; online.token = null; online.you = null;
     online.host = false; online.deadline = null; online.room = null; online.active = false;
@@ -855,6 +876,7 @@
     bar.classList.remove('hidden');
     $('#onlineBarCode').textContent = online.code || '—';
     $('#onlineBarYou').textContent = online.you ? `你执${PN[online.you]}` : '';
+    $('#onlineBarPing').textContent = online.rtt == null ? '网络 —' : `网络 ${online.rtt}ms`;
     let t = '';
     if (online.deadline && G && G.phase !== 'over') {
       const s = Math.max(0, Math.ceil((online.deadline - Date.now()) / 1000));
