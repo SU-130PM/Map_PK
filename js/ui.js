@@ -135,7 +135,7 @@
     if (G.phase === 'over' || cfg.mode === 'eve' || cfg.mode === 'eve3' || openInfo()) return null;    return 'red';
   }
   const humanTurn = () => G && (G.phase === 'pick' || G.phase === 'playing') && ctrl[G.current] === 'human';
-  function ownerLabel(id) { const o = G && G.owner[id]; return o ? PN[o] + (G.players[o].capital === id ? '首都' : '') : '中立'; }
+  function ownerLabel(id) { const o = G && G.owner[id]; return o ? onlineLabel(o) + (G.players[o].capital === id ? '首都' : '') : '中立'; }
   /** 返回用于显示的防御等级文本：自己=精确；敌方=侦察所得；未知返回 '?' */
   function levelInfo(id) {
     if (!G || !G.owner[id]) return null;
@@ -213,7 +213,7 @@
       card.classList.toggle('o-red', o === 'red'); card.classList.toggle('o-blue', o === 'blue'); card.classList.toggle('o-green', o === 'green');
       card.classList.toggle('capital', cap);
       const ownerEl = $('#sanshaOwner');
-      if (ownerEl) { ownerEl.textContent = o ? PN[o] + (cap ? ' ★' : '') : '中立'; ownerEl.className = 'sansha-owner' + (o ? ' ' + o : ''); }
+      if (ownerEl) { ownerEl.textContent = o ? onlineNick(o) + (cap ? ' ★' : '') : '中立'; ownerEl.className = 'sansha-owner' + (o ? ' ' + o : ''); }
     }
     renderZones();
     renderRail();
@@ -269,7 +269,7 @@
     if (G.phase === 'over') { tb.className = 'turnbox'; tb.textContent = '对局结束'; return; }
     tb.className = 'turnbox ' + G.current;
     const role = G.current === G.first ? '先手' : (G.order.length > 2 ? (G.current === G.last ? '末位' : '中间') : '后手');
-    tb.textContent = `${PN[G.current]}${`（${role}）`}${ctrl[G.current] === 'ai' ? ' · AI' : ''}`;
+    tb.textContent = `${onlineNick(G.current)}${`（${role}）`}${ctrl[G.current] === 'ai' ? ' · AI' : ''}`;
   }
   function pips(n, total, bonusFrom) {
     let h = '<span class="pips">';
@@ -286,7 +286,7 @@
       const apTotal = Math.max(G.rules.ap, pl.ap);
       const role = G.first === p ? '先手' : (G.order.length > 2 ? (G.last === p ? '末位' : '中间') : '后手');
       h += `<div class="pcard ${p} ${active ? 'active' : ''}"><i class="dot"></i>
-        <div class="hd"><b>${PN[p]}</b><span class="tag">${ctrl[p] === 'ai' ? 'AI' : '玩家'} · ${role}</span><span class="big" title="总分 = 领土 + 区域 + 战略">${sc.total}</span></div>
+        <div class="hd"><b>${onlineLabel(p)}</b><span class="tag">${PN[p]} · ${role}${ctrl[p] === 'ai' ? ' · AI' : ''}</span><span class="big" title="总分 = 领土 + 区域 + 战略">${sc.total}</span></div>
         <div class="row"><span>领土 <b>${sc.s1}</b></span><span>区域分 <b>${sc.s2}</b></span><span>战略分 <b>${sc.s3}</b></span></div>
         <div class="row"><span>金币 <b>${pl.gold}</b>/${G.rules.goldCap}</span><span>首都 <b>${cap}</b></span><span>省域 <b>${E.provinceControl(G, p).length}</b></span></div>
         ${active && G.phase === 'playing' ? `<div class="row"><span>行动力 ${pips(pl.ap, apTotal, G.rules.ap)}</span></div>` : ''}
@@ -294,16 +294,16 @@
     }
     box.innerHTML = h;
     const L = G.lead;
-    $('#leadMeter').innerHTML = `胜利条件：占领 ≥60% 地区，或领先 ${G.rules.leadDiff} 分并保持 ${G.rules.leadRounds} 个完整回合${L.who ? ` ｜ <b style="color:var(--gold)">${PN[L.who]}已领先 ${L.count}/${G.rules.leadRounds}</b>` : ''}`;
+    $('#leadMeter').innerHTML = `胜利条件：占领 ≥60% 地区，或领先 ${G.rules.leadDiff} 分并保持 ${G.rules.leadRounds} 个完整回合${L.who ? ` ｜ <b style="color:var(--gold)">${onlineLabel(L.who)}已领先 ${L.count}/${G.rules.leadRounds}</b>` : ''}`;
   }
 
   function renderBanner() {
     const b = $('#banner');
     if (!G) return b.classList.add('hidden');
     let t = '';
-    if (G.phase === 'pick') t = `${PN[G.current]}请点击地图选择首都（${G.rules.capitalPool ? '只能从黄色虚线标出的候选城市中选；' : ''}各首都之间至少相隔 ${G.rules.capitalMinDistance} 条邻接边；未参与本局的岛屿不可选）`;
-    else if (G.phase === 'playing' && G.mustChoose) t = `${PN[G.mustChoose]}首都已失守，请在己方领土中选择新首都`;
-    if (t && ctrl[G.current] === 'ai') t = `${PN[G.current]}（AI）正在思考…`;
+    if (G.phase === 'pick') t = `${onlineNick(G.current)}请点击地图选择首都（${G.rules.capitalPool ? '只能从黄色虚线标出的候选城市中选；' : ''}各首都之间至少相隔 ${G.rules.capitalMinDistance} 条邻接边；未参与本局的岛屿不可选）`;
+    else if (G.phase === 'playing' && G.mustChoose) t = `${onlineNick(G.mustChoose)}首都已失守，请在己方领土中选择新首都`;
+    if (t && ctrl[G.current] === 'ai') t = `${onlineNick(G.current)}（AI）正在思考…`;
     b.textContent = t; b.classList.toggle('hidden', !t);
   }
 
@@ -323,7 +323,7 @@
     const o = G.owner[sel];
     h += chip('t-' + r.terrain, E.TERRAIN_NAME[r.terrain] + (G.rules.city ? '' : ' 防+' + G.rules.terrain[r.terrain]));
     if (G.rules.city) h += chip('', 'T' + r.tier + ' 城市') + r.traits.map((t) => chip('sp', E.TRAIT_NAME[t])).join('');
-    h += o ? chip(o, PN[o] + (G.players[o].capital === sel ? ' 首都' : '')) : chip('', '中立');
+    h += o ? chip(o, onlineLabel(o) + (G.players[o].capital === sel ? ' 首都' : '')) : chip('', '中立');
     if (o && !G.supplied[sel]) h += chip('', '孤立');
     const spx = [];
     if (G.rules.city && G.rules.pointsByS) {
@@ -341,8 +341,8 @@
     if (pr.controllable) {
       const v = viewer() || (G.current);
       const me = E.provinceProgress(G, v, r.pid);
-      const others = G.order.filter((p) => p !== v).map((p) => `${PN[p]} ${E.provinceProgress(G, p, r.pid).own}`).join(' · ');
-      h += `<span>省域</span><span>${r.prov}：${PN[v]} ${me.own}/${me.total}（需 ${me.need}） · ${others}</span>`;
+      const others = G.order.filter((p) => p !== v).map((p) => `${onlineLabel(p)} ${E.provinceProgress(G, p, r.pid).own}`).join(' · ');
+      h += `<span>省域</span><span>${r.prov}：${onlineLabel(v)} ${me.own}/${me.total}（需 ${me.need}） · ${others}</span>`;
     } else h += `<span>省域</span><span>${r.prov}（直辖市/特区，无省域奖励）</span>`;
     h += `<span>相邻</span><span>${graph.nb[sel].length} 个地区</span></div>`;
 
@@ -351,7 +351,7 @@
     if (G.phase === 'pick') {
       if (humanTurn()) {
         const err = E.capitalCheck(G, p, sel);
-        h += `<div class="acts"><button class="act ${err ? '' : 'good'}" id="btnPick" ${err ? 'disabled' : ''}><span class="t">设为${PN[p]}首都</span><span class="d">${err || `首都初始防御 ${G.rules.capitalLevel}，每回合 +${G.rules.capitalIncome} 金币。注意地形与周围邻居数。`}</span></button></div>`;
+        h += `<div class="acts"><button class="act ${err ? '' : 'good'}" id="btnPick" ${err ? 'disabled' : ''}><span class="t">设为${onlineLabel(p)}首都</span><span class="d">${err || `首都初始防御 ${G.rules.capitalLevel}，每回合 +${G.rules.capitalIncome} 金币。注意地形与周围邻居数。`}</span></button></div>`;
       }
     } else if (G.phase === 'playing' && humanTurn()) {
       if (G.mustChoose === p) {
@@ -457,7 +457,7 @@
     for (const e of G.log) {
       if (e.only && v && e.only !== v) continue;
       const cls = e.only ? 'pv' : /^第 \d+ 回合/.test(e.text) ? 'sys' : '';
-      h += `<div class="${cls}"><span class="rd">R${e.round}</span>${e.text}</div>`;
+      h += `<div class="${cls}"><span class="rd">R${e.round}</span>${escapeHtml(onlineLogText(e.text))}</div>`;
     }
     const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
     box.innerHTML = h; box.scrollTop = box.scrollHeight;
@@ -569,9 +569,9 @@
   // ------------------------------------------------------------------ 结束
   function showGameOver() {
     const w = G.winner;
-    $('#goTitle').innerHTML = w === 'draw' ? '平局' : `<span class="win-${w}">${PN[w]}获胜</span>`;
-    const rows = G.order.map((p) => { const s = E.scoreParts(G, p); return `<tr><td class="win-${p}">${PN[p]}</td><td>${s.s1}</td><td>${s.s2}</td><td>${s.s3}</td><td><b>${s.total}</b></td><td>${G.players[p].gold}</td></tr>`; }).join('');
-    $('#goBody').innerHTML = `<p class="hint">${G.reason}</p><table class="go-table"><tr><th></th><th>领土</th><th>区域</th><th>战略</th><th>总分</th><th>金币</th></tr>${rows}</table>`;
+    $('#goTitle').innerHTML = w === 'draw' ? '平局' : `<span class="win-${w}">${onlineLabel(w)}获胜</span>`;
+    const rows = G.order.map((p) => { const s = E.scoreParts(G, p); return `<tr><td class="win-${p}">${onlineLabel(p)}</td><td>${s.s1}</td><td>${s.s2}</td><td>${s.s3}</td><td><b>${s.total}</b></td><td>${G.players[p].gold}</td></tr>`; }).join('');
+    $('#goBody').innerHTML = `<p class="hint">${escapeHtml(onlineLogText(G.reason))}</p><table class="go-table"><tr><th></th><th>领土</th><th>区域</th><th>战略</th><th>总分</th><th>金币</th></tr>${rows}</table>`;
     $('#gameover').classList.remove('hidden');
     render();
   }
@@ -821,6 +821,18 @@
     $('#onlineMsg').textContent = '';
   }
   function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  /** 联机时优先显示玩家进入房间时填写的昵称；本地模式仍用红/蓝/绿方。 */
+  function onlineNick(p) {
+    if (!online.active) return PN[p];
+    const row = (online.room && online.room.players || []).find((x) => x.color === p);
+    return (row && row.nick) || PN[p];
+  }
+  function onlineLabel(p) { return online.active ? escapeHtml(onlineNick(p)) : PN[p]; }
+  function onlineLogText(text) {
+    if (!online.active) return text;
+    const names = { 红方: onlineNick('red'), 蓝方: onlineNick('blue'), 绿方: onlineNick('green') };
+    return String(text).replace(/红方|蓝方|绿方/g, (m) => names[m] || m);
+  }
   function fillOnlinePresets() {
     const sel = $('#onlinePreset'); if (!sel) return;
     const keys = ['v24', 'v23', 'v22', 'v21'].filter((k) => E.PRESETS[k]);
@@ -875,7 +887,7 @@
     if (!online.active) { bar.classList.add('hidden'); return; }
     bar.classList.remove('hidden');
     $('#onlineBarCode').textContent = online.code || '—';
-    $('#onlineBarYou').textContent = online.you ? `你执${PN[online.you]}` : '';
+    $('#onlineBarYou').textContent = online.you ? `你：${onlineNick(online.you)}（${PN[online.you]}）` : '';
     $('#onlineBarPing').textContent = online.rtt == null ? '网络 —' : `网络 ${online.rtt}ms`;
     let t = '';
     if (online.deadline && G && G.phase !== 'over') {
