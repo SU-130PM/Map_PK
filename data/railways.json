@@ -78,5 +78,45 @@
     "capacity": 3,
     "type": "conventional",
     "cities": ["哈尔滨", "长春", "四平", "铁岭", "沈阳", "辽阳", "鞍山", "营口", "大连"]
+  },
+  {
+    "id": "baocheng",
+    "name": "宝成铁路",
+    "category": "national",
+    "capacity": 3,
+    "type": "conventional",
+    "cities": ["宝鸡", "汉中", "广元", "绵阳", "德阳", "成都"]
+  },
+  {
+    "id": "chengyu",
+    "name": "成渝铁路",
+    "category": "national",
+    "capacity": 3,
+    "type": "conventional",
+    "cities": ["成都", "资阳", "内江", "重庆"]
+  },
+  {
+    "id": "chengkun",
+    "name": "成昆铁路",
+    "category": "national",
+    "capacity": 3,
+    "type": "conventional",
+    "cities": ["成都", "眉山", "乐山", "凉山", "攀枝花", "楚雄", "昆明"]
+  },
+  {
+    "id": "chuanqian",
+    "name": "川黔铁路",
+    "category": "regional",
+    "capacity": 2,
+    "type": "conventional",
+    "cities": ["重庆", "遵义", "贵阳"]
+  },
+  {
+    "id": "nankun",
+    "name": "南昆铁路",
+    "category": "regional",
+    "capacity": 2,
+    "type": "conventional",
+    "cities": ["昆明", "曲靖", "百色", "南宁"]
   }
 ]
