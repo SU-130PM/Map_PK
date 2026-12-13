@@ -52,7 +52,7 @@ select{font:inherit;background:var(--panel2);color:var(--text);border:1px solid 
 .hl.atk{stroke:#ff9f43;stroke-width:2.2px;fill:#ff9f4330}
 .hl.nbr{stroke:#fff;stroke-width:1.6px;stroke-dasharray:2 2}
 .hl.cap{stroke:#ffe27a;stroke-width:2px;stroke-dasharray:4 3;fill:#ffe27a22}
-#zoneLayer .zone-fill{fill-opacity:.10;stroke-opacity:.65;stroke-width:1.3px;stroke-dasharray:5 4;vector-effect:non-scaling-stroke}
+#zoneLayer .zone-fill{fill-opacity:.22;stroke-opacity:.95;stroke-width:2.2px;stroke-dasharray:8 4;vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 1px #fff8)}
 #railLayer .rail{stroke:#c9a46e;stroke-width:1.1px;vector-effect:non-scaling-stroke;opacity:.55;stroke-linecap:round}
 #railLayer .rail.national{stroke-width:1.9px;opacity:.62}
 #railLayer .rail.regional{stroke-width:1.2px;opacity:.5}
@@ -120,12 +120,12 @@ select{font:inherit;background:var(--panel2);color:var(--text);border:1px solid 
 .pcard.active.red{border-color:var(--red);box-shadow:0 0 0 1px var(--red),0 0 18px #e5484d44}
 .pcard.active.blue{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue),0 0 18px #3e8bff44}
 .pcard.active.green{border-color:var(--green);box-shadow:0 0 0 1px var(--green),0 0 18px #04B84C44}
-.pcard .dot{width:12px;height:12px;border-radius:50%;margin-top:6px}
+.pcard .dot{width:12px;height:12px;border-radius:50%;margin-top:0;align-self:center}
 .pcard.red .dot{background:var(--red)}.pcard.blue .dot{background:var(--blue)}.pcard.green .dot{background:var(--green)}
-.pcard .hd{display:flex;align-items:baseline;gap:8px}
+.pcard .hd{display:flex;align-items:center;gap:8px;min-height:34px}
 .pcard .hd b{font-size:15px}
-.pcard .tag{font-size:11px;color:var(--mute)}
-.pcard .big{margin-left:auto;font-size:26px;font-weight:700;color:var(--gold);line-height:1}
+.pcard .tag{font-size:11px;color:var(--mute);align-self:center}
+.pcard .big{margin-left:auto;font-size:26px;font-weight:700;color:var(--gold);line-height:34px;height:34px;display:block;align-self:center}
 .pcard .row{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--mute);font-size:12.5px}
 .pcard .row b{color:var(--text)}
 .pips{display:inline-flex;gap:3px;vertical-align:middle}
