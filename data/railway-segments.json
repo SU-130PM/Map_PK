@@ -907,20 +907,12 @@
     "id": "qingzang_001",
     "railwayId": "qingzang",
     "from": "630100",
-    "to": "630200",
-    "capacity": 2,
-    "category": "regional"
-  },
-  {
-    "id": "qingzang_002",
-    "railwayId": "qingzang",
-    "from": "630200",
     "to": "632200",
     "capacity": 2,
     "category": "regional"
   },
   {
-    "id": "qingzang_003",
+    "id": "qingzang_002",
     "railwayId": "qingzang",
     "from": "632200",
     "to": "632800",
@@ -928,7 +920,7 @@
     "category": "regional"
   },
   {
-    "id": "qingzang_004",
+    "id": "qingzang_003",
     "railwayId": "qingzang",
     "from": "632800",
     "to": "540600",
@@ -936,10 +928,26 @@
     "category": "regional"
   },
   {
-    "id": "qingzang_005",
+    "id": "qingzang_004",
     "railwayId": "qingzang",
     "from": "540600",
     "to": "540100",
+    "capacity": 2,
+    "category": "regional"
+  },
+  {
+    "id": "lanqing_001",
+    "railwayId": "lanqing",
+    "from": "620100",
+    "to": "630200",
+    "capacity": 2,
+    "category": "regional"
+  },
+  {
+    "id": "lanqing_002",
+    "railwayId": "lanqing",
+    "from": "630200",
+    "to": "630100",
     "capacity": 2,
     "category": "regional"
   },

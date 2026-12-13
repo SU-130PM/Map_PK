@@ -61,7 +61,15 @@
     "category": "regional",
     "capacity": 2,
     "type": "conventional",
-    "cities": ["西宁", "海东", "海北", "海西", "那曲", "拉萨"]
+    "cities": ["西宁", "海北", "海西", "那曲", "拉萨"]
+  },
+  {
+    "id": "lanqing",
+    "name": "兰青铁路",
+    "category": "regional",
+    "capacity": 2,
+    "type": "conventional",
+    "cities": ["兰州", "海东", "西宁"]
   },
   {
     "id": "jingha",
