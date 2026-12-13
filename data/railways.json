@@ -62,5 +62,21 @@
     "capacity": 2,
     "type": "conventional",
     "cities": ["西宁", "海东", "海北", "海西", "那曲", "拉萨"]
+  },
+  {
+    "id": "jingha",
+    "name": "京哈铁路",
+    "category": "national",
+    "capacity": 3,
+    "type": "conventional",
+    "cities": ["北京", "天津", "唐山", "秦皇岛", "葫芦岛", "锦州", "沈阳", "铁岭", "四平", "长春", "哈尔滨"]
+  },
+  {
+    "id": "hada",
+    "name": "哈大铁路",
+    "category": "national",
+    "capacity": 3,
+    "type": "conventional",
+    "cities": ["哈尔滨", "长春", "四平", "铁岭", "沈阳", "辽阳", "鞍山", "营口", "大连"]
   }
 ]

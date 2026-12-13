@@ -942,5 +942,149 @@
     "to": "540100",
     "capacity": 2,
     "category": "regional"
+  },
+  {
+    "id": "jingha_001",
+    "railwayId": "jingha",
+    "from": "110000",
+    "to": "120000",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "jingha_002",
+    "railwayId": "jingha",
+    "from": "120000",
+    "to": "130200",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "jingha_003",
+    "railwayId": "jingha",
+    "from": "130200",
+    "to": "130300",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "jingha_004",
+    "railwayId": "jingha",
+    "from": "130300",
+    "to": "211400",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "jingha_005",
+    "railwayId": "jingha",
+    "from": "211400",
+    "to": "210700",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "jingha_006",
+    "railwayId": "jingha",
+    "from": "210700",
+    "to": "210100",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "jingha_007",
+    "railwayId": "jingha",
+    "from": "210100",
+    "to": "211200",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "jingha_008",
+    "railwayId": "jingha",
+    "from": "211200",
+    "to": "220300",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "jingha_009",
+    "railwayId": "jingha",
+    "from": "220300",
+    "to": "220100",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "jingha_010",
+    "railwayId": "jingha",
+    "from": "220100",
+    "to": "230100",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "hada_001",
+    "railwayId": "hada",
+    "from": "230100",
+    "to": "220100",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "hada_002",
+    "railwayId": "hada",
+    "from": "220100",
+    "to": "220300",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "hada_003",
+    "railwayId": "hada",
+    "from": "220300",
+    "to": "211200",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "hada_004",
+    "railwayId": "hada",
+    "from": "211200",
+    "to": "210100",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "hada_005",
+    "railwayId": "hada",
+    "from": "210100",
+    "to": "211000",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "hada_006",
+    "railwayId": "hada",
+    "from": "211000",
+    "to": "210300",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "hada_007",
+    "railwayId": "hada",
+    "from": "210300",
+    "to": "210800",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "hada_008",
+    "railwayId": "hada",
+    "from": "210800",
+    "to": "210200",
+    "capacity": 3,
+    "category": "national"
   }
 ]
