@@ -39,7 +39,7 @@
     provinceScoreCap: 0, regionScoreCap: 0, zoneCap: 0, strategicCap: 0, politicalS3: 1, politicalEvery: 1, politicalCap: 0,
     cityCost: { attack: { ap: 2, gold: 3 }, fort: { ap: 1, gold: 3 }, fortress: { ap: 2, gold: 7 }, commerce: { ap: 2, gold: 5 }, transport: { ap: 2, gold: 4 }, develop: { ap: 1, gold: 2 } },
     ports: false, industry: false, economyCap: false, rail: false,
-    railDamage: false, railRepair: false,
+    railDamage: false, railRepair: false, railNetwork: false,
   };
   const V2_RULES = { city: true, capitalPool: false, expandScale: 8, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, regionScoreCap: 4, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 };
   const PRESETS = {
@@ -50,6 +50,7 @@
     v22: { label: 'V2.2 工业原型（预览）', desc: 'V2.1 基础上加入基础工业 I：I 不产生金币、不直接加攻防，只降低工事/要塞/交通设施的建设成本；同时高 E 城市产出封顶 2。默认仍推荐 V2.1，待模拟后再转正。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true }) },
     v23: { label: 'V2.3 铁路原型（预览）', desc: '在 V2.2 基础上加入真实铁路干线骨架：沿线城市可建铁路站点组织运输，连续己方铁路可为前线提供最多 +1 支援；铁路不替代普通补给，不直接产金币。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true }) },
     v24: { label: 'V2.4 铁路抢修（预览）', desc: '在 V2.3 基础上加入铁路战损：城市被攻占时，经过该城的铁路区段会中断；控制城市可花 1 AP + 2 金抢修，修复后恢复铁路支援。默认仍推荐 V2.1。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true }) },
+    v26: { label: 'V2.6 铁路网络（预览）', desc: '在 V2.4 基础上加入轻量铁路工业网络：己方铁路站点连接到同一网络中的己方工业中心（有效 I≥3）时，工事/要塞/交通建设获得 -1 金折扣；与工业折扣取最高值，不叠加。区段中断会切断网络。默认仍推荐 V2.1。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true }) },
     v12: { label: 'V1.2 平衡修正', desc: 'V1.1 基础上再加两条：后手方第 1 回合多 1 AP（补偿先手节奏）；总积分落后对手 12 分以上的一方，行动阶段多 1 AP（反制滚雪球）。', rules: { atkSupportCap: 3, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 } },
   };
   function makeRules(presetKey) {
@@ -138,7 +139,7 @@
     return s;
   }
   function newStats(order) {
-    const one = () => ({ expand: 0, attack: 0, attackWin: 0, build: 0, scout: 0, idle: 0, industry: 0, rail: 0, railDecisive: 0, railDamage: 0, railRepair: 0 });
+    const one = () => ({ expand: 0, attack: 0, attackWin: 0, build: 0, scout: 0, idle: 0, industry: 0, rail: 0, railDecisive: 0, railDamage: 0, railRepair: 0, railDiscount: 0 });
     const out = {}; for (const p of (order || ['red', 'blue'])) out[p] = one(); return out;
   }
 
@@ -236,11 +237,37 @@
     const t = info(s, id).tier;
     return t >= 3 ? 3 : t === 2 ? 2 : 1;
   }
+  function effI(s, id) { return Math.min(5, (info(s, id).attr.I || 0) + ((s.fac[id] && s.fac[id].ind) || 0)); }
   function industryBonus(s, id, type) {
     if (!s.rules.industry || !s.rules.city || !id) return 0;
     if (!['fort', 'fortress', 'transport'].includes(type)) return 0;
-    const i = Math.min(5, (info(s, id).attr.I || 0) + ((s.fac[id] && s.fac[id].ind) || 0));
+    const i = effI(s, id);
     return i >= 5 ? 2 : i >= 3 ? 1 : 0;
+  }
+  /**
+   * V2.6：从目标站点沿己方、补给正常且未中断的铁路，寻找同一网络中的己方工业中心。
+   * 工业中心 = 有铁路站点且有效工业 I ≥ 3。目标自身必须有站点。
+   */
+  function railNetworkCenter(s, id) {
+    if (!s.rules.railNetwork || !s.rules.rail || !s.rules.city) return null;
+    const p = s.owner[id];
+    if (!p || !s.supplied[id] || (s.fac[id].tr || 0) < 1) return null;
+    const q = [id], seen = { [id]: true };
+    while (q.length) {
+      const cur = q.shift();
+      if ((s.fac[cur].tr || 0) >= 1 && effI(s, cur) >= 3) return cur;
+      for (const n of (s.g.rail[cur] || [])) {
+        if (seen[n]) continue;
+        if (s.owner[n] !== p || !s.supplied[n]) continue;
+        if (railDamaged(s, cur, n)) continue;
+        seen[n] = true; q.push(n);
+      }
+    }
+    return null;
+  }
+  function railIndustryBonus(s, id, type) {
+    if (!['fort', 'fortress', 'transport'].includes(type)) return 0;
+    return railNetworkCenter(s, id) ? 1 : 0;
   }
   /** 目标通过海上渡口连接到的己方补给港口；best 为最高港口等级 */
   function portAssist(s, target, player) {
@@ -340,10 +367,11 @@
     if (t === 'transport' && (dir === 'transport' || dir === 'balanced')) discount = Math.max(discount, 1);
     if ((t === 'fort' || t === 'fortress') && dir === 'defense') discount = Math.max(discount, 1);
     const industrySave = industryBonus(s, id, t);
-    discount = Math.max(discount, industrySave);
+    const railSave = railIndustryBonus(s, id, t);
+    discount = Math.max(discount, industrySave, railSave);
     gold -= discount;
     gold = Math.max(1, gold);
-    return { ap, gold, industrySave };
+    return { ap, gold, industrySave, railSave };
   }
 
   function defensePower(s, id, level) {
@@ -514,6 +542,7 @@
 
   function spend(s, p, a) {
     const c = costOf(s, p, a); const pl = s.players[p];
+    if (c.railSave && c.railSave > (c.industrySave || 0)) s.stats[p].railDiscount++;
     pl.ap -= c.ap; pl.gold -= c.gold;
   }
   function award(s, p, id) {
@@ -793,7 +822,7 @@
 
   return {
     OPP, PNAME, TERRAIN_NAME, DIR_NAME, TRAIT_NAME, BASE_RULES, PRESETS, makeRules, buildGraph, newGame, clone, distance,
-    costOf, industryBonus, industryCap, railSupport, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
+    costOf, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, railSupport, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, settle,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,

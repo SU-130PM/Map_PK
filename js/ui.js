@@ -404,6 +404,11 @@
           h += `<span>铁路战损</span><span>${down.length} 段中断${G.rules.railRepair ? `（可抢修 ${repairable} 段）` : ''}</span>`;
         }
       }
+      if (G.rules.railNetwork && o) {
+        const center = E.railNetworkCenter(G, id);
+        const net = center === id ? '本城是工业中心，站点已接入网络；工事/要塞/交通建设折扣 -1（与工业取最高）' : center ? `接入 ${RMAP[center].short} 工业中心；工事/要塞/交通建设折扣 -1（与工业取最高）` : (f.tr ? '未连接到己方工业中心（需 I≥3 的铁路站点）' : '需先建铁路站点');
+        h += `<span>铁路工业网络</span><span>${net}</span>`;
+      }
     }
     if (G.rules.industry) h += `<span>工业 I</span><span>${iEff}（基础 ${a.I} + 工业化 ${ind}）${iEff >= 3 ? '；军事/交通设施建设 -' + (iEff >= 5 ? 2 : 1) + ' 金' : ''}</span>`;
     if (G.rules.industry) h += `<span>工业化</span><span>${ind} / ${iCap}（不占普通建设容量，每级 2AP + ${5 + ind}金）</span>`;
@@ -427,6 +432,8 @@
   function actButton(type, p, id) {
     const c = E.costOf(G, p, { type, id }); const err = E.check(G, p, { type, id });
     const indSave = c.industrySave || 0;
+    const railSave = c.railSave || 0;
+    const saveText = railSave > indSave ? `；铁路工业网络降低 ${railSave} 金` : indSave ? `；工业 I 降低 ${indSave} 金` : '';
     let d = '', cls = '', disabled = !!err;
     if (err) { d = err; cls = 'bad'; }
     else if (type === 'commerce') { d = `该地区每回合 +${1 + (RMAP[id].attr.P >= 4 ? 1 : 0)} 金币（高人口额外 +1，受城市产出上限约束）`; cls = 'good'; }
@@ -440,11 +447,11 @@
       d = n ? `修复经过 ${RMAP[id].short} 的 ${n} 段中断铁路，恢复铁路支援；不占普通建设容量。` : '没有两端都由己方控制且补给正常的可抢修区段。';
       cls = n ? 'good' : 'bad';
     }
-    else if (type === 'transport') { d = G.rules.rail ? `建设铁路站点/区域枢纽，支援能力 ${E.supAbility(G, id)} → 最高 2；站点接入铁路网络${indSave ? `；工业 I 降低 ${indSave} 金` : ''}` : `交通等级 +1，支援能力 ${E.supAbility(G, id)} → 最高 2${indSave ? `；工业 I 降低 ${indSave} 金` : ''}`; cls = 'good'; }
+    else if (type === 'transport') { d = G.rules.rail ? `建设铁路站点/区域枢纽，支援能力 ${E.supAbility(G, id)} → 最高 2；站点接入铁路网络${saveText}` : `交通等级 +1，支援能力 ${E.supAbility(G, id)} → 最高 2${saveText}`; cls = 'good'; }
     else if (type === 'fort' || type === 'fortress') {
       const lvl = type === 'fort' ? 1 : 2;
       const d0 = E.defensePower(G, id, G.level[id]).total, d1 = E.defensePower(G, id, lvl).total;
-      d = `${type === 'fort' ? '防御工事' : '要塞'}：当前防御 ${d0} → 建设后 ${d1}，占用 ${lvl} 容量，${type === 'fort' ? '与要塞互斥' : '与工事互斥'}${indSave ? `；工业 I 降低 ${indSave} 金` : ''}`;
+      d = `${type === 'fort' ? '防御工事' : '要塞'}：当前防御 ${d0} → 建设后 ${d1}，占用 ${lvl} 容量，${type === 'fort' ? '与要塞互斥' : '与工事互斥'}${saveText}`;
       if (d1 <= d0) { d += '（无收益）'; cls = 'bad'; disabled = true; } else cls = 'good';
     }
     else if (type === 'expand') { d = '占领该中立地区，防御等级 0' + (G.rules.city && G.rules.expandScale ? `（金币成本随领土增长：基础 1 + 领土/${G.rules.expandScale}）` : ''); cls = 'good'; }
@@ -643,7 +650,7 @@
   }
   function fillPresets() {
     const sel = $('#optPreset'); sel.innerHTML = '';
-    const keys = ['v24', 'v23', 'v22', 'v21', 'v20', 'v12', 'v11', 'v10'].filter((k) => E.PRESETS[k]);
+    const keys = ['v26', 'v24', 'v23', 'v22', 'v21', 'v20', 'v12', 'v11', 'v10'].filter((k) => E.PRESETS[k]);
     for (const k of keys) { const o = document.createElement('option'); o.value = k; o.textContent = E.PRESETS[k].label + (k === 'v21' ? '（推荐）' : ''); sel.appendChild(o); }
     sel.value = keys.includes('v21') ? 'v21' : keys[0];
     const upd = () => ($('#presetDesc').textContent = E.PRESETS[sel.value].desc);
@@ -844,7 +851,7 @@
   }
   function fillOnlinePresets() {
     const sel = $('#onlinePreset'); if (!sel) return;
-    const keys = ['v24', 'v23', 'v22', 'v21'].filter((k) => E.PRESETS[k]);
+    const keys = ['v26', 'v24', 'v23', 'v22', 'v21'].filter((k) => E.PRESETS[k]);
     sel.innerHTML = keys.map((k) => `<option value="${k}"${k === 'v21' ? ' selected' : ''}>${E.PRESETS[k].label}</option>`).join('');
   }
   function showOnlineHome() {
@@ -1069,6 +1076,7 @@
     <p><b>V2.2（工业预览）</b>：在 V2.1 基础上加入基础工业 I。I 不产生金币、不直接加攻防；I≥3 使工事/要塞/交通设施建设金币 -1，I=5 时 -2，且最低保留 1 金；不减少 AP。V2.2 可对己方补给城市进行工业化（2AP + 5/6/7 金，不占普通建设容量），上限 T1=1、T2=2、T3/T4=3。高经济城市产出封顶 2；暂不包含围困与贸易。</p>
     <p><b>V2.3（铁路预览）</b>：在 V2.2 基础上启用铁路网络与铁路支援；铁路不直接产金币、不替代补给，暂不包含区段损坏/抢修/扩建。</p>
     <p><b>V2.4（铁路抢修预览）</b>：在 V2.3 基础上，城市被攻占时经过该城的铁路区段会中断；控制该城可花 1 AP + 2 金抢修，但只修复两端都由己方控制且补给正常的区段。修复后恢复铁路支援。每地区每回合仍只能执行一次建设/抢修类行动，抢修不占普通建设容量。</p>
+    <p><b>V2.6（铁路网络预览）</b>：在 V2.4 基础上，己方铁路站点若沿连续、未中断、己方补给正常的铁路连接到一个己方工业中心（有效工业 I≥3 且有站点），该城建设工事/要塞/交通设施时获得 −1 金折扣；该折扣与工业折扣取最高值，不叠加。区段中断会切断网络。</p>
     <p class="rules-note">以上数值以当前默认的 V2.1 为准；若开局选择 V2.2/V2.3 预览，工业与铁路规则按所选版本执行；选择 V2.0 或 V1.x，战斗、城市与港口部分按所选版本执行。</p>`;
     $('#rulesModal').classList.remove('hidden');
   }
