@@ -178,7 +178,7 @@
           }
         }
         if (s.rules.railRepair) {
-          const down = E.railDownAt(s, id);
+          const down = E.railRepairableAt(s, id, p);
           if (down.length && !E.check(s, p, { type: 'repair', id })) {
             let v = 0.95 + (front ? 0.25 : 0) + (s.fac[id].tr ? 0.2 : 0) + Math.min(3, down.length) * 0.08;
             out.push({ a: { type: 'repair', id }, cost: 1, v });

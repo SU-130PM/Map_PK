@@ -100,7 +100,7 @@ function blank() {
   return {
     n: 0, firstWin: 0, secondWin: 0, draw: 0, rounds: 0,
     expand: 0, attack: 0, attackWin: 0, build: 0, industry: 0, scout: 0,
-    incomeTotal: 0, actions: 0, railBattles: 0, stations: 0, railGames: 0,
+    incomeTotal: 0, actions: 0, railBattles: 0, railDecisive: 0, stations: 0, railGames: 0,
     railDamage: 0, railRepair: 0,
     indSum: 0, indCities: 0, gamesWithIndustry: 0,
     winAttrs: { E: 0, I: 0, T: 0, L: 0, n: 0 },
@@ -130,6 +130,7 @@ function runVariant(variant) {
       agg.actions += st.expand + st.attack + st.build + st.scout;
       agg.incomeTotal += s.players[p].incomeTotal || 0;
       agg.railBattles += st.rail || 0;
+      agg.railDecisive += st.railDecisive || 0;
       agg.railDamage += st.railDamage || 0;
       agg.railRepair += st.railRepair || 0;
       for (const id of s.g.ids) if (s.owner[id] === p) agg.stations += (s.fac[id].tr || 0);
@@ -166,7 +167,7 @@ function statsLabel(variant, agg) {
   console.log(`先手 ${agg.firstWin} / 后手 ${agg.secondWin} / 平 ${agg.draw}  平均回合 ${(agg.rounds / n).toFixed(1)}`);
   console.log(`每方每局：扩张 ${per(agg.expand)}  建设 ${per(agg.build)}  工业化 ${per(agg.industry)}  进攻 ${per(agg.attack)}（成功 ${agg.attack ? pct(agg.attackWin / agg.attack) : '—'}）`);
   console.log(`铁路：参战 ${per(agg.railBattles)} 次/方  站点 ${per(agg.stations)} 个/方  对局 ${agg.railGames}/${agg.n}`);
-  console.log(`铁路战损 ${per(agg.railDamage)} 段/方  抢修 ${per(agg.railRepair)} 段/方`);
+  console.log(`铁路决胜 ${per(agg.railDecisive)} 次/方  战损 ${per(agg.railDamage)} 段/方  抢修 ${per(agg.railRepair)} 段/方`);
   console.log(`经济转化 R_e ≈ ${re.toFixed(2)}（行动/累计收入）  终局工业项目 ${agg.indSum}  有工业城市 ${agg.indCities}  出现工业的对局 ${agg.gamesWithIndustry}/${agg.n}`);
   console.log(`胜者属性 ${attr(agg.winAttrs)}   败者属性 ${attr(agg.loseAttrs)}`);
   console.log('结束方式', agg.reasons);

@@ -138,7 +138,7 @@
     return s;
   }
   function newStats(order) {
-    const one = () => ({ expand: 0, attack: 0, attackWin: 0, build: 0, scout: 0, idle: 0, industry: 0, rail: 0, railDamage: 0, railRepair: 0 });
+    const one = () => ({ expand: 0, attack: 0, attackWin: 0, build: 0, scout: 0, idle: 0, industry: 0, rail: 0, railDecisive: 0, railDamage: 0, railRepair: 0 });
     const out = {}; for (const p of (order || ['red', 'blue'])) out[p] = one(); return out;
   }
 
@@ -258,6 +258,10 @@
   function railDownAt(s, id) {
     return (s.g.railSegments || []).filter((seg) => (seg.from === id || seg.to === id) && railDamaged(s, seg.from, seg.to));
   }
+  /** 只有两端都由己方控制且补给正常的区段才允许抢修，避免修好铁路帮敌人。 */
+  function railRepairableAt(s, id, player) {
+    return railDownAt(s, id).filter((seg) => s.owner[seg.from] === player && s.owner[seg.to] === player && s.supplied[seg.from] && s.supplied[seg.to]);
+  }
   function damageRailAt(s, id) {
     if (!s.rules.railDamage) return [];
     const broken = [];
@@ -269,8 +273,8 @@
     }
     return broken;
   }
-  function repairRailAt(s, id) {
-    const fixed = railDownAt(s, id);
+  function repairRailAt(s, id, player) {
+    const fixed = railRepairableAt(s, id, player);
     for (const seg of fixed) delete s.railDown[railKey(seg.from, seg.to)];
     return fixed;
   }
@@ -479,7 +483,7 @@
         if (s.owner[id] !== p) return '只能抢修己方地区的铁路';
         if (!s.supplied[id]) return '孤立地区不能抢修铁路';
         if (s.builtRound[id] === s.round) return '该地区本回合已行动过';
-        if (!railDownAt(s, id).length) return '该地区周边没有中断的铁路';
+        if (!railRepairableAt(s, id, p).length) return '该地区周边没有可抢修的己方铁路（需两端均由己方控制且补给正常）';
         return null;
       }
       case 'industry': {
@@ -572,7 +576,7 @@
       addLog(s, `${PNAME[p]}在 ${r.short} 推进工业化 → ${s.fac[id].ind} 级。`, p);
       s.events.push({ type: 'industry', id, p });
     } else if (a.type === 'repair') {
-      const fixed = repairRailAt(s, id);
+      const fixed = repairRailAt(s, id, p);
       s.builtRound[id] = s.round; st.build++; st.railRepair += fixed.length;
       res.count = fixed.length;
       addLog(s, `${PNAME[p]}在 ${r.short} 抢修 ${fixed.length} 段铁路。`, p);
@@ -594,7 +598,10 @@
       if (atk.rail || def.rail) st.rail++;
       s.attackedRound[id] = s.round;
       const win = atk.total > def.total;
-      res.battle = { atk: atk.total, def: def.total, atkSupport: atk.support, atkRail: atk.rail || 0, atkNaval: atk.naval || 0, surround: atk.surround || 0, siege: atk.siege, defSupport: def.support, defRail: def.rail || 0, defNaval: def.naval || 0, terrain: def.terrain, level: def.level, win };
+      const winNoRail = (atk.total - (atk.rail || 0)) > (def.total - (def.rail || 0));
+      const railDecisive = !!(atk.rail || def.rail) && (winNoRail !== win);
+      if (railDecisive) st.railDecisive++;
+      res.battle = { atk: atk.total, def: def.total, atkSupport: atk.support, atkRail: atk.rail || 0, atkNaval: atk.naval || 0, surround: atk.surround || 0, siege: atk.siege, defSupport: def.support, defRail: def.rail || 0, defNaval: def.naval || 0, terrain: def.terrain, level: def.level, win, railDecisive };
       s.players[p].seen[id] = { level: s.level[id], round: s.round };
       const detail = s.rules.city
         ? `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.rail ? '（含铁路 '+atk.rail+'）' : ''}${atk.naval ? '（含海运 '+atk.naval+'）' : ''}${atk.surround ? '+包围' + atk.surround : ''}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${def.total}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level} + 支援 ${def.support}${def.rail ? '（含铁路 '+def.rail+'）' : ''}${def.naval ? '（含海运 '+def.naval+'）' : ''}${s.rules.cityDefBonusCap < 6 ? '，加成上限 +' + s.rules.cityDefBonusCap : ''}）`
@@ -786,7 +793,7 @@
 
   return {
     OPP, PNAME, TERRAIN_NAME, DIR_NAME, TRAIT_NAME, BASE_RULES, PRESETS, makeRules, buildGraph, newGame, clone, distance,
-    costOf, industryBonus, industryCap, railSupport, railKey, railDamaged, railDownAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
+    costOf, industryBonus, industryCap, railSupport, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, settle,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,

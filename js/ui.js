@@ -399,7 +399,10 @@
       h += `<span>铁路站点</span><span>${f.tr ? (f.tr >= 2 ? '区域交通枢纽（2 级）' : '铁路站点（1 级）') : '未建设（交通设施可接入铁路）'}</span>`;
       if (G.rules.railDamage) {
         const down = E.railDownAt(G, id);
-        if (down.length) h += `<span>铁路战损</span><span>${down.length} 段中断${G.rules.railRepair ? '（可在本站抢修）' : ''}</span>`;
+        if (down.length) {
+          const repairable = G.rules.railRepair && o ? E.railRepairableAt(G, id, o).length : 0;
+          h += `<span>铁路战损</span><span>${down.length} 段中断${G.rules.railRepair ? `（可抢修 ${repairable} 段）` : ''}</span>`;
+        }
       }
     }
     if (G.rules.industry) h += `<span>工业 I</span><span>${iEff}（基础 ${a.I} + 工业化 ${ind}）${iEff >= 3 ? '；军事/交通设施建设 -' + (iEff >= 5 ? 2 : 1) + ' 金' : ''}</span>`;
@@ -433,9 +436,9 @@
       cls = 'good';
     }
     else if (type === 'repair') {
-      const n = E.railDownAt(G, id).length;
-      d = `修复经过 ${RMAP[id].short} 的 ${n} 段中断铁路，恢复铁路支援；不占普通建设容量。`;
-      cls = 'good';
+      const n = E.railRepairableAt(G, id, p).length;
+      d = n ? `修复经过 ${RMAP[id].short} 的 ${n} 段中断铁路，恢复铁路支援；不占普通建设容量。` : '没有两端都由己方控制且补给正常的可抢修区段。';
+      cls = n ? 'good' : 'bad';
     }
     else if (type === 'transport') { d = G.rules.rail ? `建设铁路站点/区域枢纽，支援能力 ${E.supAbility(G, id)} → 最高 2；站点接入铁路网络${indSave ? `；工业 I 降低 ${indSave} 金` : ''}` : `交通等级 +1，支援能力 ${E.supAbility(G, id)} → 最高 2${indSave ? `；工业 I 降低 ${indSave} 金` : ''}`; cls = 'good'; }
     else if (type === 'fort' || type === 'fortress') {
@@ -1065,7 +1068,7 @@
     <p><b>V2.1（推荐）</b>：以上全部城市规则 + 港口/海运。<b>V2.0</b>：同样的城市规则，但关闭港口/海运，是港口更新前的版本。<b>V1.0</b>：A=3+支援，D=3+防御等级+地形+支援，无六维城市。<b>V1.1</b>：进攻方支援最多 3。<b>V1.2</b>：在 V1.1 上，后手首回合 +1 AP、落后 12 分以上 +1 AP。</p>
     <p><b>V2.2（工业预览）</b>：在 V2.1 基础上加入基础工业 I。I 不产生金币、不直接加攻防；I≥3 使工事/要塞/交通设施建设金币 -1，I=5 时 -2，且最低保留 1 金；不减少 AP。V2.2 可对己方补给城市进行工业化（2AP + 5/6/7 金，不占普通建设容量），上限 T1=1、T2=2、T3/T4=3。高经济城市产出封顶 2；暂不包含围困与贸易。</p>
     <p><b>V2.3（铁路预览）</b>：在 V2.2 基础上启用铁路网络与铁路支援；铁路不直接产金币、不替代补给，暂不包含区段损坏/抢修/扩建。</p>
-    <p><b>V2.4（铁路抢修预览）</b>：在 V2.3 基础上，城市被攻占时经过该城的铁路区段会中断；控制该城可花 1 AP + 2 金抢修，修复后恢复铁路支援。每地区每回合仍只能执行一次建设/抢修类行动，抢修不占普通建设容量。</p>
+    <p><b>V2.4（铁路抢修预览）</b>：在 V2.3 基础上，城市被攻占时经过该城的铁路区段会中断；控制该城可花 1 AP + 2 金抢修，但只修复两端都由己方控制且补给正常的区段。修复后恢复铁路支援。每地区每回合仍只能执行一次建设/抢修类行动，抢修不占普通建设容量。</p>
     <p class="rules-note">以上数值以当前默认的 V2.1 为准；若开局选择 V2.2/V2.3 预览，工业与铁路规则按所选版本执行；选择 V2.0 或 V1.x，战斗、城市与港口部分按所选版本执行。</p>`;
     $('#rulesModal').classList.remove('hidden');
   }
