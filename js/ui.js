@@ -122,7 +122,21 @@
     if (!graph.idSet.has(id)) h += '<span class="hint">不参与本局（岛屿/未开放）</span>';
     else {
       h += `${E.TERRAIN_NAME[r.terrain]} · ${ownerLabel(id)}`;
-      const lv = levelText(id); if (lv) h += ` · 防御 ${lv}`;
+      const lv = levelText(id); if (lv) h += ` · 防御等级 ${lv}`;
+      const owner = G.owner[id];
+      const mine = owner && ctrl[owner] === 'human' && (!online.active || owner === online.you);
+      if (mine) {
+        const dp = E.defensePower(G, id, G.level[id]);
+        let atk = 0, target = null;
+        for (const n of G.g.nb[id]) {
+          if (!G.owner[n] || G.owner[n] === owner) continue;
+          if (!E.hasSuppliedNeighbor(G, n, owner)) continue;
+          const ap = E.attackPower(G, owner, n);
+          if (ap.total > atk) { atk = ap.total; target = n; }
+        }
+        h += `<div class="tip-stat"><span>防御分</span><b>${dp.total}</b></div>`;
+        h += `<div class="tip-stat"><span>进攻分</span><b>${target ? atk : '—'}</b><small>${target ? '对 ' + RMAP[target].short : '无相邻敌城'}</small></div>`;
+      }
     }
     tip.innerHTML = h; tip.classList.remove('hidden');
     tip.style.left = Math.min(e.clientX - wrap.left + 14, wrap.width - 200) + 'px';
