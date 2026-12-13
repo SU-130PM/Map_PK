@@ -231,7 +231,8 @@
       ln.setAttribute('x2', b.lx); ln.setAttribute('y2', b.ly);
       const oa = G.owner[seg.from], ob = G.owner[seg.to];
       const own = oa && oa === ob ? ' rail-' + oa : '';
-      ln.setAttribute('class', `rail ${seg.category}${own}`);
+      const down = E.railDamaged(G, seg.from, seg.to) ? ' down' : '';
+      ln.setAttribute('class', `rail ${seg.category}${own}${down}`);
       ln.dataset.rail = seg.railwayId;
       layer.appendChild(ln);
     }
@@ -360,6 +361,7 @@
         h += '<div class="acts">';
         const types = !o ? ['expand'] : o === p ? (G.rules.city ? ['commerce', 'transport', 'fort', 'fortress'] : ['build']) : (openInfo() ? ['attack'] : ['attack', 'scout']);
         if (G.rules.industry && o === p) types.push('industry');
+        if (G.rules.railRepair && o === p) types.push('repair');
         for (const t of types) h += actButton(t, p, sel);
         if (G.rules.city && o === p) h += devButtons(p, sel);
         h += '</div>';
@@ -390,6 +392,10 @@
       const lines = (G.g.railways || []).filter((x) => x.cities.includes(id));
       if (lines.length) h += `<span>铁路</span><span>${lines.map((x) => x.name).join('、')}</span>`;
       h += `<span>铁路站点</span><span>${f.tr ? (f.tr >= 2 ? '区域交通枢纽（2 级）' : '铁路站点（1 级）') : '未建设（交通设施可接入铁路）'}</span>`;
+      if (G.rules.railDamage) {
+        const down = E.railDownAt(G, id);
+        if (down.length) h += `<span>铁路战损</span><span>${down.length} 段中断${G.rules.railRepair ? '（可在本站抢修）' : ''}</span>`;
+      }
     }
     if (G.rules.industry) h += `<span>工业 I</span><span>${iEff}（基础 ${a.I} + 工业化 ${ind}）${iEff >= 3 ? '；军事/交通设施建设 -' + (iEff >= 5 ? 2 : 1) + ' 金' : ''}</span>`;
     if (G.rules.industry) h += `<span>工业化</span><span>${ind} / ${iCap}（不占普通建设容量，每级 2AP + ${5 + ind}金）</span>`;
@@ -409,7 +415,7 @@
     const c = E.costOf(G, p, { type: 'develop', id }); const err = E.check(G, p, { type: 'develop', id });
     return `<div class="hint" style="margin-top:8px">选择发展方向（每地区仅一次，${c.ap} AP · ${c.gold} 金币）${err ? '：' + err : ''}</div><div class="devs">` + Object.keys(E.DIR_NAME).map((d) => `<button data-act="develop" data-dir="${d}" title="${DEV_TIP[d]}" ${err ? 'disabled' : ''}>${E.DIR_NAME[d]}</button>`).join('') + '</div>';
   }
-  const ACT_NAME = { expand: '扩张', attack: '进攻', build: '建设', scout: '侦察', commerce: '商业设施', transport: '交通设施', fort: '防御工事', fortress: '要塞', develop: '发展方向', industry: '工业化' };
+  const ACT_NAME = { expand: '扩张', attack: '进攻', build: '建设', scout: '侦察', commerce: '商业设施', transport: '交通设施', fort: '防御工事', fortress: '要塞', develop: '发展方向', industry: '工业化', repair: '抢修铁路' };
   function actButton(type, p, id) {
     const c = E.costOf(G, p, { type, id }); const err = E.check(G, p, { type, id });
     const indSave = c.industrySave || 0;
@@ -419,6 +425,11 @@
     else if (type === 'industry') {
       const ind = G.fac[id].ind || 0, eff = Math.min(5, (RMAP[id].attr.I || 0) + ind);
       d = `基础工业 I ${RMAP[id].attr.I}，当前 ${eff}；工业化 ${ind} → ${ind + 1}（上限 ${E.industryCap(G, id)}），不占普通建设容量。`;
+      cls = 'good';
+    }
+    else if (type === 'repair') {
+      const n = E.railDownAt(G, id).length;
+      d = `修复经过 ${RMAP[id].short} 的 ${n} 段中断铁路，恢复铁路支援；不占普通建设容量。`;
       cls = 'good';
     }
     else if (type === 'transport') { d = G.rules.rail ? `建设铁路站点/区域枢纽，支援能力 ${E.supAbility(G, id)} → 最高 2；站点接入铁路网络${indSave ? `；工业 I 降低 ${indSave} 金` : ''}` : `交通等级 +1，支援能力 ${E.supAbility(G, id)} → 最高 2${indSave ? `；工业 I 降低 ${indSave} 金` : ''}`; cls = 'good'; }
@@ -496,6 +507,7 @@
     if (r.type === 'expand') { flash(r.id, 'flash-capture'); toast(`${PN[p]}占领 ${nm}`, 'good'); }
     if (r.type === 'build') toast(`${nm} 防御等级 ${G.level[r.id]}`, 'good');
     if (['commerce', 'transport', 'fort', 'fortress'].includes(r.type)) toast(`${nm}：${ACT_NAME[r.type]}建成`, 'good');
+    if (r.type === 'repair') toast(`${nm}：抢修 ${r.count || 1} 段铁路`, 'good');
     if (r.type === 'develop') toast(`${nm} 发展方向：${E.DIR_NAME[G.fac[r.id].dir]}`, 'good');
     if (r.type === 'scout') toast(`${nm} 防御等级 ${r.level}`, '');
     if (r.type === 'attack') {
@@ -622,7 +634,7 @@
   }
   function fillPresets() {
     const sel = $('#optPreset'); sel.innerHTML = '';
-    const keys = ['v23', 'v22', 'v21', 'v20', 'v12', 'v11', 'v10'].filter((k) => E.PRESETS[k]);
+    const keys = ['v24', 'v23', 'v22', 'v21', 'v20', 'v12', 'v11', 'v10'].filter((k) => E.PRESETS[k]);
     for (const k of keys) { const o = document.createElement('option'); o.value = k; o.textContent = E.PRESETS[k].label + (k === 'v21' ? '（推荐）' : ''); sel.appendChild(o); }
     sel.value = keys.includes('v21') ? 'v21' : keys[0];
     const upd = () => ($('#presetDesc').textContent = E.PRESETS[sel.value].desc);
@@ -792,7 +804,7 @@
   function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   function fillOnlinePresets() {
     const sel = $('#onlinePreset'); if (!sel) return;
-    const keys = ['v23', 'v22', 'v21'].filter((k) => E.PRESETS[k]);
+    const keys = ['v24', 'v23', 'v22', 'v21'].filter((k) => E.PRESETS[k]);
     sel.innerHTML = keys.map((k) => `<option value="${k}"${k === 'v21' ? ' selected' : ''}>${E.PRESETS[k].label}</option>`).join('');
   }
   function showOnlineHome() {
@@ -1013,6 +1025,7 @@
     <p><b>V2.1（推荐）</b>：以上全部城市规则 + 港口/海运。<b>V2.0</b>：同样的城市规则，但关闭港口/海运，是港口更新前的版本。<b>V1.0</b>：A=3+支援，D=3+防御等级+地形+支援，无六维城市。<b>V1.1</b>：进攻方支援最多 3。<b>V1.2</b>：在 V1.1 上，后手首回合 +1 AP、落后 12 分以上 +1 AP。</p>
     <p><b>V2.2（工业预览）</b>：在 V2.1 基础上加入基础工业 I。I 不产生金币、不直接加攻防；I≥3 使工事/要塞/交通设施建设金币 -1，I=5 时 -2，且最低保留 1 金；不减少 AP。V2.2 可对己方补给城市进行工业化（2AP + 5/6/7 金，不占普通建设容量），上限 T1=1、T2=2、T3/T4=3。高经济城市产出封顶 2；暂不包含围困与贸易。</p>
     <p><b>V2.3（铁路预览）</b>：在 V2.2 基础上启用铁路网络与铁路支援；铁路不直接产金币、不替代补给，暂不包含区段损坏/抢修/扩建。</p>
+    <p><b>V2.4（铁路抢修预览）</b>：在 V2.3 基础上，城市被攻占时经过该城的铁路区段会中断；控制该城可花 1 AP + 2 金抢修，修复后恢复铁路支援。每地区每回合仍只能执行一次建设/抢修类行动，抢修不占普通建设容量。</p>
     <p class="rules-note">以上数值以当前默认的 V2.1 为准；若开局选择 V2.2/V2.3 预览，工业与铁路规则按所选版本执行；选择 V2.0 或 V1.x，战斗、城市与港口部分按所选版本执行。</p>`;
     $('#rulesModal').classList.remove('hidden');
   }

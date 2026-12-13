@@ -39,6 +39,7 @@
     provinceScoreCap: 0, regionScoreCap: 0, zoneCap: 0, strategicCap: 0, politicalS3: 1, politicalEvery: 1, politicalCap: 0,
     cityCost: { attack: { ap: 2, gold: 3 }, fort: { ap: 1, gold: 3 }, fortress: { ap: 2, gold: 7 }, commerce: { ap: 2, gold: 5 }, transport: { ap: 2, gold: 4 }, develop: { ap: 1, gold: 2 } },
     ports: false, industry: false, economyCap: false, rail: false,
+    railDamage: false, railRepair: false,
   };
   const V2_RULES = { city: true, capitalPool: false, expandScale: 8, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, regionScoreCap: 4, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 };
   const PRESETS = {
@@ -48,6 +49,7 @@
     v21: { label: 'V2.1 城市特色 + 港口', desc: '在 V2.0 城市规则基础上加入港口与海运：⚓ 枢纽港/区域港口提供跨海支援，跨海扩张费用减免；其余城市/区域规则不变。', rules: Object.assign({}, V2_RULES, { ports: true }) },
     v22: { label: 'V2.2 工业原型（预览）', desc: 'V2.1 基础上加入基础工业 I：I 不产生金币、不直接加攻防，只降低工事/要塞/交通设施的建设成本；同时高 E 城市产出封顶 2。默认仍推荐 V2.1，待模拟后再转正。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true }) },
     v23: { label: 'V2.3 铁路原型（预览）', desc: '在 V2.2 基础上加入真实铁路干线骨架：沿线城市可建铁路站点组织运输，连续己方铁路可为前线提供最多 +1 支援；铁路不替代普通补给，不直接产金币。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true }) },
+    v24: { label: 'V2.4 铁路抢修（预览）', desc: '在 V2.3 基础上加入铁路战损：城市被攻占时，经过该城的铁路区段会中断；控制城市可花 1 AP + 2 金抢修，修复后恢复铁路支援。默认仍推荐 V2.1。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true }) },
     v12: { label: 'V1.2 平衡修正', desc: 'V1.1 基础上再加两条：后手方第 1 回合多 1 AP（补偿先手节奏）；总积分落后对手 12 分以上的一方，行动阶段多 1 AP（反制滚雪球）。', rules: { atkSupportCap: 3, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 } },
   };
   function makeRules(presetKey) {
@@ -126,6 +128,7 @@
     const s = {
       g: graph, rules, phase: 'pick', first, second: order[1] || null, last: order[order.length - 1], order, current: first, pickIdx: 0,
       round: 1, owner: {}, level: {}, supplied: {}, claimed: {}, siege: {}, builtRound: {}, attackedRound: {}, fac: {}, zoneCtl: {}, stratPending: {}, polGain: {},
+      railDown: {},
       players: {}, lead: { who: null, count: 0 }, winner: null, reason: '', log: [], events: [], stats: newStats(order),
       mustChoose: null,
     };
@@ -135,7 +138,7 @@
     return s;
   }
   function newStats(order) {
-    const one = () => ({ expand: 0, attack: 0, attackWin: 0, build: 0, scout: 0, idle: 0, industry: 0, rail: 0 });
+    const one = () => ({ expand: 0, attack: 0, attackWin: 0, build: 0, scout: 0, idle: 0, industry: 0, rail: 0, railDamage: 0, railRepair: 0 });
     const out = {}; for (const p of (order || ['red', 'blue'])) out[p] = one(); return out;
   }
 
@@ -146,6 +149,7 @@
       owner: Object.assign({}, s.owner), level: Object.assign({}, s.level), supplied: Object.assign({}, s.supplied),
       claimed: Object.assign({}, s.claimed), siege: Object.assign({}, s.siege), builtRound: Object.assign({}, s.builtRound),
       attackedRound: Object.assign({}, s.attackedRound), fac: cloneFac(s.fac), zoneCtl, stratPending, polGain,
+      railDown: Object.assign({}, s.railDown),
       players, lead: Object.assign({}, s.lead), log: [], events: [], stats: newStats(s.order), _noLog: true,
     });
   }
@@ -248,14 +252,37 @@
     return { best, sea };
   }
   /** V2.3：连续己方铁路，把后方站点与目标前线的己方邻接城市连接起来，最多 +1 */
+  // V2.4：铁路区段战损。区段以两端城市排序后的字符串为键，状态随对局保存。
+  function railKey(a, b) { return a < b ? a + '|' + b : b + '|' + a; }
+  function railDamaged(s, a, b) { return !!(s.railDown && s.railDown[railKey(a, b)]); }
+  function railDownAt(s, id) {
+    return (s.g.railSegments || []).filter((seg) => (seg.from === id || seg.to === id) && railDamaged(s, seg.from, seg.to));
+  }
+  function damageRailAt(s, id) {
+    if (!s.rules.railDamage) return [];
+    const broken = [];
+    for (const seg of (s.g.railSegments || [])) {
+      if (seg.from !== id && seg.to !== id) continue;
+      const key = railKey(seg.from, seg.to);
+      if (s.railDown[key]) continue;
+      s.railDown[key] = { from: seg.from, to: seg.to, railwayId: seg.railwayId, round: s.round };
+      broken.push(seg);
+    }
+    return broken;
+  }
+  function repairRailAt(s, id) {
+    const fixed = railDownAt(s, id);
+    for (const seg of fixed) delete s.railDown[railKey(seg.from, seg.to)];
+    return fixed;
+  }
   function railSupport(s, target, player) {
     if (!s.rules.rail || !s.rules.city || !s.g.rail) return 0;
     const q = [];
     const seen = new Set();
     for (const n of s.g.land[target]) {
       if (s.owner[n] === player && s.supplied[n]) {
-        // 前线自身有站点，且接入一段己方铁路，也可组织铁路支援
-        if ((s.fac[n].tr || 0) >= 1 && s.g.rail[n].some((x) => s.owner[x] === player && s.supplied[x])) return 1;
+        // 前线自身有站点，且接入一段未中断的己方铁路，也可组织铁路支援
+        if ((s.fac[n].tr || 0) >= 1 && s.g.rail[n].some((x) => s.owner[x] === player && s.supplied[x] && !railDamaged(s, n, x))) return 1;
         q.push({ id: n, d: 0 }); seen.add(n);
       }
     }
@@ -266,6 +293,7 @@
       for (const n of s.g.rail[cur.id]) {
         if (seen.has(n)) continue;
         if (s.owner[n] !== player || !s.supplied[n]) continue;
+        if (railDamaged(s, cur.id, n)) continue;
         seen.add(n); q.push({ id: n, d: cur.d + 1 });
       }
     }
@@ -290,6 +318,10 @@
     if (t === 'industry') {
       if (!s.rules.industry || !s.rules.city || !a.id || !s.fac[a.id]) return null;
       return { ap: 2, gold: 5 + (s.fac[a.id].ind || 0), industrySave: 0 };
+    }
+    if (t === 'repair') {
+      if (!s.rules.railRepair || !s.rules.city) return null;
+      return { ap: 1, gold: 2 };
     }
     const base = (s.rules.city && s.rules.cityCost[t]) || s.rules.cost[t];
     if (!base) return null;
@@ -443,6 +475,14 @@
       case 'scout':
         if (!s.owner[id] || s.owner[id] === p) return '只能侦察敌方地区';
         return null;
+      case 'repair': {
+        if (!s.rules.railRepair) return '该版本未启用铁路抢修';
+        if (s.owner[id] !== p) return '只能抢修己方地区的铁路';
+        if (!s.supplied[id]) return '孤立地区不能抢修铁路';
+        if (s.builtRound[id] === s.round) return '该地区本回合已行动过';
+        if (!railDownAt(s, id).length) return '该地区周边没有中断的铁路';
+        return null;
+      }
       case 'industry': {
         if (!s.rules.industry) return '该版本未启用工业';
         if (s.owner[id] !== p) return '只能建设己方地区';
@@ -532,6 +572,12 @@
       s.builtRound[id] = s.round; st.build++; st.industry++;
       addLog(s, `${PNAME[p]}在 ${r.short} 推进工业化 → ${s.fac[id].ind} 级。`, p);
       s.events.push({ type: 'industry', id, p });
+    } else if (a.type === 'repair') {
+      const fixed = repairRailAt(s, id);
+      s.builtRound[id] = s.round; st.build++; st.railRepair += fixed.length;
+      res.count = fixed.length;
+      addLog(s, `${PNAME[p]}在 ${r.short} 抢修 ${fixed.length} 段铁路。`, p);
+      s.events.push({ type: 'repair', id, p, count: fixed.length });
     } else if (a.type === 'build') {
       s.level[id]++; s.builtRound[id] = s.round; st.build++;
       addLog(s, `${PNAME[p]}建设了 ${r.short}，防御等级 → ${s.level[id]}。`, p);
@@ -558,6 +604,11 @@
         st.attackWin++;
         const wasCapital = s.players[defender].capital === id;
         s.owner[id] = p; s.level[id] = Math.max(0, s.level[id] - 1);
+        const brokenRail = damageRailAt(s, id);
+        if (brokenRail.length) {
+          st.railDamage += brokenRail.length;
+          addLog(s, `${PNAME[p]}攻占 ${r.short}，${brokenRail.length} 段铁路因战损中断。`, p);
+        }
         delete s.siege[id];
         s.players[p].seen[id] = { level: s.level[id], round: s.round };
         addLog(s, `${PNAME[p]}进攻 ${r.short} 成功！`);
@@ -736,7 +787,7 @@
 
   return {
     OPP, PNAME, TERRAIN_NAME, DIR_NAME, TRAIT_NAME, BASE_RULES, PRESETS, makeRules, buildGraph, newGame, clone, distance,
-    costOf, industryBonus, industryCap, railSupport, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
+    costOf, industryBonus, industryCap, railSupport, railKey, railDamaged, railDownAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, settle,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,
