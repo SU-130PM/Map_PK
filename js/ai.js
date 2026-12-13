@@ -169,11 +169,13 @@
           const nbOwn = s.g.land[id].filter((n) => s.owner[n] === p).length;
           const cur = E.supAbility(s, id);
           const hasRail = s.rules.rail && (s.g.rail[id] || []).length > 0;
+          const naturalStation = s.rules.rail && E.isRailStation(s, id);
           if (cur < 2 || hasRail) {
             const nearFront = s.g.land[id].some((n) => s.owner[n] === p && E.isFrontier(s, n));
             let v = (0.42 + (front ? 0.75 : 0) + (nearFront ? 0.45 : 0) + nbOwn * 0.08 + (cur === 0 ? 0.15 : 0)) * st.tr;
             if (cur >= 2) v *= 0.65; // 只为铁路站点价值
             if (hasRail) v += 0.35 + (nearFront ? 0.20 : 0);
+            if (naturalStation && cur >= 2) v *= 0.55; // 天然站已接入，升级只买区域光环
             out.push({ a: { type: 'transport', id }, cost: 2, v: v + (hor > 8 ? 0.05 : 0) });
           }
         }

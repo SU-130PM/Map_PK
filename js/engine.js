@@ -208,7 +208,7 @@
   function effE(s, id) { return Math.min(5, info(s, id).attr.E + (s.fac[id].dir === 'econ' ? 1 : 0)); }
   function tBase(t) { return t <= 1 ? 0 : t <= 3 ? 1 : 2; }
   function hubAura(s, id, p) {
-    for (const n of s.g.land[id]) if (s.owner[n] === p && s.supplied[n] && hasTrait(s, n, 'hub')) return 1;
+    for (const n of s.g.land[id]) if (s.owner[n] === p && s.supplied[n] && (hasTrait(s, n, 'hub') || (s.rules.rail && (s.fac[n].tr || 0) >= 2))) return 1;
     return 0;
   }
   /** 己方补给正常地区可提供的邻接支援（0~2） */
@@ -251,11 +251,11 @@
   function railNetworkCenter(s, id) {
     if (!s.rules.railNetwork || !s.rules.rail || !s.rules.city) return null;
     const p = s.owner[id];
-    if (!p || !s.supplied[id] || (s.fac[id].tr || 0) < 1) return null;
+    if (!p || !s.supplied[id] || !isRailStation(s, id)) return null;
     const q = [id], seen = { [id]: true };
     while (q.length) {
       const cur = q.shift();
-      if ((s.fac[cur].tr || 0) >= 1 && effI(s, cur) >= 3) return cur;
+      if (isRailStation(s, cur) && effI(s, cur) >= 3) return cur;
       for (const n of (s.g.rail[cur] || [])) {
         if (seen[n]) continue;
         if (s.owner[n] !== p || !s.supplied[n]) continue;
@@ -282,6 +282,10 @@
   // V2.4：铁路区段战损。区段以两端城市排序后的字符串为键，状态随对局保存。
   function railKey(a, b) { return a < b ? a + '|' + b : b + '|' + a; }
   function railDamaged(s, a, b) { return !!(s.railDown && s.railDown[railKey(a, b)]); }
+  /** 天然枢纽必须实际位于既有铁路线上，才视为 1 级站点；避免无铁路城市白拿资格。 */
+  function isRailStation(s, id) {
+    return ((s.fac[id] && s.fac[id].tr) || 0) >= 1 || (hasTrait(s, id, 'hub') && (s.g.rail[id] || []).length > 0);
+  }
   function railDownAt(s, id) {
     return (s.g.railSegments || []).filter((seg) => (seg.from === id || seg.to === id) && railDamaged(s, seg.from, seg.to));
   }
@@ -311,15 +315,15 @@
     const seen = new Set();
     for (const n of s.g.land[target]) {
       if (s.owner[n] === player && s.supplied[n]) {
-        // 前线自身有站点，且接入一段未中断的己方铁路，也可组织铁路支援
-        if ((s.fac[n].tr || 0) >= 1 && s.g.rail[n].some((x) => s.owner[x] === player && s.supplied[x] && !railDamaged(s, n, x))) return 1;
+        // 前线自身有站点或天然枢纽，且接入一段未中断的己方铁路，也可组织铁路支援
+        if (isRailStation(s, n) && s.g.rail[n].some((x) => s.owner[x] === player && s.supplied[x] && !railDamaged(s, n, x))) return 1;
         q.push({ id: n, d: 0 }); seen.add(n);
       }
     }
     if (!q.length) return 0;
     while (q.length) {
       const cur = q.shift();
-      if (cur.d > 0 && (s.fac[cur.id].tr || 0) >= 1) return 1;
+      if (cur.d > 0 && isRailStation(s, cur.id)) return 1;
       for (const n of s.g.rail[cur.id]) {
         if (seen.has(n)) continue;
         if (s.owner[n] !== player || !s.supplied[n]) continue;
@@ -822,7 +826,7 @@
 
   return {
     OPP, PNAME, TERRAIN_NAME, DIR_NAME, TRAIT_NAME, BASE_RULES, PRESETS, makeRules, buildGraph, newGame, clone, distance,
-    costOf, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, railSupport, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
+    costOf, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, railSupport, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, settle,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,
