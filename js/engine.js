@@ -382,7 +382,7 @@
     if (s.rules.city) {
       const o = s.owner[id]; const land = o && s.supplied[id] ? Math.min(2, cityTSupport(s, id, o)) : 0;
       const pa = o && s.supplied[id] ? portAssist(s, id, o) : { best: 0, sea: false };
-      const naval = navalSupport(pa);
+      const naval = pa.sea && o && seaOnly(s, id, o) ? navalSupport(pa) : 0;
       const rail = o && s.supplied[id] ? railSupport(s, id, o) : 0;
       const sup = Math.min(2, land + naval + rail);
       const db = o && !s.supplied[id] ? Math.max(0, level - 1) : level;
@@ -403,7 +403,8 @@
   function attackPower(s, p, id) {
     if (s.rules.city) {
       const land = cityTSupport(s, id, p);
-      const pa = portAssist(s, id, p); const naval = navalSupport(pa);
+      const pa = portAssist(s, id, p);
+      const naval = pa.sea && seaOnly(s, id, p) ? navalSupport(pa) : 0;
       const rail = railSupport(s, id, p);
       const t = Math.min(3, land + naval + rail);
       let surround = 0;
@@ -580,7 +581,7 @@
     if (s.rules.city && (a.type === 'expand' || a.type === 'attack')) {
       const pa = portAssist(s, id, p);
       const pl = s.players[p];
-      if (paidGold > 0 && pa.sea && pa.best === 1 && pl.seaRefundRound !== s.round) {
+      if (paidGold > 0 && pa.sea && pa.best === 1 && seaOnly(s, id, p) && pl.seaRefundRound !== s.round) {
         pl.gold = Math.min(s.rules.goldCap, pl.gold + 1);
         pl.seaRefundRound = s.round;
         addLog(s, '枢纽港海运补贴：本次跨海行动返还 1 金币。', p);
