@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 山河对弈 · 规则引擎（纯逻辑，无 DOM，可在浏览器与 Node 中运行）
  * 地图颜色只是游戏状态的渲染结果，所有规则判断都在这里。
  */
@@ -62,7 +62,7 @@
       cityDefBase: 4, cityDefenseLayers: true, fortUpgrade: true, mobilize: true, industrySiege: true,
       citySurround: true, citySurroundMin: 3, citySurroundBonus: 1,
       attackFree: true, attackOnce: true,
-      cityIncomeCap: 12, goldCap: 20, startGold: 6,
+      cityIncomeCap: 12, goldCap: 25, startGold: 6,
       industryBaseCost: 6, railRepairCost: { ap: 1, gold: 3 }, mobilizeCost: 4,
       cityCost: { attack: { ap: 2, gold: 4 }, fort: { ap: 1, gold: 4 }, fortress: { ap: 2, gold: 8 }, commerce: { ap: 2, gold: 6 }, transport: { ap: 2, gold: 5 }, develop: { ap: 1, gold: 2 } },
     }) },
@@ -71,7 +71,7 @@
       cityDefBase: 4, cityDefenseLayers: true, fortUpgrade: true, mobilize: true, industrySiege: true,
       citySurround: true, citySurroundMin: 3, citySurroundBonus: 1,
       attackFree: true, attackOnce: true,
-      cityIncomeCap: 12, goldCap: 20, startGold: 6,
+      cityIncomeCap: 12, goldCap: 25, startGold: 6,
       industryBaseCost: 6, railRepairCost: { ap: 1, gold: 3 }, mobilizeCost: 4,
       isolatedDefensePenalty: 1, isolationKeepsFort: true, persistentIsolation: true, isolatedPersistentPenalty: 1,
       supplySiege: true, siegeBonusCap: 3,
@@ -974,5 +974,6 @@
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,
   };
 });
+
 
 

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * V2.8 规则单元测试：node scripts/test-v28.mjs
  */
 import fs from 'node:fs';
@@ -105,7 +105,7 @@ function game(preset = 'v28') {
 // 6. V2.8 经济参数与成本
 {
   const s = game();
-  ok(s.rules.goldCap === 20, 'V2.8 金币上限20');
+  ok(s.rules.goldCap === 25, 'V2.8 金币上限25');
   ok(s.rules.cityIncomeCap === 12, 'V2.8 收入上限12');
   ok(E.costOf(s, 'red', { type: 'attack', id: '130600' }).gold === 4, 'V2.8 进攻应4金');
   ok(E.costOf(s, 'red', { type: 'fort', id: '110000' }).gold === 3, 'V2.8 工事4金，北京 I3 折扣后3金');
@@ -158,3 +158,4 @@ function game(preset = 'v28') {
 }
 
 console.log(`V2.8 unit tests passed: ${passed}`);
+
