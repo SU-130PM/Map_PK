@@ -40,6 +40,8 @@
     cityCost: { attack: { ap: 2, gold: 3 }, fort: { ap: 1, gold: 3 }, fortress: { ap: 2, gold: 7 }, commerce: { ap: 2, gold: 5 }, transport: { ap: 2, gold: 4 }, develop: { ap: 1, gold: 2 } },
     ports: false, industry: false, economyCap: false, rail: false,
     railDamage: false, railRepair: false, railNetwork: false, marketNetwork: false,
+    cityDefenseLayers: false, fortUpgrade: false, mobilize: false, industrySiege: false,
+    industryBaseCost: 5, railRepairCost: { ap: 1, gold: 2 }, mobilizeCost: 4,
   };
   const V2_RULES = { city: true, capitalPool: false, expandScale: 8, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, regionScoreCap: 4, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 };
   const PRESETS = {
@@ -52,6 +54,14 @@
     v24: { label: 'V2.4 铁路抢修（预览）', desc: '在 V2.3 基础上加入铁路战损：城市被攻占时，经过该城的铁路区段会中断；控制城市可花 1 AP + 2 金抢修，修复后恢复铁路支援。默认推荐 V2.6。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true }) },
     v26: { label: 'V2.6 铁路网络（预览）', desc: '在 V2.4 基础上加入轻量铁路工业网络：己方铁路站点连接到同一网络中的己方工业中心（有效 I≥3）时，工事/要塞/交通建设获得 -1 金折扣；与工业折扣取最高值，不叠加。区段中断会切断网络。当前默认推荐 V2.6。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true }) },
     v27: { label: 'V2.7 市场网络（预览）', desc: '在 V2.6 基础上加入只读市场接入识别：工业中心可通过连续己方铁路连接商业市场节点；当前只显示接入状态，不增加金币、AP 或战斗数值。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true, marketNetwork: true }) },
+    v28: { label: 'V2.8 平衡修正（预览）', desc: '在 V2.6 基础上重做防御分层、工事升级要塞、工业围攻抵抗、金币收支与战备动员；不作为默认规则，先跑 V2.6 / V2.8-A/B/C 对照。', rules: Object.assign({}, V2_RULES, {
+      ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true,
+      cityDefBase: 4, cityDefenseLayers: true, fortUpgrade: true, mobilize: true, industrySiege: true,
+      citySurround: true, citySurroundMin: 3, citySurroundBonus: 1,
+      cityIncomeCap: 12, goldCap: 20, startGold: 6,
+      industryBaseCost: 6, railRepairCost: { ap: 1, gold: 3 }, mobilizeCost: 4,
+      cityCost: { attack: { ap: 2, gold: 4 }, fort: { ap: 1, gold: 4 }, fortress: { ap: 2, gold: 8 }, commerce: { ap: 2, gold: 6 }, transport: { ap: 2, gold: 5 }, develop: { ap: 1, gold: 2 } },
+    }) },
     v12: { label: 'V1.2 平衡修正', desc: 'V1.1 基础上再加两条：后手方第 1 回合多 1 AP（补偿先手节奏）；总积分落后对手 12 分以上的一方，行动阶段多 1 AP（反制滚雪球）。', rules: { atkSupportCap: 3, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 } },
   };
   function makeRules(presetKey) {
@@ -117,7 +127,7 @@
   }
 
   // ------------------------------------------------------------------ 状态
-  function newPlayer() { return { capital: null, gold: 0, ap: 0, s2: 0, s3: 0, pendingCapital: false, seen: {}, controlled: [], income: 0, incomeTotal: 0, seaRefundRound: 0 }; }
+  function newPlayer() { return { capital: null, gold: 0, ap: 0, s2: 0, s3: 0, pendingCapital: false, seen: {}, controlled: [], income: 0, incomeTotal: 0, seaRefundRound: 0, mobilizedRound: 0 }; }
 
   function newGame(graph, options) {
     options = options || {};
@@ -130,7 +140,7 @@
     const s = {
       g: graph, rules, phase: 'pick', first, second: order[1] || null, last: order[order.length - 1], order, current: first, pickIdx: 0,
       round: 1, owner: {}, level: {}, supplied: {}, claimed: {}, siege: {}, builtRound: {}, attackedRound: {}, fac: {}, zoneCtl: {}, stratPending: {}, polGain: {},
-      railDown: {},
+      railDown: {}, mobilized: {},
       players: {}, lead: { who: null, count: 0 }, winner: null, reason: '', log: [], events: [], stats: newStats(order),
       mustChoose: null,
     };
@@ -140,7 +150,8 @@
     return s;
   }
   function newStats(order) {
-    const one = () => ({ expand: 0, attack: 0, attackWin: 0, build: 0, scout: 0, idle: 0, industry: 0, rail: 0, railDecisive: 0, railDamage: 0, railRepair: 0, railDiscount: 0 });
+    const one = () => ({ expand: 0, attack: 0, attackWin: 0, build: 0, scout: 0, idle: 0, industry: 0, rail: 0, railDecisive: 0, railDamage: 0, railRepair: 0, railDiscount: 0,
+      industryCost: 0, industryDiscountSaved: 0, industrySiegeResisted: 0, industryThreshold3: 0, industryThreshold5: 0, mobilize: 0, mobilizedBlocked: 0 });
     const out = {}; for (const p of (order || ['red', 'blue'])) out[p] = one(); return out;
   }
 
@@ -152,6 +163,7 @@
       claimed: Object.assign({}, s.claimed), siege: Object.assign({}, s.siege), builtRound: Object.assign({}, s.builtRound),
       attackedRound: Object.assign({}, s.attackedRound), fac: cloneFac(s.fac), zoneCtl, stratPending, polGain,
       railDown: Object.assign({}, s.railDown),
+      mobilized: Object.assign({}, s.mobilized),
       players, lead: Object.assign({}, s.lead), log: [], events: [], stats: newStats(s.order), _noLog: true,
     });
   }
@@ -378,14 +390,19 @@
     const t = a.type;
     if (t === 'industry') {
       if (!s.rules.industry || !s.rules.city || !a.id || !s.fac[a.id]) return null;
-      return { ap: 2, gold: 5 + (s.fac[a.id].ind || 0), industrySave: 0 };
+      return { ap: 2, gold: (s.rules.industryBaseCost || 5) + (s.fac[a.id].ind || 0), industrySave: 0 };
     }
     if (t === 'repair') {
       if (!s.rules.railRepair || !s.rules.city) return null;
-      return { ap: 1, gold: 2 };
+      return { ap: (s.rules.railRepairCost && s.rules.railRepairCost.ap) || 1, gold: (s.rules.railRepairCost && s.rules.railRepairCost.gold) || 2 };
+    }
+    if (t === 'mobilize') {
+      if (!s.rules.mobilize || !s.rules.city || !a.id) return null;
+      return { ap: 0, gold: s.rules.mobilizeCost || 4 };
     }
     const base = (s.rules.city && s.rules.cityCost[t]) || s.rules.cost[t];
     if (!base) return null;
+    if (t === 'fortress' && s.rules.fortUpgrade && a.id && s.level[a.id] === 1) return { ap: 1, gold: 5, upgrade: true };
     let gold = base.gold; const ap = base.ap;
     if (!s.rules.city) return base;
     const id = a.id; const dir = id && s.fac[id] ? s.fac[id].dir : null;
@@ -415,6 +432,11 @@
       const db = o && !s.supplied[id] ? Math.max(0, level - 1) : level;
       const dt = naturalDef(s, id);
       const barrier = o && s.supplied[id] && hasTrait(s, id, 'barrier') ? 1 : 0;
+      if (s.rules.cityDefenseLayers) {
+        const mob = o && s.mobilized[id] && s.mobilized[id].player === o && s.mobilized[id].round === s.round ? 1 : 0;
+        const total = s.rules.cityDefBase + dt + barrier + db + sup + mob;
+        return { total, level: db, terrain: dt, barrier, support: sup, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, bonus: total - s.rules.cityDefBase, mobilized: mob };
+      }
       const bonus = Math.min(s.rules.cityDefBonusCap, dt + barrier + db + sup);
       return { total: s.rules.cityDefBase + bonus, level: db, terrain: dt, barrier, support: sup, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, bonus };
     }
@@ -437,8 +459,11 @@
       let surround = 0;
       if (s.rules.citySurround) { const n = surroundCount(s, p, id); surround = n >= 5 ? 2 : n >= s.rules.citySurroundMin ? 1 : 0; surround *= s.rules.citySurroundBonus; }
       const sg = s.siege[id];
-      const siege = s.rules.siege && sg && sg.by === p && sg.round < s.round ? s.rules.siegeBonus : 0;
-      return { total: s.rules.cityAtkBase + t + surround + siege, support: t, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, surround, siege };
+      const rawSiege = s.rules.siege && sg && sg.by === p && sg.round < s.round ? s.rules.siegeBonus : 0;
+      const defender = s.owner[id];
+      const siegeResisted = s.rules.industrySiege && defender && s.supplied[id] && s.level[id] > 0 && effI(s, id) >= 3 ? Math.min(1, rawSiege) : 0;
+      const siege = rawSiege - siegeResisted;
+      return { total: s.rules.cityAtkBase + t + surround + siege, support: t, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, surround, siege, rawSiege, siegeResisted };
     }
     const sup = supportCount(s, id, p, s.rules.atkSupportCap);
     const sg = s.siege[id];
@@ -450,7 +475,7 @@
     const kn = useTrue ? { level: s.level[id], exact: true } : knownLevel(s, p, id);
     const a = attackPower(s, p, id);
     const d = defensePower(s, id, kn.level);
-    return { atk: a.total, def: d.total, atkSupport: a.support, atkNaval: a.naval || 0, atkRail: a.rail || 0, defSupport: d.support, defNaval: d.naval || 0, defRail: d.rail || 0, sea: !!a.sea, surround: a.surround || 0, siege: a.siege, terrain: d.terrain, barrier: d.barrier || 0, level: kn.level, exact: !!kn.exact, win: a.total > d.total };
+    return { atk: a.total, def: d.total, atkSupport: a.support, atkNaval: a.naval || 0, atkRail: a.rail || 0, atkSiege: a.siege || 0, atkSiegeResisted: a.siegeResisted || 0, defSupport: d.support, defNaval: d.naval || 0, defRail: d.rail || 0, sea: !!a.sea, surround: a.surround || 0, siege: a.siege, terrain: d.terrain, barrier: d.barrier || 0, level: kn.level, exact: !!kn.exact, win: a.total > d.total };
   }
 
   // ------------------------------------------------------------------ 首都选择
@@ -486,6 +511,7 @@
     addLog(s, `第 1 回合开始，${PNAME[s.current]}行动。`);
   }
   function beginPhase(s) {
+    for (const id in s.mobilized) if (s.mobilized[id].round < s.round) delete s.mobilized[id];
     const pl = s.players[s.current];
     pl.ap = s.rules.ap;
     if (s.round === 1 && s.current === s.last) pl.ap += s.rules.secondMoverAp;
@@ -546,6 +572,14 @@
         if (!railRepairableAt(s, id, p).length) return '该地区周边没有可抢修的己方铁路（需两端均由己方控制且补给正常）';
         return null;
       }
+      case 'mobilize': {
+        if (!s.rules.mobilize) return '该版本未启用战备动员';
+        if (s.owner[id] !== p) return '只能动员己方地区';
+        if (!s.supplied[id]) return '孤立地区不能动员';
+        if (s.players[p].mobilizedRound === s.round) return '本回合已经动员过一次';
+        if (!s.g.land[id].some((n) => s.owner[n] && s.owner[n] !== p)) return '只能动员与敌方陆路相邻的前线城市';
+        return null;
+      }
       case 'industry': {
         if (!s.rules.industry) return '该版本未启用工业';
         if (s.owner[id] !== p) return '只能建设己方地区';
@@ -563,8 +597,10 @@
         if (s.builtRound[id] === s.round) return '该地区本回合已建设过';
         if (t === 'commerce' && f.com) return '商业设施每地区最多 1 个';
         if (t === 'transport' && f.tr >= 2) return '交通设施已达上限（2 级）';
-        if ((t === 'fort' || t === 'fortress') && s.level[id] > 0) return '防御工事与要塞互斥，已有防御设施';
-        const need = t === 'fortress' ? 2 : 1;
+        if (t === 'fort' && s.level[id] > 0) return '已有防御设施，不能重复建设工事';
+        if (t === 'fortress' && s.level[id] >= 2) return '要塞已达上限';
+        if (t === 'fortress' && s.level[id] === 1 && !s.rules.fortUpgrade) return '防御工事与要塞互斥，已有防御设施';
+        const need = t === 'fortress' ? (s.level[id] === 1 ? 1 : 2) : 1;
         if (capacityUsed(s, id) + need > cap) return `建设容量不足（该地区 ${cap}，已用 ${capacityUsed(s, id)}，需要 ${need}）`;
         return null;
       }
@@ -574,7 +610,10 @@
 
   function spend(s, p, a) {
     const c = costOf(s, p, a); const pl = s.players[p];
-    if (c.railSave && c.railSave > (c.industrySave || 0)) s.stats[p].railDiscount++;
+    const st = s.stats[p];
+    if (a.type === 'industry') st.industryCost += c.gold;
+    if (c.industrySave && ['fort', 'fortress', 'transport'].includes(a.type)) st.industryDiscountSaved += c.industrySave;
+    if (c.railSave && c.railSave > (c.industrySave || 0)) st.railDiscount++;
     pl.ap -= c.ap; pl.gold -= c.gold;
   }
   function award(s, p, id) {
@@ -631,9 +670,19 @@
     } else if (a.type === 'develop') {
       s.fac[id].dir = a.dir || 'balanced'; st.build++;
       addLog(s, `${PNAME[p]}确定 ${r.short} 的发展方向：${DIR_NAME[s.fac[id].dir]}。`);
+    } else if (a.type === 'mobilize') {
+      s.mobilized[id] = { player: p, round: s.round };
+      s.players[p].mobilizedRound = s.round;
+      st.mobilize++;
+      addLog(s, `${PNAME[p]}在 ${r.short} 进行战备动员：本回合防御 +1。`, p);
+      s.events.push({ type: 'mobilize', id, p });
     } else if (a.type === 'industry') {
+      const oldEff = effI(s, id);
       s.fac[id].ind = (s.fac[id].ind || 0) + 1;
+      const newEff = effI(s, id);
       s.builtRound[id] = s.round; st.build++; st.industry++;
+      if (oldEff < 3 && newEff >= 3) st.industryThreshold3++;
+      if (oldEff < 5 && newEff >= 5) st.industryThreshold5++;
       addLog(s, `${PNAME[p]}在 ${r.short} 推进工业化 → ${s.fac[id].ind} 级。`, p);
       s.events.push({ type: 'industry', id, p });
     } else if (a.type === 'repair') {
@@ -662,15 +711,19 @@
       const winNoRail = (atk.total - (atk.rail || 0)) > (def.total - (def.rail || 0));
       const railDecisive = !!(atk.rail || def.rail) && (winNoRail !== win);
       if (railDecisive) st.railDecisive++;
-      res.battle = { atk: atk.total, def: def.total, atkSupport: atk.support, atkRail: atk.rail || 0, atkNaval: atk.naval || 0, surround: atk.surround || 0, siege: atk.siege, defSupport: def.support, defRail: def.rail || 0, defNaval: def.naval || 0, terrain: def.terrain, level: def.level, win, railDecisive };
+      if (atk.siegeResisted) st.industrySiegeResisted++;
+      res.battle = { atk: atk.total, def: def.total, atkSupport: atk.support, atkRail: atk.rail || 0, atkNaval: atk.naval || 0, surround: atk.surround || 0, siege: atk.siege, siegeResisted: atk.siegeResisted || 0, defSupport: def.support, defRail: def.rail || 0, defNaval: def.naval || 0, terrain: def.terrain, level: def.level, win, railDecisive };
       s.players[p].seen[id] = { level: s.level[id], round: s.round };
       const detail = s.rules.city
-        ? `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.rail ? '（含铁路 '+atk.rail+'）' : ''}${atk.naval ? '（含海运 '+atk.naval+'）' : ''}${atk.surround ? '+包围' + atk.surround : ''}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${def.total}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level} + 支援 ${def.support}${def.rail ? '（含铁路 '+def.rail+'）' : ''}${def.naval ? '（含海运 '+def.naval+'）' : ''}${s.rules.cityDefBonusCap < 6 ? '，加成上限 +' + s.rules.cityDefBonusCap : ''}）`
+        ? (s.rules.cityDefenseLayers
+          ? `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.rail ? '（含铁路 '+atk.rail+'）' : ''}${atk.naval ? '（含海运 '+atk.naval+'）' : ''}${atk.surround ? '+包围' + atk.surround : ''}${atk.siege ? '+围攻' + atk.siege : ''}${atk.siegeResisted ? '（工业抵抗 '+atk.siegeResisted+'）' : ''}） vs 防御 ${def.total}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level} + 支援 ${def.support}${def.mobilized ? ' + 动员 ' + def.mobilized : ''}）`
+          : `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.rail ? '（含铁路 '+atk.rail+'）' : ''}${atk.naval ? '（含海运 '+atk.naval+'）' : ''}${atk.surround ? '+包围' + atk.surround : ''}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${def.total}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level} + 支援 ${def.support}${def.rail ? '（含铁路 '+def.rail+'）' : ''}${def.naval ? '（含海运 '+def.naval+'）' : ''}${s.rules.cityDefBonusCap < 6 ? '，加成上限 +' + s.rules.cityDefBonusCap : ''}）`)
         : `攻击 ${atk.total}（基础${s.rules.baseAtk}+支援${atk.support}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${def.total}（基础${s.rules.baseDef}+等级${def.level}+地形${def.terrain}+支援${def.support}）`;
       if (win) {
         st.attackWin++;
         const wasCapital = s.players[defender].capital === id;
         s.owner[id] = p; s.level[id] = Math.max(0, s.level[id] - 1);
+        delete s.mobilized[id];
         const brokenRail = damageRailAt(s, id);
         if (brokenRail.length) {
           st.railDamage += brokenRail.length;

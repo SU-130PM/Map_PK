@@ -139,20 +139,25 @@
       if (isCap && E.isFrontier(s, id)) v += 0.2;
       out.push({ a: { type: 'build', id }, cost: 1, v });
     }
-    // V2.2 工业：优先基础工业较高、容量有余、前线或交通节点的城市
+    // V2.8 工业：容量已满也能投资；重点是 I3/I5 门槛、防御韧性与剩余回合
     if (s.rules.industry) {
       for (const id of E.ownedIds(s, p)) {
         if (E.check(s, p, { type: 'industry', id })) continue;
         const r = E.info(s, id);
-        const free = r.capacity - E.capacityUsed(s, id);
-        if (free <= 0) continue; // 没有剩余设施可被工业折扣覆盖
+        const cur = E.effI(s, id);
+        const next = Math.min(5, cur + 1);
+        const fort = s.level[id] > 0;
+        const front = E.isFrontier(s, id);
         const proj = s.stats[p].industry || 0;
         const rem = Math.min(12, roundsLeft(s));
-        let v = 0.90 + (r.attr.I >= 3 ? 0.30 : 0) + (r.attr.I >= 5 ? 0.12 : 0);
-        v += Math.min(4, free) * 0.10;
-        v += rem * 0.012;
-        v += (E.isFrontier(s, id) ? 0.12 : 0);
-        v += (r.hub || r.port ? 0.06 : 0);
+        let v = 0.30;
+        if (next >= 3) v += 1.0;
+        if (next >= 5) v += 0.8;
+        if (fort && front) v += 0.35;
+        else if (fort) v += 0.15;
+        if (front) v += 0.15;
+        if (s.rules.railNetwork && E.railNetworkCenter(s, id)) v += 0.10;
+        v += rem * 0.02;
         v *= Math.max(0.35, 1 - proj * 0.10);
         out.push({ a: { type: 'industry', id }, cost: 2, v });
       }
@@ -185,6 +190,12 @@
             let v = 0.95 + (front ? 0.25 : 0) + (s.fac[id].tr ? 0.2 : 0) + Math.min(3, down.length) * 0.08;
             out.push({ a: { type: 'repair', id }, cost: 1, v });
           }
+        }
+        if (s.rules.mobilize && !E.check(s, p, { type: 'mobilize', id })) {
+          const threat = enemyThreat(s, p, id);
+          let v = threat.can ? 2.0 + (s.level[id] > 0 ? 0.5 : 0) + (E.effI(s, id) >= 3 ? 0.3 : 0) : 0.25;
+          v += (front ? 0.2 : 0);
+          out.push({ a: { type: 'mobilize', id }, cost: 1, v });
         }
         for (const t of ['fort', 'fortress']) {
           if (E.check(s, p, { type: t, id })) continue;
@@ -224,14 +235,13 @@
 
   function chooseAction(s, p, style) {
     const pl = s.players[p];
-    if (pl.ap <= 0) return { type: 'end' };
     const cs = candidates(s, p, style);
     let best = null, bs = 0.3;
     for (const c of cs) {
       const real = E.costOf(s, p, c.a);
       if (real && (pl.ap < real.ap || pl.gold < real.gold)) continue;
       // 金币储备：保留一点钱用于下回合
-      const score = c.v / c.cost * (1 + ((style && style.noise !== undefined ? style.noise : 0.1) * (Math.random() * 2 - 1)));
+      const score = c.v / (c.cost || 0.5) * (1 + ((style && style.noise !== undefined ? style.noise : 0.1) * (Math.random() * 2 - 1)));
       if (score > bs) { bs = score; best = c.a; }
     }
     return best || { type: 'end' };
