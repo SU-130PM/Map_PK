@@ -239,7 +239,7 @@
     return out;
   }
 
-  function chooseAction(s, p, style) {
+  function chooseLow(s, p, style) {
     const pl = s.players[p];
     const cs = candidates(s, p, style);
     let best = null, bs = 0.3;
@@ -253,6 +253,135 @@
     return best || { type: 'end' };
   }
 
-  return { pickCapital, relocateCapital, chooseAction, candidates };
+  /** 只对搜索克隆做信息遮罩：未知的敌方工事按已知情报/默认估计处理。 */
+  function searchState(s, p, openInfo) {
+    const c = E.clone(s);
+    if (openInfo) return c;
+    for (const id of c.g.ids) {
+      const o = c.owner[id];
+      if (!o || o === p) continue;
+      const kn = E.knownLevel(s, p, id);
+      c.level[id] = kn.level;
+      if (c.fac[id]) c.fac[id].ind = 0;
+    }
+    return c;
+  }
+
+  function evaluate(s, p) {
+    if (s.phase === 'over') return s.winner === p ? 1e7 : -1e7;
+    let enemyBest = 0;
+    for (const o of rivals(s, p)) enemyBest = Math.max(enemyBest, E.total(s, o));
+    const pl = s.players[p];
+    let v = (E.total(s, p) - enemyBest) * 10;
+    v += pl.gold * 0.15 + pl.ap * 2;
+    v += (E.cityIncome(s, p).income || 0) * 0.7;
+    let supplied = 0;
+    for (const id of s.g.ids) if (s.owner[id] === p && s.supplied[id]) supplied++;
+    v += supplied * 0.7;
+    v += E.provinceControl(s, p).length * 1.5;
+    if (!pl.capital) v -= 18;
+    else {
+      for (const o of rivals(s, p)) {
+        if (!E.hasSuppliedNeighbor(s, pl.capital, o)) continue;
+        const atk = E.attackPower(s, o, pl.capital).total;
+        const def = E.defensePower(s, pl.capital, s.level[pl.capital]).total;
+        if (atk > def) v -= 16 + (atk - def) * 2;
+      }
+    }
+    return v;
+  }
+
+  function ranked(s, p, style, limit) {
+    const pl = s.players[p];
+    const row = [];
+    for (const c of candidates(s, p, style)) {
+      const real = E.costOf(s, p, c.a);
+      if (!real || pl.ap < real.ap || pl.gold < real.gold) continue;
+      row.push({ c, score: c.v / (c.cost || 0.5) });
+    }
+    row.sort((a, b) => b.score - a.score);
+    return row.slice(0, limit).map((x) => x.c);
+  }
+
+  /** 只模拟对手一个完整行动阶段，使用低难度 AI，作为搜索后的回应估计。 */
+  function opponentReply(state, p, style) {
+    const q = state;
+    if (q.phase !== 'playing') return q;
+    if (q.current === p) E.endPhase(q, p);
+    let guard = 0;
+    while (q.phase === 'playing' && q.current !== p && guard++ < 12) {
+      const o = q.current;
+      if (q.mustChoose === o) {
+        const id = relocateCapital(q, o);
+        if (!id || !E.chooseCapital(q, o, id).ok) break;
+        continue;
+      }
+      const a = chooseLow(q, o, style);
+      if (a.type === 'end') { E.endPhase(q, o); continue; }
+      const r = E.perform(q, o, a);
+      if (!r.ok || r.autoEnd) E.endPhase(q, o);
+    }
+    return q;
+  }
+
+  /**
+   * 中等难度：
+   * - 在一个行动阶段内做束搜索，搜索 2~4 个行动的连招
+   * - 对前几名终局再模拟对手一个行动阶段
+   * - 隐藏信息模式使用已知敌方等级，避免搜索泄露未侦察工事
+   */
+  function planTurn(s, p, style, openInfo) {
+    const started = Date.now();
+    const root = searchState(s, p, openInfo);
+    let beam = [{ state: root, first: null }];
+    const terminals = [];
+    const WIDTH = 5, TOP = 6, MAX_DEPTH = 5;
+    for (let depth = 0; depth < MAX_DEPTH; depth++) {
+      const next = [];
+      for (const node of beam) {
+        if (node.state.phase !== 'playing' || node.state.current !== p || node.state.mustChoose === p) { terminals.push(node); continue; }
+        if (Date.now() - started > 1200) { terminals.push(node); continue; }
+        const cs = ranked(node.state, p, style, TOP);
+        if (!cs.length) { terminals.push(node); continue; }
+        for (const c of cs) {
+          const q = E.clone(node.state);
+          const r = E.perform(q, p, c.a);
+          if (!r.ok) continue;
+          const nn = { state: q, first: node.first || c.a };
+          if (r.autoEnd || q.phase !== 'playing' || q.current !== p || q.players[p].ap <= 0 || q.mustChoose === p) terminals.push(nn);
+          else next.push(nn);
+        }
+      }
+      if (!next.length) break;
+      next.sort((a, b) => evaluate(b.state, p) - evaluate(a.state, p));
+      beam = next.slice(0, WIDTH);
+      if (Date.now() - started > 1200) break;
+    }
+    for (const node of beam) if (!terminals.includes(node)) terminals.push(node);
+    if (!terminals.length) return null;
+    const top = terminals.sort((a, b) => evaluate(b.state, p) - evaluate(a.state, p)).slice(0, 4);
+    let best = null, bestScore = -Infinity;
+    for (const node of top) {
+      if (!node.first) continue;
+      const after = opponentReply(E.clone(node.state), p, style);
+      const score = evaluate(after, p) + evaluate(node.state, p) * 0.15;
+      if (score > bestScore) { bestScore = score; best = node.first; }
+    }
+    return best;
+  }
+
+  function chooseAction(s, p, style, difficulty, openInfo) {
+    if (difficulty === 'medium') {
+      try {
+        const a = planTurn(s, p, style, !!openInfo);
+        if (a) return a;
+      } catch (err) {
+        if (typeof console !== 'undefined') console.warn('中等难度搜索失败，回退低难度', err);
+      }
+    }
+    return chooseLow(s, p, style);
+  }
+
+  return { pickCapital, relocateCapital, chooseAction, chooseLow, candidates, planTurn };
 });
 

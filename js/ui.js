@@ -1,4 +1,4 @@
-﻿/* 山河对弈 · 界面与流程控制。规则全部在 Engine 中，这里只负责渲染与输入。 */
+/* 山河对弈 · 界面与流程控制。规则全部在 Engine 中，这里只负责渲染与输入。 */
 (function () {
   'use strict';
   const E = window.Engine, AIx = window.AI, D = window.GAME_DATA;
@@ -614,7 +614,7 @@
     }
     if (G.phase !== 'playing') return;
     if (G.mustChoose === p) { const id = AIx.relocateCapital(G, p); E.chooseCapital(G, p, id); render(); return tick(); }
-    const a = AIx.chooseAction(G, p);
+    const a = AIx.chooseAction(G, p, undefined, cfg.aiDifficulty || 'low', openInfo() || cfg.mode === 'eve' || cfg.mode === 'eve3');
     if (a.type === 'end') { finishPhase(p); return; }
     const r = E.perform(G, p, a);
     if (!r.ok) { finishPhase(p); return; }
@@ -713,13 +713,17 @@
     const mode = $('#optMode').value;
     $('#modeDesc').textContent = MODE_DESC[mode] || '';
     const three = ['pvp3', 'pve3', 'pvp3-2h', 'eve3'].includes(mode);
+    const aiMode = ['pve-red', 'pve3', 'pvp3-2h', 'eve3', 'eve'].includes(mode);
+    $('#aiDifficultyWrap').classList.toggle('hidden', !aiMode);
+    const first = $('#optFirst');
+    for (const o of first.options) o.hidden = !three && o.value === 'green';
     const gOpt = $('#optFirst option[value="green"]');
     if (gOpt) gOpt.disabled = !three;
     if (!three && $('#optFirst').value === 'green') $('#optFirst').value = 'random';
   }
   function startGame() {
     clearTimeout(aiTimer);
-    cfg = { mode: $('#optMode').value, preset: $('#optPreset').value, rounds: +$('#optRounds').value, first: $('#optFirst').value, sea: $('#optSea').checked, sar: $('#optSar').checked };
+    cfg = { mode: $('#optMode').value, preset: $('#optPreset').value, rounds: +$('#optRounds').value, first: $('#optFirst').value, sea: $('#optSea').checked, sar: $('#optSar').checked, aiDifficulty: $('#optAiDifficulty').value };
     const three = ['pvp3', 'pve3', 'pvp3-2h', 'eve3'].includes(cfg.mode);
     const players = three ? ['red', 'blue', 'green'] : ['red', 'blue'];
     if (cfg.mode === 'pvp3') ctrl = { red: 'human', blue: 'human', green: 'human' };
@@ -1012,6 +1016,7 @@
     <h3>2. 开局</h3>
     <ul>
       <li><b>模式</b>：1P VS AI（你执红，可选先手/后手，敌方防御等级隐藏）；1P VS 2P（同屏双人，信息全公开，不可侦察）；AI VS AI（观战）；1P VS 2P VS 3P（三人同屏，信息全公开）；1P VS AI VS AI（单人对双 AI）；1P VS 2P VS AI（双人对 AI）；AI VS AI VS AI（三 AI 观战）。</li>
+      <li><b>AI 难度</b>：场上有 AI 时可选。难度低保持原单步启发式；难度中在行动阶段内搜索最多 5 步连招，并对前列终局模拟对手一个行动阶段；思考会占用更多本地时间。隐藏信息模式仍按已侦察/可知信息估计敌方工事。</li>
       <li><b>首都</b>：任意可参与地区；各首都之间至少相隔 3 条邻接边。勾选港澳台后台湾 22 县市与港澳可选；海南、舟山、三沙需开跨海渡口；三沙用右下角卡片选择，可作首都，先扩张三亚。</li>
       <li><b>渡口</b>：跨海 10 条（湛江–海口、宁波–舟山、上海–舟山、大连–烟台、上海–宁波、威海–大连、天津–大连、北海–海口、深圳–珠海、三亚–三沙）；港澳台 9 条（深圳–香港、福州–基隆、泉州–台中、高雄–澎湖、福州–连江、厦门–金门、香港–澳门、厦门–澎湖、泉州–金门）自动接入。</li>
     </ul>
