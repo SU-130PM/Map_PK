@@ -141,4 +141,20 @@ function game(preset = 'v28') {
   passed++;
 }
 
+// 10. V2.8 进攻 0AP、每回合一次；V2.6 不受影响
+{
+  const s = game();
+  const id = '130600';
+  s.owner[id] = 'blue'; s.supplied[id] = true;
+  s.owner['110000'] = 'red'; s.supplied['110000'] = true;
+  const c = E.costOf(s, 'red', { type: 'attack', id });
+  ok(c.ap === 0, 'V2.8 进攻应 0AP');
+  s.players.red.attackedRound = s.round;
+  assert.ok(/进攻过一次/.test(E.check(s, 'red', { type: 'attack', id })), '同回合第二次进攻应被拒绝');
+  const old = game('v26');
+  old.owner[id] = 'blue'; old.supplied[id] = true;
+  old.owner['110000'] = 'red'; old.supplied['110000'] = true;
+  ok(E.costOf(old, 'red', { type: 'attack', id }).ap === 2, 'V2.6 进攻仍为 2AP');
+}
+
 console.log(`V2.8 unit tests passed: ${passed}`);

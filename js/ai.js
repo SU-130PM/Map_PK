@@ -129,7 +129,7 @@
       if (!kn.known) v *= 0.55; else if (kn.stale) v *= 0.8;
       if (!s.supplied[id]) v += 0.80 + (E.isPersistentIsolation(s, id) ? 0.40 : 0);
       if (nearIsolated(id)) v += 0.35;
-      out.push({ a: { type: 'attack', id }, cost: 2, v: (v - 0.3) * st.atk });
+      out.push({ a: { type: 'attack', id }, cost: s.rules.attackFree ? 1 : 2, v: (v - 0.3) * st.atk });
     }
     // 建设
     for (const id of E.legalTargets(s, p, 'build')) {

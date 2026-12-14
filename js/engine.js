@@ -44,6 +44,7 @@
     industryBaseCost: 5, railRepairCost: { ap: 1, gold: 2 }, mobilizeCost: 4,
     isolatedDefensePenalty: 0, isolationKeepsFort: false, persistentIsolation: false,
     isolatedPersistentPenalty: 0, supplySiege: false, siegeBonusCap: 3,
+    attackFree: false, attackOnce: false,
   };
   const V2_RULES = { city: true, capitalPool: false, expandScale: 8, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, regionScoreCap: 4, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 };
   const PRESETS = {
@@ -60,6 +61,7 @@
       ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true,
       cityDefBase: 4, cityDefenseLayers: true, fortUpgrade: true, mobilize: true, industrySiege: true,
       citySurround: true, citySurroundMin: 3, citySurroundBonus: 1,
+      attackFree: true, attackOnce: true,
       cityIncomeCap: 12, goldCap: 20, startGold: 6,
       industryBaseCost: 6, railRepairCost: { ap: 1, gold: 3 }, mobilizeCost: 4,
       cityCost: { attack: { ap: 2, gold: 4 }, fort: { ap: 1, gold: 4 }, fortress: { ap: 2, gold: 8 }, commerce: { ap: 2, gold: 6 }, transport: { ap: 2, gold: 5 }, develop: { ap: 1, gold: 2 } },
@@ -68,6 +70,7 @@
       ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true,
       cityDefBase: 4, cityDefenseLayers: true, fortUpgrade: true, mobilize: true, industrySiege: true,
       citySurround: true, citySurroundMin: 3, citySurroundBonus: 1,
+      attackFree: true, attackOnce: true,
       cityIncomeCap: 12, goldCap: 20, startGold: 6,
       industryBaseCost: 6, railRepairCost: { ap: 1, gold: 3 }, mobilizeCost: 4,
       isolatedDefensePenalty: 1, isolationKeepsFort: true, persistentIsolation: true, isolatedPersistentPenalty: 1,
@@ -139,7 +142,7 @@
   }
 
   // ------------------------------------------------------------------ 状态
-  function newPlayer() { return { capital: null, gold: 0, ap: 0, s2: 0, s3: 0, pendingCapital: false, seen: {}, controlled: [], income: 0, incomeTotal: 0, seaRefundRound: 0, mobilizedRound: 0 }; }
+  function newPlayer() { return { capital: null, gold: 0, ap: 0, s2: 0, s3: 0, pendingCapital: false, seen: {}, controlled: [], income: 0, incomeTotal: 0, seaRefundRound: 0, mobilizedRound: 0, attackedRound: 0 }; }
 
   function newGame(graph, options) {
     options = options || {};
@@ -447,7 +450,8 @@
     const base = (s.rules.city && s.rules.cityCost[t]) || s.rules.cost[t];
     if (!base) return null;
     if (t === 'fortress' && s.rules.fortUpgrade && a.id && s.level[a.id] === 1) return { ap: 1, gold: 5, upgrade: true };
-    let gold = base.gold; const ap = base.ap;
+    let gold = base.gold; let ap = base.ap;
+    if (t === 'attack' && s.rules.attackFree) ap = 0;
     if (!s.rules.city) return base;
     const id = a.id; const dir = id && s.fac[id] ? s.fac[id].dir : null;
     if (t === 'expand' && id && logisticsOf(s, id, p) <= 1) gold += s.rules.expandLogisticsExtra;
@@ -603,6 +607,7 @@
         return null;
       case 'attack':
         if (!s.owner[id] || s.owner[id] === p) return '只能进攻敌方地区';
+        if (s.rules.attackOnce && s.players[p].attackedRound === s.round) return '本回合已经进攻过一次';
         if (s.attackedRound[id] === s.round) return '该地区本回合已受到过一次攻击';
         if (!hasSuppliedNeighbor(s, id, p)) return '需要与一个“补给正常”的己方地区接壤';
         return null;
@@ -753,6 +758,7 @@
       res.level = s.level[id];
     } else if (a.type === 'attack') {
       st.attack++;
+      s.players[p].attackedRound = s.round;
       const defender = s.owner[id];
       const atk = attackPower(s, p, id);
       const def = defensePower(s, id, s.level[id]);
