@@ -206,6 +206,7 @@
           let v = 0.05;
           if (th.can) { const loss = 2 + specialPts(s, id) + (isCap ? 12 : 0) + cutValue(s, p, id) * 0.5; v += th2.can ? loss * 0.1 : loss * 0.7; }
           else if (th.margin >= -1 && th.margin > -9) v += 0.25 + (isCap ? 0.4 : 0);
+          if (t === 'fortress' && s.level[id] === 1) v += 0.30;
           out.push({ a: { type: t, id }, cost: t === 'fort' ? 1 : 2, v: v * st.def });
         }
         if (!E.check(s, p, { type: 'develop', id })) {
