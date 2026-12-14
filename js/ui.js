@@ -191,7 +191,11 @@
       let c = 'reg';
       if (!G) c += ' n-' + r.terrain;
       else if (!graph || !graph.idSet.has(id)) c += ' off';
-      else if (G.owner[id]) c += ' o-' + G.owner[id] + (G.supplied[id] || G.phase !== 'playing' ? '' : ' iso');
+      else if (G.owner[id]) {
+        const iso = !G.supplied[id] && G.phase === 'playing';
+        c += ' o-' + G.owner[id] + (iso ? ' iso' : '');
+        if (iso && E.isPersistentIsolation(G, id)) c += ' persistent-iso';
+      }
       else c += ' n-' + r.terrain;
       el.setAttribute('class', c + (el.classList.contains('flash-capture') ? ' flash-capture' : '') + (el.classList.contains('flash-repel') ? ' flash-repel' : ''));
       const m = marks[id];
@@ -343,7 +347,7 @@
     h += chip('t-' + r.terrain, E.TERRAIN_NAME[r.terrain] + (G.rules.city ? '' : ' 防+' + G.rules.terrain[r.terrain]));
     if (G.rules.city) h += chip('', 'T' + r.tier + ' 城市') + r.traits.map((t) => chip('sp', E.TRAIT_NAME[t])).join('');
     h += o ? chip(o, onlineLabel(o) + (G.players[o].capital === sel ? ' 首都' : '')) : chip('', '中立');
-    if (o && !G.supplied[sel]) h += chip('', '孤立');
+    if (o && !G.supplied[sel]) h += chip('', E.isPersistentIsolation(G, sel) ? '持续孤立' : '孤立');
     const spx = [];
     if (G.rules.city && G.rules.pointsByS) {
       const sp = Math.max(0, r.attr.S - G.rules.pointsBySBase);
@@ -437,8 +441,11 @@
     if (vis) {
       const dp = E.defensePower(G, id, G.level[id]);
       h += G.rules.cityDefenseLayers
-        ? `<span>当前防御力</span><span>${dp.total}（基础 ${G.rules.cityDefBase} + 天然 ${dp.terrain}${dp.barrier ? ' + 屏障 ' + dp.barrier : ''} + 工事 ${dp.level} + 支援 ${dp.support}${dp.mobilized ? ' + 动员 ' + dp.mobilized : ''}）</span>`
-        : `<span>当前防御力</span><span>${dp.total}（天然 ${dp.terrain}${dp.barrier ? ' + 屏障 ' + dp.barrier : ''} + 工事 ${dp.level} + 支援 ${dp.support}，加成上限 +${G.rules.cityDefBonusCap}）</span>`;
+        ? `<span>当前防御力</span><span>${dp.total}（基础 ${G.rules.cityDefBase} + 天然 ${dp.terrain}${dp.barrier ? ' + 屏障 ' + dp.barrier : ''} + 工事 ${dp.level} + 支援 ${dp.support}${dp.mobilized ? ' + 动员 ' + dp.mobilized : ''}${dp.isolatedPenalty ? ' - 补给中断 ' + dp.isolatedPenalty : ''}${dp.persistentPenalty ? ' - 持续孤立 ' + dp.persistentPenalty : ''}）</span>`
+        : `<span>当前防御力</span><span>${dp.total}（天然 ${dp.terrain}${dp.barrier ? ' + 屏障 ' + dp.barrier : ''} + 工事 ${dp.level} + 支援 ${dp.support}${dp.isolatedPenalty ? ' - 补给中断 ' + dp.isolatedPenalty : ''}${dp.persistentPenalty ? ' - 持续孤立 ' + dp.persistentPenalty : ''}，加成上限 +${G.rules.cityDefBonusCap}）</span>`;
+      const si = E.supplyInfo(G, id);
+      h += `<span>补给状态</span><span>${si.supplied ? '补给正常' : (si.persistent ? `持续孤立（第 ${si.sinceRound} 回合起）` : `补给中断（第 ${si.sinceRound} 回合起）`)}${si.seaNeighbor ? '；有己方海运邻接' : ''}</span>`;
+      if (si.isolatedPenalty || si.persistentPenalty) h += `<span>孤立惩罚</span><span>${si.isolatedPenalty ? '防御 -' + si.isolatedPenalty : ''}${si.persistentPenalty ? '；持续 -' + si.persistentPenalty : ''}</span>`;
     }
     h += `<span>基础产出</span><span>${G.rules.economyCap ? Math.min(2, Math.floor((E.effE(G, id) + 1) / 2)) : Math.floor((E.effE(G, id) + 1) / 2)} 金币/回合${f.com ? ' + 商业设施' : ''}</span>`;
     if (o) h += `<span>支援能力</span><span>${E.supAbility(G, id)} / 2${G.supplied[id] ? '' : '（孤立，失效）'}</span>`;
@@ -687,7 +694,7 @@
   }
   function fillPresets() {
     const sel = $('#optPreset'); sel.innerHTML = '';
-    const keys = ['v28', 'v27', 'v26', 'v24', 'v23', 'v22', 'v21', 'v20', 'v12', 'v11', 'v10'].filter((k) => E.PRESETS[k]);
+    const keys = ['v28s', 'v28', 'v27', 'v26', 'v24', 'v23', 'v22', 'v21', 'v20', 'v12', 'v11', 'v10'].filter((k) => E.PRESETS[k]);
     for (const k of keys) { const o = document.createElement('option'); o.value = k; o.textContent = E.PRESETS[k].label + (k === 'v26' ? '（默认推荐）' : ''); sel.appendChild(o); }
     sel.value = keys.includes('v26') ? 'v26' : keys[0];
     const upd = () => ($('#presetDesc').textContent = E.PRESETS[sel.value].desc);
@@ -888,7 +895,7 @@
   }
   function fillOnlinePresets() {
     const sel = $('#onlinePreset'); if (!sel) return;
-    const keys = ['v28', 'v27', 'v26', 'v24', 'v23', 'v22', 'v21'].filter((k) => E.PRESETS[k]);
+    const keys = ['v28s', 'v28', 'v27', 'v26', 'v24', 'v23', 'v22', 'v21'].filter((k) => E.PRESETS[k]);
     sel.innerHTML = keys.map((k) => `<option value="${k}"${k === 'v26' ? ' selected' : ''}>${E.PRESETS[k].label}</option>`).join('');
   }
   function showOnlineHome() {
@@ -1116,6 +1123,7 @@
     <p><b>V2.6（铁路网络预览）</b>：在 V2.4 基础上，己方铁路站点若沿连续、未中断、己方补给正常的铁路连接到一个己方工业中心（有效工业 I≥3 且有站点），该城建设工事/要塞/交通设施时获得 −1 金折扣；该折扣与工业折扣取最高值，不叠加。区段中断会切断网络。位于既有铁路线上的天然 hub 城市视为 1 级站点；普通城市仍需建设交通设施。</p>
     <p><b>V2.7（市场网络预览）</b>：在 V2.6 基础上，只读识别工业中心能否沿连续己方铁路连接到商业市场节点（天然商业中心或已建商业设施）。当前只显示“已接入/未接入市场”，不增加金币、AP、战斗数值或新资源。</p>
     <p><b>V2.8（平衡修正预览）</b>：分层防御：基础4 + 天然 + 屏障 + 工事 + 支援 + 战备动员，不再用统一 +4 上限截断；V2.8 启用包围加成，工事可升级要塞；I≥3 且有工事的补给城市可抵抗1点围攻；金币上限20、收入上限12，新增0AP/4金的战备动员（每回合一次，前线城市临时+1防御）。V2.8 不作为默认规则。</p>
+    <p><b>V2.8-Supply（补给预览）</b>：孤立城市立即 −1 防御，但保留实际工事等级；连续一个完整回合仍孤立，再 −1；孤立目标被围攻时额外 +1 围攻（总围攻仍封顶）；工事、铁路和海运支援仍按补给状态失效。战斗详情会单独显示补给惩罚。</p>
     <p class="rules-note">以上数值以当前默认的 V2.1 为准；若开局选择 V2.2/V2.3 预览，工业与铁路规则按所选版本执行；选择 V2.0 或 V1.x，战斗、城市与港口部分按所选版本执行。</p>`;
     $('#rulesModal').classList.remove('hidden');
   }
@@ -1128,3 +1136,4 @@
   }
   window.__game = { get G() { return G; }, E };
 })();
+

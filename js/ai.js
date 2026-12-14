@@ -87,6 +87,8 @@
     const out = [];
     const pl = s.players[p];
     const last = roundsLeft(s) <= 1;
+    const isolatedOwn = E.ownedIds(s, p).filter((id) => !s.supplied[id]);
+    const nearIsolated = (id) => isolatedOwn.some((x) => s.g.land[id].includes(x) || s.g.sea[id].includes(x));
     // 扩张
     for (const id of E.legalTargets(s, p, 'expand')) {
       const r = E.info(s, id);
@@ -111,6 +113,7 @@
         if (enNb.length && naval > E.naturalDef(s, id)) v -= 0.6;
       }
       v *= st.exp;
+      if (nearIsolated(id)) v += 0.60;
       out.push({ a: { type: 'expand', id }, cost: 1, v });
     }
     // 进攻
@@ -124,6 +127,8 @@
       v += cutValue(s, o, id) * 0.7;
       v += (E.provinceProgress(s, o, r.pid).own >= E.provinceProgress(s, o, r.pid).need && s.g.provinces[r.pid].controllable) ? 1.5 : 0;
       if (!kn.known) v *= 0.55; else if (kn.stale) v *= 0.8;
+      if (!s.supplied[id]) v += 0.80 + (E.isPersistentIsolation(s, id) ? 0.40 : 0);
+      if (nearIsolated(id)) v += 0.35;
       out.push({ a: { type: 'attack', id }, cost: 2, v: (v - 0.3) * st.atk });
     }
     // 建设
