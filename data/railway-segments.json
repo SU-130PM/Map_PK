@@ -1224,6 +1224,70 @@
     "category": "regional"
   },
   {
+    "id": "jingyuan_001",
+    "railwayId": "jingyuan",
+    "from": "110000",
+    "to": "130600",
+    "capacity": 2,
+    "category": "regional"
+  },
+  {
+    "id": "jingyuan_002",
+    "railwayId": "jingyuan",
+    "from": "130600",
+    "to": "140200",
+    "capacity": 2,
+    "category": "regional"
+  },
+  {
+    "id": "jingyuan_003",
+    "railwayId": "jingyuan",
+    "from": "140200",
+    "to": "140900",
+    "capacity": 2,
+    "category": "regional"
+  },
+  {
+    "id": "daqin_001",
+    "railwayId": "daqin",
+    "from": "140200",
+    "to": "130700",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "daqin_002",
+    "railwayId": "daqin",
+    "from": "130700",
+    "to": "110000",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "daqin_003",
+    "railwayId": "daqin",
+    "from": "110000",
+    "to": "130800",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "daqin_004",
+    "railwayId": "daqin",
+    "from": "130800",
+    "to": "130200",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "daqin_005",
+    "railwayId": "daqin",
+    "from": "130200",
+    "to": "130300",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
     "id": "nankun_001",
     "railwayId": "nankun",
     "from": "530100",

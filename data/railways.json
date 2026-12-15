@@ -120,6 +120,22 @@
     "cities": ["重庆", "遵义", "贵阳"]
   },
   {
+    "id": "jingyuan",
+    "name": "京原铁路",
+    "category": "regional",
+    "capacity": 2,
+    "type": "conventional",
+    "cities": ["北京", "保定", "大同", "忻州"]
+  },
+  {
+    "id": "daqin",
+    "name": "大秦铁路",
+    "category": "national",
+    "capacity": 3,
+    "type": "conventional",
+    "cities": ["大同", "张家口", "北京", "承德", "唐山", "秦皇岛"]
+  },
+  {
     "id": "nankun",
     "name": "南昆铁路",
     "category": "regional",
