@@ -48,7 +48,7 @@
     isolatedPersistentPenalty: 0, supplySiege: false, siegeBonusCap: 3,
     attackFree: false, attackOnce: false,
     railExpand: false, railExpandDiscount: 2, railExpandMax: 4,
-    marketLink: false, marketPairCap: 3, marketPairGold: 2, marketPairScore: 1, marketMobilizePairs: 2,
+    marketLink: false, marketPairCap: 3, marketPairGold: 2, marketPairScore: 1, marketPairScoreMin: 1, marketMobilizePairs: 2,
     industryLoot: false, industryLootGold: 3, industryLootSteal: 2, industryLootCooldown: 5, industryLootDamage: 1,
     resources: false, energyPairBonus: 1, energyIndustryDiscount: 2, steelDefenseBonus: 1, steelBuildDiscount: 1, grainExpandScale: 14,
   };
@@ -74,6 +74,22 @@
       railExpand: true, railExpandDiscount: 2,
       isolatedDefensePenalty: 1, isolationKeepsFort: true, persistentIsolation: true, isolatedPersistentPenalty: 1,
       supplySiege: true, siegeBonusCap: 3,
+      cityOutputCap: 6, cityIncomeCap: 12, goldCap: 25, startGold: 6,
+      industryBaseCost: 6, railRepairCost: { ap: 1, gold: 3 }, mobilizeCost: 4,
+      cityCost: { attack: { ap: 2, gold: 4 }, fort: { ap: 1, gold: 4 }, fortress: { ap: 2, gold: 8 }, commerce: { ap: 2, gold: 6 }, transport: { ap: 2, gold: 5 }, develop: { ap: 1, gold: 2 } },
+    }) },
+    v31: { label: 'V3.1 结算收紧（测试）', desc: 'V3.1 结算试验：省份得分上限 3→2，区域分总上限 4→3，产销网络至少 2 组配对才提供 +1 战略分；当前领土分、首占分、政治中心、首都攻陷和资源规则保持 V3.0。', rules: Object.assign({}, V2_RULES, {
+      ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true, marketNetwork: true,
+      marketLink: true, marketPairCap: 3, marketPairGold: 2, marketPairScore: 1, marketPairScoreMin: 2, marketMobilizePairs: 2,
+      industryLoot: true, industryLootGold: 3, industryLootSteal: 2, industryLootCooldown: 5, industryLootDamage: 1,
+      resources: true, energyPairBonus: 1, energyIndustryDiscount: 2, steelDefenseBonus: 1, steelBuildDiscount: 1, grainExpandScale: 14,
+      cityAtkBase: 4, cityDefBase: 4, secondMoverAp: 0, cityDefenseLayers: true, fortUpgrade: true, mobilize: true, industrySiege: true,
+      citySurround: true, citySurroundMin: 3, citySurroundBonus: 1,
+      attackFree: true, attackOnce: true,
+      railExpand: true, railExpandDiscount: 2,
+      isolatedDefensePenalty: 1, isolationKeepsFort: true, persistentIsolation: true, isolatedPersistentPenalty: 1,
+      supplySiege: true, siegeBonusCap: 3,
+      provinceScoreCap: 2, regionScoreCap: 3,
       cityOutputCap: 6, cityIncomeCap: 12, goldCap: 25, startGold: 6,
       industryBaseCost: 6, railRepairCost: { ap: 1, gold: 3 }, mobilizeCost: 4,
       cityCost: { attack: { ap: 2, gold: 4 }, fort: { ap: 1, gold: 4 }, fortress: { ap: 2, gold: 8 }, commerce: { ap: 2, gold: 6 }, transport: { ap: 2, gold: 5 }, develop: { ap: 1, gold: 2 } },
@@ -549,7 +565,7 @@
     const pairCap = (s.rules.marketPairCap || 3) + (s.rules.resources ? resourceEffects(s, p).energyPairBonus : 0);
     const pairs = Math.min(pairCap, rawPairs);
     const gold = pairs * (s.rules.marketPairGold || 2);
-    const score = pairs >= 1 ? (s.rules.marketPairScore || 1) : 0;
+    const score = pairs >= (s.rules.marketPairScoreMin || 1) ? (s.rules.marketPairScore || 1) : 0;
     const mobilizedReady = pairs >= (s.rules.marketMobilizePairs || 2) && (s.players[p].marketMobRound || 0) !== s.round;
     const resObj = { pairs, pairCap, rawPairs, gold, score, mobilizedReady, indTotal, mktTotal, seaUsed, linkedIds };
     if (s._cache) s._cache[ck] = resObj;

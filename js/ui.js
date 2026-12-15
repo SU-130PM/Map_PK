@@ -1,4 +1,4 @@
-﻿/* 山河对弈 · 界面与流程控制。规则全部在 Engine 中，这里只负责渲染与输入。 */
+/* 山河对弈 · 界面与流程控制。规则全部在 Engine 中，这里只负责渲染与输入。 */
 (function () {
   'use strict';
   const E = window.Engine, AIx = window.AI, D = window.GAME_DATA;
@@ -893,7 +893,7 @@
   }
   function fillPresets() {
     const sel = $('#optPreset'); sel.innerHTML = '';
-    const keys = ['v30', 'v29m', 'v28', 'v21', 'v20', 'v12', 'v11', 'v10'].filter((k) => E.PRESETS[k]);
+    const keys = ['v31', 'v30', 'v29m', 'v28', 'v21', 'v20', 'v12', 'v11', 'v10'].filter((k) => E.PRESETS[k]);
     for (const k of keys) { const o = document.createElement('option'); o.value = k; o.textContent = E.PRESETS[k].label + (k === 'v29m' ? '（默认推荐）' : ''); sel.appendChild(o); }
     sel.value = keys.includes('v29m') ? 'v29m' : keys[0];
     const upd = () => ($('#presetDesc').textContent = E.PRESETS[sel.value].desc);
@@ -1102,7 +1102,7 @@
   }
   function fillOnlinePresets() {
     const sel = $('#onlinePreset'); if (!sel) return;
-    const keys = ['v30', 'v29m', 'v28', 'v21', 'v20'].filter((k) => E.PRESETS[k]);
+    const keys = ['v31', 'v30', 'v29m', 'v28', 'v21', 'v20'].filter((k) => E.PRESETS[k]);
     sel.innerHTML = keys.map((k) => `<option value="${k}"${k === 'v29m' ? ' selected' : ''}>${E.PRESETS[k].label}</option>`).join('');
   }
   function showOnlineHome() {
@@ -1226,7 +1226,7 @@
 
   function openRules() {
     $('#rulesBody').innerHTML = `
-    <div class="rules-lead"><b>V2.9 产销网络（默认推荐） / V3.0 资源通道</b><span>2~3 人对战 · 30/50 回合 · 无骰子</span></div>
+    <div class="rules-lead"><b>V2.9 产销网络（默认推荐） / V3.0 资源通道 / V3.1 结算收紧（测试）</b><span>2~3 人对战 · 30/50 回合 · 无骰子</span></div>
     <h3>1. 目标与胜利</h3>
     <p>总分 = <b>领土分 + 区域分 + 战略分</b>。满足任一条件即胜：</p>
     <ul>
@@ -1338,6 +1338,13 @@
       <li><b>⚙ 钢铁</b>（鞍山/唐山/包头/攀枝花/黄石/马鞍山/邯郸/本溪）：1 座时带工事/要塞城市<b>防守 +1</b>；2 座再获得工事/要塞/抢修 <b>−1 金</b>；3 座以上 <b>−2 金</b>；4 座以上维持最高档。</li>
       <li><b>🌾 粮仓</b>（佳木斯/齐齐哈尔/周口/南阳/常德/九江/成都/潍坊）：1 座扩张涨价步长 <b>14</b>、断补给首回合免孤立惩罚；2 座步长 <b>15</b>；3 座以上步长 <b>16</b>；4 座以上维持最高档。持续孤立额外缓冲暂不加入。</li>
       <li><b>攻防调平</b>：V3.0 将攻击与防御基础值调平为 <b>4 vs 4</b>，并取消后手首回合额外 AP，使正面单挑守方占优，进攻需靠包围、围攻或断补给破防。</li>
+    </ul>
+
+    <h3>10c. V3.1 结算收紧（测试）</h3>
+    <ul>
+      <li>在 V3.0 基础上，省份得分上限 <b>3 → 2</b>，区域分总上限 <b>4 → 3</b>。</li>
+      <li>产销网络的 <b>+1 战略分</b> 改为只有 <b>≥2 组</b>有效配对才生效；金币和 −1 AP 动员规则不变。</li>
+      <li>当前领土分 S1、首占分、政治中心、首都攻陷和战略资源规则不变。</li>
     </ul>
 
     <h3>11. 战略区域（12 个）</h3>
