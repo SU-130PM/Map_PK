@@ -72,10 +72,8 @@ select{font:inherit;background:var(--panel2);color:var(--text);border:1px solid 
 #railLayer .rail-down-bg{stroke:#1a0d10;stroke-width:2.2px;stroke-dasharray:3 4;opacity:.85}
 #railLayer .rail-down-fg{stroke:#ff5c61;stroke-width:1.3px;stroke-dasharray:3 4;opacity:.98}
 #seaLayer line{stroke:#9fd3ff;stroke-width:1.4px;stroke-dasharray:4 4;vector-effect:non-scaling-stroke;opacity:.9}
-#seaLayer path.sea-hub{fill:none;stroke-width:1.5px;stroke-dasharray:6 5;vector-effect:non-scaling-stroke;opacity:.72;stroke-linecap:round}
-#seaLayer path.sea-hub.red{stroke:#ff9e9e}
-#seaLayer path.sea-hub.blue{stroke:#8bc4ff}
-#seaLayer path.sea-hub.green{stroke:#7bf0a8}
+#seaLayer path.sea-hub{fill:none;stroke:#f2c14e;stroke-width:1.5px;stroke-dasharray:6 5;vector-effect:non-scaling-stroke;opacity:.72;stroke-linecap:round}
+#seaLayer path.sea-hub.red,#seaLayer path.sea-hub.blue,#seaLayer path.sea-hub.green{stroke:#f2c14e}
 #markLayer text{text-anchor:middle;dominant-baseline:central;font-family:inherit;paint-order:stroke;stroke:#0008;stroke-width:.25em;stroke-linejoin:round}
 .sansha-inset{position:absolute;right:14px;bottom:14px;width:178px;padding:8px 10px;border-radius:10px;background:#0d1520e0;border:1px solid var(--line);box-shadow:0 6px 22px #0008;cursor:pointer;z-index:4;transition:.15s;user-select:none}
 .sansha-inset:hover{border-color:#4d6a8a;background:#16212df0}
