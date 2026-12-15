@@ -83,15 +83,22 @@
   <div class="dialog">
     <h2>山河对弈 <small>新对局</small></h2>
     <div class="form">
-      <label>游戏模式
+      <label>玩法
+        <select id="optMatchType">
+          <option value="turn" selected>回合模式</option>
+          <option value="deathmatch">死斗模式</option>
+        </select>
+        <div id="matchDesc" class="hint"></div>
+      </label>
+      <label>对局模式
         <select id="optMode">
-          <option value="pve-red">1P VS AI · 我执红</option>
-          <option value="pvp-open">1P VS 2P · 双人对战</option>
-          <option value="eve">AI VS AI</option>
-          <option value="pvp3">1P VS 2P VS 3P</option>
-          <option value="pve3">1P VS AI VS AI</option>
-          <option value="pvp3-2h">1P VS 2P VS AI</option>
-          <option value="eve3">AI VS AI VS AI</option>
+          <option value="pve-red">1PVSAI</option>
+          <option value="pvp-open">1PVS2P</option>
+          <option value="eve">AIVSAI</option>
+          <option value="pvp3">1PVS2PVS3P</option>
+          <option value="pve3">1PVSAIVSAI</option>
+          <option value="pvp3-2h">1PVS2PVSAI</option>
+          <option value="eve3">AIVSAIVSAI</option>
         </select>
         <div id="modeDesc" class="hint"></div>
       </label>
@@ -107,7 +114,7 @@
         <select id="optPreset"></select>
       </label>
       <div id="presetDesc" class="hint"></div>
-      <label>对局长度
+      <label id="roundsWrap">对局长度
         <select id="optRounds"><option value="30" selected>30 回合</option><option value="50">50 回合</option></select>
         <div class="hint">只影响回合上限；60% 领土、领先 25 分保持 3 回合仍会提前结束。</div>
       </label>

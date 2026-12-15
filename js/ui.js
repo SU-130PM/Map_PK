@@ -406,7 +406,7 @@
 
   function renderTop() {
     if (!G) { $('#roundBox').innerHTML = '<span class="hint">未开局</span>'; $('#turnBox').textContent = '点击「新对局」或「联机」开始'; return; }
-    $('#roundBox').innerHTML = G.phase === 'pick' ? '<b>选择首都</b>' : `回合 <b>${Math.min(G.round, G.rules.rounds)}</b> / ${G.rules.rounds}`;
+    $('#roundBox').innerHTML = G.phase === 'pick' ? '<b>选择首都</b>' : (G.rules.deathmatch ? `死斗 · 回合 <b>${G.round}</b>` : `回合 <b>${Math.min(G.round, G.rules.rounds)}</b> / ${G.rules.rounds}`);
     const tb = $('#turnBox');
     if (G.phase === 'over') { tb.className = 'turnbox'; tb.textContent = '对局结束'; return; }
     tb.className = 'turnbox ' + G.current;
@@ -912,9 +912,18 @@
     const hint = $('#aiDifficultyHint');
     if (hint) hint.classList.toggle('hidden', $('#optAiDifficulty').value !== 'high');
   }
+  function updateMatchHint() {
+    const death = $('#optMatchType').value === 'deathmatch';
+    $('#matchDesc').textContent = death
+      ? '死斗：首都必须在不同省份，夺取对方首都立即获胜，无回合上限。'
+      : '回合：按所选回合上限结算，60% 领土或领先 25 分保持 3 回合可提前获胜。';
+    $('#roundsWrap').classList.toggle('hidden', death);
+    $('#optRounds').disabled = death;
+  }
   function updateModeHint() {
     const mode = $('#optMode').value;
     $('#modeDesc').textContent = MODE_DESC[mode] || '';
+    updateMatchHint();
     const three = ['pvp3', 'pve3', 'pvp3-2h', 'eve3'].includes(mode);
     const aiMode = ['pve-red', 'pve3', 'pvp3-2h', 'eve3', 'eve'].includes(mode);
     $('#aiDifficultyWrap').classList.toggle('hidden', !aiMode);
@@ -927,7 +936,7 @@
   }
   function startGame() {
     clearTimeout(aiTimer);
-    cfg = { mode: $('#optMode').value, preset: $('#optPreset').value, rounds: +$('#optRounds').value, first: $('#optFirst').value, sea: $('#optSea').checked, sar: $('#optSar').checked, aiDifficulty: $('#optAiDifficulty').value };
+    cfg = { mode: $('#optMode').value, matchType: $('#optMatchType').value, preset: $('#optPreset').value, rounds: +$('#optRounds').value, first: $('#optFirst').value, sea: $('#optSea').checked, sar: $('#optSar').checked, aiDifficulty: $('#optAiDifficulty').value };
     const three = ['pvp3', 'pve3', 'pvp3-2h', 'eve3'].includes(cfg.mode);
     const players = three ? ['red', 'blue', 'green'] : ['red', 'blue'];
     if (cfg.mode === 'pvp3') ctrl = { red: 'human', blue: 'human', green: 'human' };
@@ -938,7 +947,12 @@
     else if (cfg.mode === 'eve') ctrl = { red: 'ai', blue: 'ai' };
     else ctrl = { red: 'human', blue: 'ai' };
     graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
-    const rules = E.makeRules(cfg.preset); rules.rounds = cfg.rounds;
+    const rules = E.makeRules(cfg.preset);
+    if (cfg.matchType === 'deathmatch') {
+      rules.deathmatch = true;
+      rules.rounds = 9999;
+      rules.capitalMinDistance = 1;
+    } else rules.rounds = cfg.rounds;
     G = E.newGame(graph, { rules, players, first: cfg.first === 'random' ? undefined : cfg.first });
     sel = null;
     $('#setup').classList.add('hidden'); $('#gameover').classList.add('hidden');
@@ -1239,8 +1253,9 @@
     <h3>2. 开局</h3>
     <ul>
       <li><b>模式</b>：1P VS AI（你执红，可选先手/后手，敌方防御等级隐藏）；1P VS 2P（同屏双人，信息全公开，不可侦察）；AI VS AI（观战）；1P VS 2P VS 3P（三人同屏，信息全公开）；1P VS AI VS AI（单人对双 AI）；1P VS 2P VS AI（双人对 AI）；AI VS AI VS AI（三 AI 观战）。</li>
+      <li><b>玩法</b>：选「回合模式」按回合上限和 60%/25 分条件结束；选「死斗模式」后首都必须在不同省份、夺取任意对手首都立即获胜、无回合上限。</li>
       <li><b>AI 难度</b>：场上有 AI 时可选。难度低保持原单步启发式；难度中在行动阶段内搜索最多 5 步连招，并对前列终局模拟对手一个行动阶段；难度高使用 MCTS（UCT 选择 + 低难度 rollout）反复模拟，思考明显更慢。隐藏信息模式仍按已侦察/可知信息估计敌方工事。</li>
-      <li><b>首都</b>：任意可参与地区；各首都之间至少相隔 3 条邻接边。勾选港澳台后台湾 22 县市与港澳可选；海南、舟山、三沙需开跨海渡口；三沙用右下角卡片选择，可作首都，先扩张三亚。</li>
+      <li><b>首都</b>：任意可参与地区；回合模式各首都之间至少相隔 3 条邻接边；死斗模式只要求首都位于不同省份。勾选港澳台后台湾 22 县市与港澳可选；海南、舟山、三沙需开跨海渡口；三沙用右下角卡片选择，可作首都，先扩张三亚。</li>
       <li><b>渡口</b>：跨海 10 条（湛江–海口、宁波–舟山、上海–舟山、大连–烟台、上海–宁波、威海–大连、天津–大连、北海–海口、深圳–珠海、三亚–三沙）；港澳台 9 条（深圳–香港、福州–基隆、泉州–台中、高雄–澎湖、福州–连江、厦门–金门、香港–澳门、厦门–澎湖、泉州–金门）自动接入。</li>
     </ul>
 
@@ -1383,7 +1398,7 @@
 
   // ------------------------------------------------------------------ 初始化
   try {
-    buildMap(); fillPresets(); $('#optMode').onchange = updateModeHint; $('#optAiDifficulty').onchange = updateDifficultyHint; updateModeHint(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; $('#btnTargets').style.opacity = showTargets ? 1 : .5; refreshResumeButton(); render();
+    buildMap(); fillPresets(); $('#optMode').onchange = updateModeHint; $('#optMatchType').onchange = updateMatchHint; $('#optAiDifficulty').onchange = updateDifficultyHint; updateModeHint(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; $('#btnTargets').style.opacity = showTargets ? 1 : .5; refreshResumeButton(); render();
   } catch (err) {
     console.error('初始化地图失败', err);
   }

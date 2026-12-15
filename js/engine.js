@@ -47,6 +47,7 @@
     isolatedDefensePenalty: 0, isolationKeepsFort: false, persistentIsolation: false,
     isolatedPersistentPenalty: 0, supplySiege: false, siegeBonusCap: 3,
     attackFree: false, attackOnce: false,
+    deathmatch: false,
     railExpand: false, railExpandDiscount: 2, railExpandMax: 4,
     marketLink: false, marketPairCap: 3, marketPairGold: 2, marketPairScore: 1, marketPairScoreMin: 1, marketMobilizePairs: 2,
     industryLoot: false, industryLootGold: 3, industryLootSteal: 2, industryLootCooldown: 5, industryLootDamage: 1,
@@ -830,6 +831,14 @@
     if (!s.g.idSet.has(id)) return '该地区不参与本局（岛屿/未开放）';
     if (s.owner[id]) return '该地区已被占据';
     if (s.rules.capitalPool && s.g.data.capitalPool && !s.g.data.capitalPool.some((c) => c.id === id)) return '竞技首都池：只能从候选城市中选择';
+    if (s.rules.deathmatch) {
+      const pid = info(s, id).pid;
+      for (const o of s.order) {
+        if (o === p) continue;
+        const other = s.players[o].capital;
+        if (other && info(s, other).pid === pid) return '死斗模式：各首都必须在不同省份';
+      }
+    }
     for (const o of s.order) {
       if (o === p) continue;
       const other = s.players[o].capital;
@@ -1109,11 +1118,16 @@
           s.players[p].s3 += s.rules.pointsCapitalCapture;
           s.players[defender].s3 -= s.rules.pointsCapitalLoss;
           s.players[defender].capital = null;
-          s.players[defender].pendingCapital = true;
-          addLog(s, `${PNAME[p]}攻陷了${PNAME[defender]}首都 ${r.short}！${PNAME[p]} +${s.rules.pointsCapitalCapture} 分，${PNAME[defender]} −${s.rules.pointsCapitalLoss} 分。`);
+          if (s.rules.deathmatch) {
+            addLog(s, `${PNAME[p]}攻陷了${PNAME[defender]}首都 ${r.short}！死斗模式直接获胜。`);
+            finish(s, p, `攻陷${PNAME[defender]}首都 ${r.short}`);
+          } else {
+            s.players[defender].pendingCapital = true;
+            addLog(s, `${PNAME[p]}攻陷了${PNAME[defender]}首都 ${r.short}！${PNAME[p]} +${s.rules.pointsCapitalCapture} 分，${PNAME[defender]} −${s.rules.pointsCapitalLoss} 分。`);
+          }
         }
         recomputeSupply(s);
-        if (territory(s, defender) === 0) {
+        if (s.phase === 'playing' && territory(s, defender) === 0) {
           if (s.order.length > 2) eliminatePlayer(s, defender);
           else finish(s, p, `${PNAME[defender]}失去全部领土`);
         }
@@ -1238,6 +1252,7 @@
   }
 
   function checkVictory(s) {
+    if (s.rules.deathmatch) return;
     const N = s.g.ids.length;
     for (const p of s.order) {
       if (territory(s, p) >= s.rules.winTerritoryRatio * N) return finish(s, p, `控制了 ${Math.round(s.rules.winTerritoryRatio * 100)}% 以上的可参与地区`);
