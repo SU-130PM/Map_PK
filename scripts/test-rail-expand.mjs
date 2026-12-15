@@ -40,10 +40,14 @@ E.damageRailAt(s, bj);
 assert.equal(E.railExpandSource(s, 'red', lf), null, '损坏区段不应触发');
 assert.equal(E.costOf(s, 'red', a).railExpand, 0, '损坏区段不应有折扣');
 
-// V2.8 不应生效
-const old = E.newGame(g, { rules: E.makeRules('v28'), players: ['red', 'blue'], first: 'red' });
+// V2.8 综合版已包含铁路扩张；旧版本不启用
+const merged = E.newGame(g, { rules: E.makeRules('v28'), players: ['red', 'blue'], first: 'red' });
+merged.phase = 'playing'; merged.current = 'red';
+merged.players.red.capital = bj; merged.owner[bj] = 'red'; merged.supplied[bj] = true; merged.fac[bj].tr = 1;
+assert.equal(E.costOf(merged, 'red', a).railExpand, 2, 'V2.8 综合版应启用铁路扩张');
+const old = E.newGame(g, { rules: E.makeRules('v27'), players: ['red', 'blue'], first: 'red' });
 old.phase = 'playing'; old.current = 'red';
 old.players.red.capital = bj; old.owner[bj] = 'red'; old.supplied[bj] = true; old.fac[bj].tr = 1;
-assert.equal(E.costOf(old, 'red', a).railExpand, 0, 'V2.8 不应启用铁路扩张');
+assert.equal(E.costOf(old, 'red', a).railExpand, 0, 'V2.7 不应启用铁路扩张');
 
 console.log('V2.9 rail expansion tests passed');

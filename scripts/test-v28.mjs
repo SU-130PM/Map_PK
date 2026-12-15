@@ -1,4 +1,4 @@
-﻿/**
+/**
  * V2.8 规则单元测试：node scripts/test-v28.mjs
  */
 import fs from 'node:fs';
@@ -155,6 +155,17 @@ function game(preset = 'v28') {
   old.owner[id] = 'blue'; old.supplied[id] = true;
   old.owner['110000'] = 'red'; old.supplied['110000'] = true;
   ok(E.costOf(old, 'red', { type: 'attack', id }).ap === 2, 'V2.6 进攻仍为 2AP');
+}
+
+// 11. V2.8 综合版包含补给与铁路扩张
+{
+  const r = E.makeRules('v28');
+  ok(r.isolatedDefensePenalty === 1, 'V2.8 应包含孤立 -1');
+  ok(r.isolationKeepsFort === true, 'V2.8 应保留孤立城市工事');
+  ok(r.persistentIsolation === true, 'V2.8 应包含持续孤立');
+  ok(r.supplySiege === true, 'V2.8 应包含孤立围攻 +1');
+  ok(r.railExpand === true && r.railExpandDiscount === 2, 'V2.8 应包含铁路扩张 -2');
+  ok(r.marketNetwork === true, 'V2.8 应包含只读市场接入');
 }
 
 console.log(`V2.8 unit tests passed: ${passed}`);
