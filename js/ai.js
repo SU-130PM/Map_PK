@@ -16,6 +16,13 @@
       const deg = s.g.nb[id].length;
       let sc = deg + (r.terrain === 'plain' ? 0 : r.terrain === 'hill' ? 0.8 : -1.5) + (r.provCap ? 1 : 0) + (r.hub ? 0.8 : 0) + Math.random() * 3;
       if (s.rules.city) sc += r.attr.E * 0.55 + r.attr.T * 0.4 + r.attr.S * 0.45 + (r.tier - 1) * 0.5 + r.traits.length * 0.2 + (r.attr.L <= 1 ? -0.3 : 0);
+      if (s.rules.deathmatch) {
+        for (const o of s.order) {
+          if (o === p || !s.players[o].capital) continue;
+          const d = E.distance(s.g, id, s.players[o].capital, 5);
+          if (d < 5) sc -= (5 - d) * 1.5;
+        }
+      }
       cands.push([sc, id]);
     }
     cands.sort((a, b) => b[0] - a[0]);
@@ -86,6 +93,7 @@
     st = Object.assign({ econ: 1, atk: 1, def: 1, tr: 1, exp: 1 }, st || {});
     const out = [];
     const pl = s.players[p];
+    const deathmatch = !!s.rules.deathmatch;
     const last = roundsLeft(s) <= 1;
     const isolatedOwn = E.ownedIds(s, p).filter((id) => !s.supplied[id]);
     const nearIsolated = (id) => isolatedOwn.some((x) => s.g.land[id].includes(x) || s.g.sea[id].includes(x));
@@ -150,6 +158,7 @@
           const canBreakNext = nextGain > 0 && (pv.atk + nextGain > pv.def);
           if (!alreadySieged && canBreakNext && pl.gold >= atkCost.gold + 1 && (pl.ap > 0 || !s.rules.mobilize || pl.mobilizedRound === s.round)) {
             let sv = 1.45 + (isEnemyCap ? 2.6 : 0) + (breaksRes ? 0.9 : 0) + (breaksNet ? 0.75 : 0) + (lootReady ? 0.75 : 0) + (breaksProv ? 0.8 : 0) + cut * 0.35 + (r.res && myRi && myRi[r.res] === 0 ? 0.7 : 0);
+            if (deathmatch && isEnemyCap) sv += 8;
             if (!kn.known) sv *= 0.72;
             out.push({ a: { type: 'attack', id }, cost: 0.7, v: sv * st.atk });
           }
@@ -158,6 +167,7 @@
       }
 
       let v = 3.6 + specialPts(s, id) * 1.0 + provinceValue(s, p, id, 1) + (isEnemyCap ? 2 * s.rules.pointsCapitalCapture * 0.5 + 1.5 : 0);
+      if (deathmatch && isEnemyCap) v += 100;
       v += cut * 0.85;
       if (breaksProv) v += 1.7;
       if (breaksNet) v += 1.1;
@@ -178,7 +188,7 @@
       const isCap = pl.capital === id;
       if (th.can) {
         const afterThreat = enemyThreat(s, p, id, s.level[id] + 1);
-        const loss = 2 + specialPts(s, id) + (isCap ? 12 : 0) + cutValue(s, p, id) * 0.5;
+        const loss = 2 + specialPts(s, id) + (isCap ? (deathmatch ? 40 : 12) : 0) + cutValue(s, p, id) * 0.5;
         v += afterThreat.can ? loss * 0.15 : loss * 0.8;
       } else if (th.margin >= -1 && th.margin > -9) v += 0.25 + (isCap ? 0.5 : 0);
       if (isCap && E.isFrontier(s, id)) v += 0.2;
@@ -253,6 +263,7 @@
           const threat = enemyThreat(s, p, id);
           const keyAsset = (myRi && myRi.connected.has(id) ? 0.8 : 0) + (ml && ml.linkedIds.has(id) ? 0.5 : 0) + (E.industryLootReady(s, id)?.ready ? 0.7 : 0);
           let v = threat.can ? 2.0 + (s.level[id] > 0 ? 0.5 : 0) + (E.effI(s, id) >= 3 ? 0.3 : 0) + keyAsset : 0.25;
+          if (pl.capital === id) v += deathmatch ? 2.0 : 0.3;
           v += (front ? 0.2 : 0);
           out.push({ a: { type: 'mobilize', id }, cost: 1, v });
         }
@@ -264,8 +275,8 @@
           const isCap = pl.capital === id;
           const assetLoss = (myRi && myRi.connected.has(id) ? 3.5 : 0) + (ml && ml.linkedIds.has(id) ? 2.0 : 0) + (E.industryLootReady(s, id)?.ready ? 2.5 : 0) + (r.port === 1 ? 1.5 : 0);
           let v = 0.05;
-          if (th.can) { const loss = 2 + specialPts(s, id) + (isCap ? 12 : 0) + cutValue(s, p, id) * 0.5 + assetLoss; v += th2.can ? loss * 0.1 : loss * 0.7; }
-          else if (th.margin >= -1 && th.margin > -9) v += 0.25 + (isCap ? 0.4 : 0) + assetLoss * 0.15;
+          if (th.can) { const loss = 2 + specialPts(s, id) + (isCap ? (deathmatch ? 40 : 12) : 0) + cutValue(s, p, id) * 0.5 + assetLoss; v += th2.can ? loss * 0.1 : loss * 0.7; }
+          else if (th.margin >= -1 && th.margin > -9) v += 0.25 + (isCap ? (deathmatch ? 2.0 : 0.4) : 0) + assetLoss * 0.15;
           if (t === 'fortress' && s.level[id] === 1) v += 0.30;
           const fc = E.costOf(s, p, { type: t, id });
           out.push({ a: { type: t, id }, cost: Math.max(0.5, fc.ap), v: v * st.def });
@@ -335,13 +346,14 @@
     for (const id of s.g.ids) if (s.owner[id] === p && s.supplied[id]) supplied++;
     v += supplied * 0.7;
     v += E.provinceControl(s, p).length * 1.5;
-    if (!pl.capital) v -= 18;
+    const deathmatch = !!s.rules.deathmatch;
+    if (!pl.capital) v -= deathmatch ? 1000 : 18;
     else {
       for (const o of rivals(s, p)) {
         if (!E.hasSuppliedNeighbor(s, pl.capital, o)) continue;
         const atk = E.attackPower(s, o, pl.capital).total;
         const def = E.defensePower(s, pl.capital, s.level[pl.capital]).total;
-        if (atk > def) v -= 16 + (atk - def) * 2;
+        if (atk > def) v -= (deathmatch ? 200 : 16) + (atk - def) * 2;
       }
     }
     // V2.9 产销网络评估
