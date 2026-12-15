@@ -176,6 +176,94 @@
     "cities": ["吐鲁番", "巴州", "阿克苏", "喀什"]
   },
   {
+    "id": "binzhou",
+    "name": "滨洲铁路",
+    "category": "national",
+    "capacity": 3,
+    "type": "conventional",
+    "cities": ["哈尔滨", "大庆", "齐齐哈尔", "呼伦贝尔"]
+  },
+  {
+    "id": "hajia",
+    "name": "哈佳铁路",
+    "category": "regional",
+    "capacity": 2,
+    "type": "conventional",
+    "cities": ["哈尔滨", "佳木斯"]
+  },
+  {
+    "id": "beijiang",
+    "name": "北疆铁路",
+    "category": "national",
+    "capacity": 3,
+    "type": "conventional",
+    "cities": ["乌鲁木齐", "昌吉", "石河子", "塔城", "伊犁"]
+  },
+  {
+    "id": "kuibei",
+    "name": "奎北铁路",
+    "category": "regional",
+    "capacity": 2,
+    "type": "conventional",
+    "cities": ["伊犁", "克拉玛依", "塔城", "阿勒泰"]
+  },
+  {
+    "id": "deda",
+    "name": "德大铁路",
+    "category": "regional",
+    "capacity": 2,
+    "type": "conventional",
+    "cities": ["德州", "滨州", "东营"]
+  },
+  {
+    "id": "jiaoji",
+    "name": "胶济铁路",
+    "category": "national",
+    "capacity": 3,
+    "type": "conventional",
+    "cities": ["济南", "淄博", "潍坊", "青岛"]
+  },
+  {
+    "id": "huainan",
+    "name": "淮南铁路",
+    "category": "regional",
+    "capacity": 2,
+    "type": "conventional",
+    "cities": ["蚌埠", "淮南", "合肥"]
+  },
+  {
+    "id": "ningwu",
+    "name": "宁芜铁路",
+    "category": "regional",
+    "capacity": 2,
+    "type": "conventional",
+    "cities": ["南京", "马鞍山", "芜湖"]
+  },
+  {
+    "id": "wujiu",
+    "name": "武九铁路",
+    "category": "national",
+    "capacity": 3,
+    "type": "conventional",
+    "cities": ["武汉", "鄂州", "黄石", "九江"]
+  },
+  {
+    "id": "shendan",
+    "name": "沈丹铁路",
+    "category": "regional",
+    "capacity": 2,
+    "type": "conventional",
+    "cities": ["沈阳", "本溪", "丹东"]
+  },
+  {
+    "id": "luofu",
+    "name": "漯阜铁路",
+    "category": "regional",
+    "capacity": 2,
+    "type": "conventional",
+    "cities": ["漯河", "周口", "阜阳"]
+  },
+  {
     "id": "nankun",
     "name": "南昆铁路",
     "category": "regional",

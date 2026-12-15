@@ -1496,6 +1496,222 @@
     "category": "regional"
   },
   {
+    "id": "binzhou_001",
+    "railwayId": "binzhou",
+    "from": "230100",
+    "to": "230600",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "binzhou_002",
+    "railwayId": "binzhou",
+    "from": "230600",
+    "to": "230200",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "binzhou_003",
+    "railwayId": "binzhou",
+    "from": "230200",
+    "to": "150700",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "hajia_001",
+    "railwayId": "hajia",
+    "from": "230100",
+    "to": "230800",
+    "capacity": 2,
+    "category": "regional"
+  },
+  {
+    "id": "beijiang_001",
+    "railwayId": "beijiang",
+    "from": "650100",
+    "to": "652300",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "beijiang_002",
+    "railwayId": "beijiang",
+    "from": "652300",
+    "to": "659001",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "beijiang_003",
+    "railwayId": "beijiang",
+    "from": "659001",
+    "to": "654200",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "beijiang_004",
+    "railwayId": "beijiang",
+    "from": "654200",
+    "to": "654000",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "kuibei_001",
+    "railwayId": "kuibei",
+    "from": "654000",
+    "to": "650200",
+    "capacity": 2,
+    "category": "regional"
+  },
+  {
+    "id": "kuibei_002",
+    "railwayId": "kuibei",
+    "from": "650200",
+    "to": "654200",
+    "capacity": 2,
+    "category": "regional"
+  },
+  {
+    "id": "kuibei_003",
+    "railwayId": "kuibei",
+    "from": "654200",
+    "to": "654300",
+    "capacity": 2,
+    "category": "regional"
+  },
+  {
+    "id": "deda_001",
+    "railwayId": "deda",
+    "from": "371400",
+    "to": "371600",
+    "capacity": 2,
+    "category": "regional"
+  },
+  {
+    "id": "deda_002",
+    "railwayId": "deda",
+    "from": "371600",
+    "to": "370500",
+    "capacity": 2,
+    "category": "regional"
+  },
+  {
+    "id": "jiaoji_001",
+    "railwayId": "jiaoji",
+    "from": "370100",
+    "to": "370300",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "jiaoji_002",
+    "railwayId": "jiaoji",
+    "from": "370300",
+    "to": "370700",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "jiaoji_003",
+    "railwayId": "jiaoji",
+    "from": "370700",
+    "to": "370200",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "huainan_001",
+    "railwayId": "huainan",
+    "from": "340300",
+    "to": "340400",
+    "capacity": 2,
+    "category": "regional"
+  },
+  {
+    "id": "huainan_002",
+    "railwayId": "huainan",
+    "from": "340400",
+    "to": "340100",
+    "capacity": 2,
+    "category": "regional"
+  },
+  {
+    "id": "ningwu_001",
+    "railwayId": "ningwu",
+    "from": "320100",
+    "to": "340500",
+    "capacity": 2,
+    "category": "regional"
+  },
+  {
+    "id": "ningwu_002",
+    "railwayId": "ningwu",
+    "from": "340500",
+    "to": "340200",
+    "capacity": 2,
+    "category": "regional"
+  },
+  {
+    "id": "wujiu_001",
+    "railwayId": "wujiu",
+    "from": "420100",
+    "to": "420700",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "wujiu_002",
+    "railwayId": "wujiu",
+    "from": "420700",
+    "to": "420200",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "wujiu_003",
+    "railwayId": "wujiu",
+    "from": "420200",
+    "to": "360400",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "shendan_001",
+    "railwayId": "shendan",
+    "from": "210100",
+    "to": "210500",
+    "capacity": 2,
+    "category": "regional"
+  },
+  {
+    "id": "shendan_002",
+    "railwayId": "shendan",
+    "from": "210500",
+    "to": "210600",
+    "capacity": 2,
+    "category": "regional"
+  },
+  {
+    "id": "luofu_001",
+    "railwayId": "luofu",
+    "from": "411100",
+    "to": "411600",
+    "capacity": 2,
+    "category": "regional"
+  },
+  {
+    "id": "luofu_002",
+    "railwayId": "luofu",
+    "from": "411600",
+    "to": "341200",
+    "capacity": 2,
+    "category": "regional"
+  },
+  {
     "id": "nankun_001",
     "railwayId": "nankun",
     "from": "530100",
