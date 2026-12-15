@@ -47,12 +47,12 @@
     isolatedDefensePenalty: 0, isolationKeepsFort: false, persistentIsolation: false,
     isolatedPersistentPenalty: 0, supplySiege: false, siegeBonusCap: 3,
     attackFree: false, attackOnce: false,
-    railExpand: false, railExpandDiscount: 2,
+    railExpand: false, railExpandDiscount: 2, railExpandMax: 4,
     marketLink: false, marketPairCap: 3, marketPairGold: 2, marketPairScore: 1, marketMobilizePairs: 2,
     industryLoot: false, industryLootGold: 3, industryLootSteal: 2, industryLootCooldown: 5, industryLootDamage: 1,
-    resources: false, energyPairBonus: 1, energyIndustryDiscount: 2, steelDefenseBonus: 1, steelBuildDiscount: 1, grainExpandScale: 10,
+    resources: false, energyPairBonus: 1, energyIndustryDiscount: 2, steelDefenseBonus: 1, steelBuildDiscount: 1, grainExpandScale: 14,
   };
-  const V2_RULES = { city: true, capitalPool: false, expandScale: 8, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, regionScoreCap: 4, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 };
+  const V2_RULES = { city: true, capitalPool: false, expandScale: 12, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, regionScoreCap: 4, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 };
   const PRESETS = {
     v10: { label: 'V1.0 原始规则', desc: '严格按《山河对弈》V1.0 文档执行。', rules: {} },
     v11: { label: 'V1.1 包围修正', desc: '在 V1.0 基础上：进攻方的“支援”最多计 3 个相邻补给地区（防守方仍为 2）。必须包围目标才能突破；防守方靠建设和地形反制。', rules: { atkSupportCap: 3 } },
@@ -67,7 +67,7 @@
       ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true, marketNetwork: true,
       marketLink: true, marketPairCap: 3, marketPairGold: 2, marketPairScore: 1, marketMobilizePairs: 2,
       industryLoot: true, industryLootGold: 3, industryLootSteal: 2, industryLootCooldown: 5, industryLootDamage: 1,
-      resources: true, energyPairBonus: 1, energyIndustryDiscount: 2, steelDefenseBonus: 1, steelBuildDiscount: 1, grainExpandScale: 10,
+      resources: true, energyPairBonus: 1, energyIndustryDiscount: 2, steelDefenseBonus: 1, steelBuildDiscount: 1, grainExpandScale: 14,
       cityAtkBase: 4, cityDefBase: 4, secondMoverAp: 0, cityDefenseLayers: true, fortUpgrade: true, mobilize: true, industrySiege: true,
       citySurround: true, citySurroundMin: 3, citySurroundBonus: 1,
       attackFree: true, attackOnce: true,
@@ -628,9 +628,28 @@
     }
     return null;
   }
+  function railComponentLength(s, source, p) {
+    if (!s.g.rail || !source || !s.g.rail[source]) return 0;
+    const seen = new Set([source]);
+    const edges = new Set();
+    const q = [source];
+    while (q.length) {
+      const cur = q.shift();
+      for (const n of (s.g.rail[cur] || [])) {
+        if (s.owner[n] !== p || !s.supplied[n] || railDamaged(s, cur, n)) continue;
+        edges.add(railKey(cur, n));
+        if (!seen.has(n)) { seen.add(n); q.push(n); }
+      }
+    }
+    return edges.size;
+  }
   function railExpandSave(s, p, id) {
-    if (!railExpandSource(s, p, id)) return 0;
-    return Math.max(2, s.rules.railExpandDiscount || 2);
+    const source = railExpandSource(s, p, id);
+    if (!source) return 0;
+    const len = railComponentLength(s, source, p);
+    const base = Math.max(2, s.rules.railExpandDiscount || 2);
+    const max = Math.max(base, s.rules.railExpandMax || 4);
+    return Math.min(max, base + Math.floor(len / 6));
   }
   function costOf(s, p, a) {
     const t = a.type;
@@ -673,7 +692,7 @@
     const id = a.id; const dir = id && s.fac[id] ? s.fac[id].dir : null;
     if (t === 'expand' && id && logisticsOf(s, id, p) <= 1) gold += s.rules.expandLogisticsExtra;
     if (t === 'expand' && s.rules.expandScale) {
-      const scale = s.rules.resources && resourceInfo(s, p).grain > 0 ? (s.rules.grainExpandScale || 10) : s.rules.expandScale;
+      const scale = s.rules.resources && resourceInfo(s, p).grain > 0 ? (s.rules.grainExpandScale || 14) : s.rules.expandScale;
       gold += Math.floor(territory(s, p) / scale);
     }
     if (t === 'expand' && s.rules.expandEcon) gold += Math.floor(info(s, id).attr.E / s.rules.expandEcon);

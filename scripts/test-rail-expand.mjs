@@ -40,6 +40,21 @@ E.damageRailAt(s, bj);
 assert.equal(E.railExpandSource(s, 'red', lf), null, '损坏区段不应触发');
 assert.equal(E.costOf(s, 'red', a).railExpand, 0, '损坏区段不应有折扣');
 
+// 铁路网长度提高到 6+ 段后，优惠应从 2 提升到 3；上限 4
+{
+  const s2 = E.newGame(g, { rules: E.makeRules('v29m'), players: ['red', 'blue'], first: 'red' });
+  s2.phase = 'playing'; s2.current = 'red';
+  const chain = ['北京', '保定', '石家庄', '邢台', '邯郸', '安阳', '新乡', '郑州'];
+  for (const n of chain) { const id = by[n].id; s2.owner[id] = 'red'; s2.supplied[id] = true; }
+  s2.players.red.capital = bj;
+  s2.fac[by['郑州'].id].tr = 1;
+  const target = by['许昌'].id;
+  const c = E.costOf(s2, 'red', { type: 'expand', id: target });
+  assert.ok(c.railExpand >= 3, '连续铁路网增长后折扣应提高');
+  assert.ok(c.railExpand <= 4, '铁路折扣不应超过 -4');
+  assert.equal(E.makeRules('v29m').expandScale, 12, '当前扩张增长分母应为 12');
+}
+
 // V2.8 综合版已包含铁路扩张；旧版本不启用
 const merged = E.newGame(g, { rules: E.makeRules('v28'), players: ['red', 'blue'], first: 'red' });
 merged.phase = 'playing'; merged.current = 'red';
