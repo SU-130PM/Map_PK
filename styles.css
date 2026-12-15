@@ -56,13 +56,20 @@ select{font:inherit;background:var(--panel2);color:var(--text);border:1px solid 
 .hl.nbr{stroke:#fff;stroke-width:1.6px;stroke-dasharray:2 2}
 .hl.cap{stroke:#ffe27a;stroke-width:2px;stroke-dasharray:4 3;fill:#ffe27a22}
 #zoneLayer .zone-fill{fill-opacity:.22;stroke-opacity:.95;stroke-width:2.2px;stroke-dasharray:8 4;vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 1px #fff8)}
-#railLayer .rail{stroke:#c9a46e;stroke-width:1.1px;vector-effect:non-scaling-stroke;opacity:.55;stroke-linecap:round}
-#railLayer .rail.national{stroke-width:1.9px;opacity:.62}
-#railLayer .rail.regional{stroke-width:1.2px;opacity:.5}
-#railLayer .rail.rail-red{stroke:#ffb1a8;opacity:.95}
-#railLayer .rail.rail-blue{stroke:#9fc4ff;opacity:.95}
-#railLayer .rail.rail-green{stroke:#8ef0ad;opacity:.95}
-#railLayer .rail.down{stroke:#ff6b6b;stroke-dasharray:4 4;opacity:.95;stroke-width:2px}
+#railLayer path{fill:none;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:butt}
+#railLayer .rail-glow{stroke-width:3.4px;opacity:.34;stroke-linecap:round}
+#railLayer .rail-glow.regional{stroke-width:2.6px;opacity:.28}
+#railLayer .rail-glow.rail-red{stroke:#ff6b70}
+#railLayer .rail-glow.rail-blue{stroke:#5ea0ff}
+#railLayer .rail-glow.rail-green{stroke:#4de08c}
+#railLayer .rail-base{stroke:#161b22;stroke-width:1.9px;opacity:.82}
+#railLayer .rail-base.regional{stroke-width:1.4px;opacity:.72}
+#railLayer .rail-base.rail-red,#railLayer .rail-base.rail-blue,#railLayer .rail-base.rail-green{opacity:.95}
+#railLayer .rail-dash{stroke:#f7f9fc;stroke-width:1.1px;stroke-dasharray:5 5;opacity:.92}
+#railLayer .rail-dash.regional{stroke-width:.8px;stroke-dasharray:4 4;opacity:.85}
+#railLayer .rail-dash.rail-red,#railLayer .rail-dash.rail-blue,#railLayer .rail-dash.rail-green{opacity:.98}
+#railLayer .rail-down-bg{stroke:#1a0d10;stroke-width:2.2px;stroke-dasharray:3 4;opacity:.85}
+#railLayer .rail-down-fg{stroke:#ff5c61;stroke-width:1.3px;stroke-dasharray:3 4;opacity:.98}
 #seaLayer line{stroke:#9fd3ff;stroke-width:1.4px;stroke-dasharray:4 4;vector-effect:non-scaling-stroke;opacity:.9}
 #markLayer text{text-anchor:middle;dominant-baseline:central;font-family:inherit;paint-order:stroke;stroke:#0008;stroke-width:.25em;stroke-linejoin:round}
 .sansha-inset{position:absolute;right:14px;bottom:14px;width:178px;padding:8px 10px;border-radius:10px;background:#0d1520e0;border:1px solid var(--line);box-shadow:0 6px 22px #0008;cursor:pointer;z-index:4;transition:.15s;user-select:none}
@@ -121,6 +128,7 @@ select{font:inherit;background:var(--panel2);color:var(--text);border:1px solid 
 .sw{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:4px;vertical-align:-1px;border:1px solid #0005}
 .sw.plain{background:#e7e3cf}.sw.hill{background:#d3cba8}.sw.mountain{background:#b9ae8a}.sw.plateau{background:#c9b7ad}
 .sw.iso{background:repeating-linear-gradient(45deg,#f0a3a5 0 3px,#b3262c 3px 5px)}
+.sw.rail-sw{width:18px;height:3px;vertical-align:3px;border-radius:1px;border:1px solid #161b22;background:repeating-linear-gradient(90deg,#161b22 0 4px,#f7f9fc 4px 8px)}
 
 /* ---- 侧栏 ---- */
 .pcard{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);position:relative}
