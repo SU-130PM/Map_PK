@@ -390,48 +390,65 @@
   }
 
   /**
-   * 难度高：根节点候选 + UCT 选择 + 低难度策略 rollout（MCTS 的轻量版本）。
-   * 每个候选都从同一根状态开始，反复 rollout 后按平均回报和访问次数选择。
+   * 难度高：在当前行动阶段内构建 UCT 树，叶节点用低难度策略 rollout。
+   * 与旧版根节点 UCT 不同，会继续展开“我方后续行动”，搜索完整回合连招。
    */
   function mctsChoose(s, p, style, openInfo) {
-    const root = searchState(s, p, openInfo);
-    const actions = ranked(root, p, style, 6);
-    if (!actions.length) return null;
-    const stats = actions.map((c) => ({ c, visits: 0, value: 0 }));
-    const start = Date.now();
-    const deadline = start + 1400;
-    const startRound = root.round;
-    let total = 0;
-    for (let iter = 0; iter < 70 && Date.now() < deadline; iter++) {
-      let pick = stats.find((x) => x.visits === 0);
-      if (!pick) {
-        const log = Math.log(total + 1);
-        let bestUcb = -Infinity;
-        for (const x of stats) {
-          if (!x.visits) continue;
-          const ucb = x.value / x.visits + 35 * Math.sqrt(log / x.visits);
-          if (ucb > bestUcb) { bestUcb = ucb; pick = x; }
+    const rootState = searchState(s, p, openInfo);
+    if (rootState.phase !== 'playing' || rootState.current !== p || rootState.mustChoose === p) return null;
+    const started = Date.now();
+    const deadline = started + 1600;
+    const startRound = rootState.round;
+    const root = { state: rootState, parent: null, children: [], untried: null, visits: 0, value: 0, terminal: false, turnEnded: false };
+    function terminalNode(node) {
+      return node.terminal || node.state.phase !== 'playing' || node.state.current !== p || node.state.mustChoose === p;
+    }
+    function ensureNode(node) {
+      if (node.untried !== null || terminalNode(node)) { node.terminal = node.terminal || terminalNode(node); return; }
+      const actions = ranked(node.state, p, style, 6);
+      node.untried = actions.slice();
+      if (!actions.length) node.terminal = true;
+    }
+    for (let iter = 0; iter < 80 && Date.now() < deadline; iter++) {
+      let node = root;
+      while (true) {
+        ensureNode(node);
+        if (terminalNode(node)) break;
+        if (node.untried && node.untried.length) {
+          const c = node.untried.shift();
+          const q = E.clone(node.state);
+          const r = E.perform(q, p, c.a);
+          if (!r.ok) continue;
+          const child = { state: q, parent: node, children: [], untried: null, visits: 0, value: 0, terminal: false, turnEnded: !!r.autoEnd, action: c.a };
+          child.terminal = child.turnEnded || q.phase !== 'playing' || q.current !== p || q.mustChoose === p;
+          node.children.push(child);
+          node = child;
+          break;
         }
+        if (!node.children.length) { node.terminal = true; break; }
+        let best = null, bestUcb = -Infinity;
+        for (const ch of node.children) {
+          const n = Math.max(1, ch.visits);
+          const ucb = ch.value / n + 35 * Math.sqrt(Math.log(node.visits + 1) / n);
+          if (ucb > bestUcb) { bestUcb = ucb; best = ch; }
+        }
+        if (!best) break;
+        node = best;
       }
-      if (!pick) break;
-      const q = E.clone(root);
-      const r = E.perform(q, p, pick.c.a);
-      if (!r.ok) {
-        pick.visits++; pick.value -= 50; total++;
-        continue;
-      }
+      const q = E.clone(node.state);
+      if (node.turnEnded && q.phase === 'playing' && q.current === p) E.endPhase(q, p);
       let val = rolloutValue(q, p, style, startRound, deadline);
       if (!Number.isFinite(val)) val = 0;
       val = Math.max(-5000, Math.min(5000, val));
-      pick.visits++; pick.value += val; total++;
+      let back = node;
+      while (back) { back.visits++; back.value += val; back = back.parent; }
     }
-    let best = null, bestScore = -Infinity;
-    for (const x of stats) {
-      if (!x.visits) continue;
-      const score = x.value / x.visits + x.visits * 0.01;
-      if (score > bestScore) { bestScore = score; best = x; }
+    if (!root.children.length) return null;
+    let best = null;
+    for (const ch of root.children) {
+      if (!best || ch.visits > best.visits || (ch.visits === best.visits && ch.value > best.value)) best = ch;
     }
-    return best ? best.c.a : null;
+    return best ? best.action : null;
   }
 
   function chooseAction(s, p, style, difficulty, openInfo) {
