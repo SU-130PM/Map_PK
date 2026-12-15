@@ -113,6 +113,7 @@
         if (enNb.length && naval > E.naturalDef(s, id)) v -= 0.6;
       }
       v *= st.exp;
+      if (s.rules.railExpand && E.railExpandSource(s, p, id)) v += 0.30;
       if (nearIsolated(id)) v += 0.60;
       out.push({ a: { type: 'expand', id }, cost: 1, v });
     }

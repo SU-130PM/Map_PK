@@ -238,21 +238,109 @@
     renderHighlights();
     updateLabelVisibility();
   }
+  function buildRailCurves(g) {
+    if (g._railCurves) return g._railCurves;
+    // 按线路分组，国铁干线优先，避免共用区段重复绘制
+    const byLine = new Map();
+    for (const seg of (g.railSegments || [])) {
+      if (!RMAP[seg.from] || !RMAP[seg.to]) continue;
+      if (!byLine.has(seg.railwayId)) byLine.set(seg.railwayId, { category: seg.category, segs: [] });
+      byLine.get(seg.railwayId).segs.push(seg);
+    }
+    const lines = [...byLine.values()].sort((a, b) => (a.category === 'national' ? 0 : 1) - (b.category === 'national' ? 0 : 1));
+    const curves = [];
+    const seenEdge = new Set();
+    const fmt = (v) => v.toFixed(1);
+    const ALPHA = 0.28;
+
+    for (const line of lines) {
+      // 拆成首尾相接的连续链
+      const chains = [];
+      let cur = [];
+      for (const seg of line.segs) {
+        if (cur.length && cur[cur.length - 1].to !== seg.from) { chains.push(cur); cur = []; }
+        cur.push(seg);
+      }
+      if (cur.length) chains.push(cur);
+
+      for (const chain of chains) {
+        const pts = [RMAP[chain[0].from], ...chain.map((s) => RMAP[s.to])].map((r) => [r.lx, r.ly]);
+        const m = chain.length;
+        // 计算每个内部顶点的单位平滑切线（按单位向量平均，避免长短段相邻时过冲）
+        const tang = new Array(pts.length).fill(null);
+        for (let i = 1; i < pts.length - 1; i++) {
+          const dx1 = pts[i][0] - pts[i - 1][0], dy1 = pts[i][1] - pts[i - 1][1];
+          const dx2 = pts[i + 1][0] - pts[i][0], dy2 = pts[i + 1][1] - pts[i][1];
+          const d1 = Math.hypot(dx1, dy1), d2 = Math.hypot(dx2, dy2);
+          if (d1 < 1e-4 || d2 < 1e-4) continue;
+          const sx = dx1 / d1 + dx2 / d2, sy = dy1 / d1 + dy2 / d2;
+          const sl = Math.hypot(sx, sy);
+          if (sl > 0.25) tang[i] = [sx / sl, sy / sl];
+        }
+        const built = [];
+        for (let k = 0; k < m; k++) {
+          const seg = chain[k];
+          const ek = seg.from < seg.to ? seg.from + '-' + seg.to : seg.to + '-' + seg.from;
+          if (seenEdge.has(ek)) { built.push(null); continue; }
+          seenEdge.add(ek);
+          const [x0, y0] = pts[k], [x1, y1] = pts[k + 1];
+          const L = Math.hypot(x1 - x0, y1 - y0);
+          let c1x, c1y, c2x, c2y;
+          if (tang[k]) { c1x = x0 + tang[k][0] * L * ALPHA; c1y = y0 + tang[k][1] * L * ALPHA; }
+          if (tang[k + 1]) { c2x = x1 - tang[k + 1][0] * L * ALPHA; c2y = y1 - tang[k + 1][1] * L * ALPHA; }
+          if (c1x === undefined && c2x !== undefined) { c1x = x0 + (c2x - x0) * 0.35; c1y = y0 + (c2y - y0) * 0.35; }
+          if (c2x === undefined && c1x !== undefined) { c2x = x1 + (c1x - x1) * 0.35; c2y = y1 + (c1y - y1) * 0.35; }
+          if (c1x === undefined) { c1x = x0 + (x1 - x0) / 3; c1y = y0 + (y1 - y0) / 3; c2x = x0 + (x1 - x0) * 2 / 3; c2y = y0 + (y1 - y0) * 2 / 3; }
+          built.push({
+            seg,
+            start: `M${fmt(x0)} ${fmt(y0)}`,
+            cmd: `C${fmt(c1x)} ${fmt(c1y)} ${fmt(c2x)} ${fmt(c2y)} ${fmt(x1)} ${fmt(y1)}`,
+          });
+        }
+        curves.push(built);
+      }
+    }
+    g._railCurves = curves;
+    return curves;
+  }
   function renderRail() {
     const layer = $('#railLayer'); layer.textContent = '';
     if (!G || !graph || !G.rules.rail) return;
-    for (const seg of (graph.railSegments || [])) {
-      const a = RMAP[seg.from], b = RMAP[seg.to];
-      if (!a || !b) continue;
-      const ln = document.createElementNS(NS, 'line');
-      ln.setAttribute('x1', a.lx); ln.setAttribute('y1', a.ly);
-      ln.setAttribute('x2', b.lx); ln.setAttribute('y2', b.ly);
-      const oa = G.owner[seg.from], ob = G.owner[seg.to];
-      const own = oa && oa === ob ? ' rail-' + oa : '';
-      const down = E.railDamaged(G, seg.from, seg.to) ? ' down' : '';
-      ln.setAttribute('class', `rail ${seg.category}${own}${down}`);
-      ln.dataset.rail = seg.railwayId;
-      layer.appendChild(ln);
+    const curves = buildRailCurves(graph);
+    const addPath = (d, cls) => {
+      const p = document.createElementNS(NS, 'path');
+      p.setAttribute('d', d);
+      p.setAttribute('class', cls);
+      layer.appendChild(p);
+    };
+    const emitRun = (run) => {
+      if (!run || !run.d) return;
+      if (run.down) {
+        addPath(run.d, `rail-down-bg ${run.cat}`);
+        addPath(run.d, `rail-down-fg ${run.cat}`);
+      } else {
+        if (run.own) addPath(run.d, `rail-glow ${run.cat}${run.own}`);
+        addPath(run.d, `rail-base ${run.cat}${run.own}`);
+        addPath(run.d, `rail-dash ${run.cat}${run.own}`);
+      }
+    };
+    for (const chain of curves) {
+      let run = null;
+      for (const item of chain) {
+        if (!item) { emitRun(run); run = null; continue; }
+        const seg = item.seg;
+        const oa = G.owner[seg.from], ob = G.owner[seg.to];
+        const own = oa && oa === ob ? ' rail-' + oa : '';
+        const down = E.railDamaged(G, seg.from, seg.to);
+        const key = `${seg.category}|${own}|${down ? 1 : 0}`;
+        if (run && run.key === key) {
+          run.d += ' ' + item.cmd;
+        } else {
+          emitRun(run);
+          run = { key, cat: seg.category, own, down, d: item.start + ' ' + item.cmd };
+        }
+      }
+      emitRun(run);
     }
   }
   function renderHighlights() {
@@ -470,6 +558,11 @@
     const saveText = railSave > indSave ? `；铁路工业网络降低 ${railSave} 金` : indSave ? `；工业 I 降低 ${indSave} 金` : '';
     let d = '', cls = '', disabled = !!err;
     if (err) { d = err; cls = 'bad'; }
+    else if (type === 'expand') {
+      if (c.railExpand) d = `沿铁路扩张：金币 -${c.railExpand}（最低 1 金），AP 不变；需己方补给铁路站点与目标间区段完好。`;
+      else if (c.expansionSave) d = `跨海扩张：金币 -${c.expansionSave}。`;
+      cls = 'good';
+    }
     else if (type === 'commerce') { d = `该地区每回合 +${1 + (RMAP[id].attr.P >= 4 ? 1 : 0)} 金币（高人口额外 +1，受城市产出上限约束）`; cls = 'good'; }
     else if (type === 'industry') {
       const ind = G.fac[id].ind || 0, eff = Math.min(5, (RMAP[id].attr.I || 0) + ind);
@@ -694,7 +787,7 @@
   }
   function fillPresets() {
     const sel = $('#optPreset'); sel.innerHTML = '';
-    const keys = ['v28s', 'v28', 'v27', 'v26', 'v24', 'v23', 'v22', 'v21', 'v20', 'v12', 'v11', 'v10'].filter((k) => E.PRESETS[k]);
+    const keys = ['v29', 'v28s', 'v28', 'v27', 'v26', 'v24', 'v23', 'v22', 'v21', 'v20', 'v12', 'v11', 'v10'].filter((k) => E.PRESETS[k]);
     for (const k of keys) { const o = document.createElement('option'); o.value = k; o.textContent = E.PRESETS[k].label + (k === 'v26' ? '（默认推荐）' : ''); sel.appendChild(o); }
     sel.value = keys.includes('v26') ? 'v26' : keys[0];
     const upd = () => ($('#presetDesc').textContent = E.PRESETS[sel.value].desc);
@@ -904,7 +997,7 @@
   }
   function fillOnlinePresets() {
     const sel = $('#onlinePreset'); if (!sel) return;
-    const keys = ['v28s', 'v28', 'v27', 'v26', 'v24', 'v23', 'v22', 'v21'].filter((k) => E.PRESETS[k]);
+    const keys = ['v29', 'v28s', 'v28', 'v27', 'v26', 'v24', 'v23', 'v22', 'v21'].filter((k) => E.PRESETS[k]);
     sel.innerHTML = keys.map((k) => `<option value="${k}"${k === 'v26' ? ' selected' : ''}>${E.PRESETS[k].label}</option>`).join('');
   }
   function showOnlineHome() {
@@ -1134,6 +1227,7 @@
     <p><b>V2.7（市场网络预览）</b>：在 V2.6 基础上，只读识别工业中心能否沿连续己方铁路连接到商业市场节点（天然商业中心或已建商业设施）。当前只显示“已接入/未接入市场”，不增加金币、AP、战斗数值或新资源。</p>
     <p><b>V2.8（平衡修正预览）</b>：分层防御：基础4 + 天然 + 屏障 + 工事 + 支援 + 战备动员，不再用统一 +4 上限截断；V2.8 启用包围加成，工事可升级要塞；I≥3 且有工事的补给城市可抵抗1点围攻；金币上限25、收入上限12，新增0AP/4金的战备动员（每回合一次，前线城市临时+1防御）。V2.8 进攻不消耗 AP，但每方每回合只能进攻一次。V2.8 不作为默认规则。</p>
     <p><b>V2.8-Supply（补给预览）</b>：孤立城市立即 −1 防御，但保留实际工事等级；连续一个完整回合仍孤立，再 −1；孤立目标被围攻时额外 +1 围攻（总围攻仍封顶）；工事、铁路和海运支援仍按补给状态失效。战斗详情会单独显示补给惩罚。V2.8-Supply 同样采用 0AP、每回合一次的进攻。</p>
+    <p><b>V2.9（铁路扩张预览）</b>：从己方控制且补给正常的铁路站点，沿未损坏的铁路区段向中立城市扩张，金币至少 −2；需相邻、目标在铁路上、区段完好；与海运折扣取较高值，不叠加；AP 不变。</p>
     <p class="rules-note">以上数值以当前默认的 V2.1 为准；若开局选择 V2.2/V2.3 预览，工业与铁路规则按所选版本执行；选择 V2.0 或 V1.x，战斗、城市与港口部分按所选版本执行。</p>`;
     $('#rulesModal').classList.remove('hidden');
   }
@@ -1146,5 +1240,6 @@
   }
   window.__game = { get G() { return G; }, E };
 })();
+
 
 

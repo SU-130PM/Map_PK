@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 山河对弈 · 规则引擎（纯逻辑，无 DOM，可在浏览器与 Node 中运行）
  * 地图颜色只是游戏状态的渲染结果，所有规则判断都在这里。
  */
@@ -45,6 +45,7 @@
     isolatedDefensePenalty: 0, isolationKeepsFort: false, persistentIsolation: false,
     isolatedPersistentPenalty: 0, supplySiege: false, siegeBonusCap: 3,
     attackFree: false, attackOnce: false,
+    railExpand: false, railExpandDiscount: 2,
   };
   const V2_RULES = { city: true, capitalPool: false, expandScale: 8, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, regionScoreCap: 4, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 };
   const PRESETS = {
@@ -62,6 +63,16 @@
       cityDefBase: 4, cityDefenseLayers: true, fortUpgrade: true, mobilize: true, industrySiege: true,
       citySurround: true, citySurroundMin: 3, citySurroundBonus: 1,
       attackFree: true, attackOnce: true,
+      cityIncomeCap: 12, goldCap: 25, startGold: 6,
+      industryBaseCost: 6, railRepairCost: { ap: 1, gold: 3 }, mobilizeCost: 4,
+      cityCost: { attack: { ap: 2, gold: 4 }, fort: { ap: 1, gold: 4 }, fortress: { ap: 2, gold: 8 }, commerce: { ap: 2, gold: 6 }, transport: { ap: 2, gold: 5 }, develop: { ap: 1, gold: 2 } },
+    }) },
+    v29: { label: 'V2.9 铁路扩张（预览）', desc: '在 V2.8 基础上加入沿铁路扩张优惠：从己方补给铁路站点沿未损坏铁路区段扩张到中立城市，金币至少 -2。', rules: Object.assign({}, V2_RULES, {
+      ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true,
+      cityDefBase: 4, cityDefenseLayers: true, fortUpgrade: true, mobilize: true, industrySiege: true,
+      citySurround: true, citySurroundMin: 3, citySurroundBonus: 1,
+      attackFree: true, attackOnce: true,
+      railExpand: true, railExpandDiscount: 2,
       cityIncomeCap: 12, goldCap: 25, startGold: 6,
       industryBaseCost: 6, railRepairCost: { ap: 1, gold: 3 }, mobilizeCost: 4,
       cityCost: { attack: { ap: 2, gold: 4 }, fort: { ap: 1, gold: 4 }, fortress: { ap: 2, gold: 8 }, commerce: { ap: 2, gold: 6 }, transport: { ap: 2, gold: 5 }, develop: { ap: 1, gold: 2 } },
@@ -433,6 +444,22 @@
     for (const n of s.g.nb[id]) if (s.owner[n] === p && s.supplied[n] && (info(s, n).attr.T >= 4 || hasTrait(s, n, 'hub'))) { l += 1; break; }
     return Math.min(5, l);
   }
+  /** V2.9：目标中立且与己方补给铁路站点之间有未损坏铁路区段，视为沿铁路扩张。 */
+  function railExpandSource(s, p, id) {
+    if (!s.rules.railExpand || !s.rules.rail || !s.rules.city || !id || s.owner[id]) return null;
+    if (!(s.g.rail[id] || []).length) return null;
+    for (const n of s.g.land[id]) {
+      if (s.owner[n] !== p || !s.supplied[n] || !isRailStation(s, n)) continue;
+      if (!(s.g.rail[n] || []).includes(id)) continue;
+      if (railDamaged(s, n, id)) continue;
+      return n;
+    }
+    return null;
+  }
+  function railExpandSave(s, p, id) {
+    if (!railExpandSource(s, p, id)) return 0;
+    return Math.max(2, s.rules.railExpandDiscount || 2);
+  }
   function costOf(s, p, a) {
     const t = a.type;
     if (t === 'industry') {
@@ -457,7 +484,14 @@
     if (t === 'expand' && id && logisticsOf(s, id, p) <= 1) gold += s.rules.expandLogisticsExtra;
     if (t === 'expand' && s.rules.expandScale) gold += Math.floor(territory(s, p) / s.rules.expandScale);
     if (t === 'expand' && s.rules.expandEcon) gold += Math.floor(info(s, id).attr.E / s.rules.expandEcon);
-    if (t === 'expand' && id && s.rules.city && seaOnly(s, id, p) && portAssist(s, id, p).best >= 1) gold -= 1;
+    let expansionSave = 0;
+    let railExpand = 0;
+    if (t === 'expand' && id && s.rules.city && seaOnly(s, id, p) && portAssist(s, id, p).best >= 1) expansionSave = Math.max(expansionSave, 1);
+    if (t === 'expand' && id && s.rules.railExpand) {
+      railExpand = railExpandSave(s, p, id);
+      expansionSave = Math.max(expansionSave, railExpand);
+    }
+    gold -= expansionSave;
     let discount = 0;
     if (t === 'commerce' && (dir === 'econ' || dir === 'balanced')) discount = Math.max(discount, 1);
     if (t === 'transport' && (dir === 'transport' || dir === 'balanced')) discount = Math.max(discount, 1);
@@ -467,7 +501,7 @@
     discount = Math.max(discount, industrySave, railSave);
     gold -= discount;
     gold = Math.max(1, gold);
-    return { ap, gold, industrySave, railSave };
+    return { ap, gold, industrySave, railSave, expansionSave, railExpand };
   }
 
   function defensePower(s, id, level) {
@@ -969,7 +1003,7 @@
   return {
     OPP, PNAME, TERRAIN_NAME, DIR_NAME, TRAIT_NAME, BASE_RULES, PRESETS, makeRules, buildGraph, newGame, clone, distance,
     costOf, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, marketAccess, isMarketNode, railSupport, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
-    pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, isPersistentIsolation, supplyInfo, settle,
+    pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, isPersistentIsolation, supplyInfo, railExpandSource, railExpandSave, settle,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,
   };
