@@ -119,10 +119,6 @@ select{font:inherit;background:var(--panel2);color:var(--text);border:1px solid 
 .mk-res-energy{fill:#ffd54f}.mk-res-steel{fill:#7cc4ff}.mk-res-grain{fill:#6ee79a}
 
 .banner{position:absolute;top:12px;left:50%;transform:translateX(-50%);padding:8px 20px;border-radius:999px;background:#0d1520ee;border:1px solid var(--gold);color:var(--gold);font-weight:600;z-index:5;box-shadow:0 4px 18px #0008;max-width:calc(100% - 120px);text-align:center;line-height:1.35}
-#toasts{position:absolute;left:14px;bottom:98px;display:flex;flex-direction:column;gap:6px;z-index:6;pointer-events:none;max-width:460px}
-.toast{padding:7px 12px;border-radius:8px;background:#0d1520f0;border-left:4px solid var(--mute);box-shadow:0 4px 14px #0007;animation:tin .25s}
-.toast.good{border-color:var(--ok)}.toast.bad{border-color:var(--red)}.toast.warn{border-color:var(--warn)}
-@keyframes tin{from{opacity:0;transform:translateY(8px)}}
 .tip{position:absolute;pointer-events:none;background:#0d1520f2;border:1px solid var(--line);border-radius:8px;padding:6px 10px;z-index:7;font-size:12.5px;min-width:130px}
 .tip-stat{display:flex;align-items:center;gap:8px;margin-top:5px;padding-top:5px;border-top:1px solid #ffffff12}
 .tip-stat span{color:var(--mute)}

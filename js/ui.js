@@ -691,12 +691,7 @@
   }
 
   // ------------------------------------------------------------------ 提示
-  function toast(text, cls, ms) {
-    const t = document.createElement('div'); t.className = 'toast ' + (cls || ''); t.textContent = text;
-    $('#toasts').appendChild(t);
-    while ($('#toasts').children.length > 4) $('#toasts').firstChild.remove();
-    setTimeout(() => t.remove(), ms || 4200);
-  }
+  function toast() { /* 左下角提示已移除，信息统一看右下角战报 */ }
   function flash(id, cls) {
     const el = els[id]; if (!el) return;
     el.classList.add(cls); setTimeout(() => { el.classList.remove(cls); }, 1900);
@@ -946,7 +941,6 @@
     G = E.newGame(graph, { rules, players, first: cfg.first === 'random' ? undefined : cfg.first });
     sel = null;
     $('#setup').classList.add('hidden'); $('#gameover').classList.add('hidden');
-    $('#toasts').textContent = '';
     view = { k: 1, x: 0, y: 0 }; applyView();
     render(); tick();
     toast(`${E.PRESETS[cfg.preset].label}｜可参与地区 ${graph.ids.length} 个`, '');
