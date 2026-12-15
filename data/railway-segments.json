@@ -1555,6 +1555,14 @@
     "id": "beijiang_004",
     "railwayId": "beijiang",
     "from": "654200",
+    "to": "652700",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "beijiang_005",
+    "railwayId": "beijiang",
+    "from": "652700",
     "to": "654000",
     "capacity": 3,
     "category": "national"
@@ -1562,21 +1570,13 @@
   {
     "id": "kuibei_001",
     "railwayId": "kuibei",
-    "from": "654000",
-    "to": "650200",
-    "capacity": 2,
-    "category": "regional"
-  },
-  {
-    "id": "kuibei_002",
-    "railwayId": "kuibei",
     "from": "650200",
     "to": "654200",
     "capacity": 2,
     "category": "regional"
   },
   {
-    "id": "kuibei_003",
+    "id": "kuibei_002",
     "railwayId": "kuibei",
     "from": "654200",
     "to": "654300",

@@ -197,7 +197,7 @@
     "category": "national",
     "capacity": 3,
     "type": "conventional",
-    "cities": ["乌鲁木齐", "昌吉", "石河子", "塔城", "伊犁"]
+    "cities": ["乌鲁木齐", "昌吉", "石河子", "塔城", "博州", "伊犁"]
   },
   {
     "id": "kuibei",
@@ -205,7 +205,7 @@
     "category": "regional",
     "capacity": 2,
     "type": "conventional",
-    "cities": ["伊犁", "克拉玛依", "塔城", "阿勒泰"]
+    "cities": ["克拉玛依", "塔城", "阿勒泰"]
   },
   {
     "id": "deda",

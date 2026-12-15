@@ -261,7 +261,7 @@
     const curves = [];
     const seenEdge = new Set();
     const fmt = (v) => v.toFixed(1);
-    const ALPHA = 0.28;
+    const ALPHA = 0.16;
 
     for (const line of lines) {
       // 拆成首尾相接的连续链
@@ -276,16 +276,22 @@
       for (const chain of chains) {
         const pts = [RMAP[chain[0].from], ...chain.map((s) => RMAP[s.to])].map((r) => [r.lx, r.ly]);
         const m = chain.length;
-        // 计算每个内部顶点的单位平滑切线（按单位向量平均，避免长短段相邻时过冲）
+        // 计算每个内部顶点的单位平滑切线，急转弯自动收敛，避免鼓包或过冲
         const tang = new Array(pts.length).fill(null);
+        const damp = new Array(pts.length).fill(1);
         for (let i = 1; i < pts.length - 1; i++) {
           const dx1 = pts[i][0] - pts[i - 1][0], dy1 = pts[i][1] - pts[i - 1][1];
           const dx2 = pts[i + 1][0] - pts[i][0], dy2 = pts[i + 1][1] - pts[i][1];
           const d1 = Math.hypot(dx1, dy1), d2 = Math.hypot(dx2, dy2);
           if (d1 < 1e-4 || d2 < 1e-4) continue;
-          const sx = dx1 / d1 + dx2 / d2, sy = dy1 / d1 + dy2 / d2;
+          const u1x = dx1 / d1, u1y = dy1 / d1, u2x = dx2 / d2, u2y = dy2 / d2;
+          const dot = u1x * u2x + u1y * u2y;
+          const sx = u1x + u2x, sy = u1y + u2y;
           const sl = Math.hypot(sx, sy);
-          if (sl > 0.25) tang[i] = [sx / sl, sy / sl];
+          if (sl > 0.35 && dot > -0.25) {
+            tang[i] = [sx / sl, sy / sl];
+            damp[i] = Math.max(0.25, (dot + 0.35) / 1.35);
+          }
         }
         const built = [];
         for (let k = 0; k < m; k++) {
@@ -296,10 +302,10 @@
           const [x0, y0] = pts[k], [x1, y1] = pts[k + 1];
           const L = Math.hypot(x1 - x0, y1 - y0);
           let c1x, c1y, c2x, c2y;
-          if (tang[k]) { c1x = x0 + tang[k][0] * L * ALPHA; c1y = y0 + tang[k][1] * L * ALPHA; }
-          if (tang[k + 1]) { c2x = x1 - tang[k + 1][0] * L * ALPHA; c2y = y1 - tang[k + 1][1] * L * ALPHA; }
-          if (c1x === undefined && c2x !== undefined) { c1x = x0 + (c2x - x0) * 0.35; c1y = y0 + (c2y - y0) * 0.35; }
-          if (c2x === undefined && c1x !== undefined) { c2x = x1 + (c1x - x1) * 0.35; c2y = y1 + (c1y - y1) * 0.35; }
+          if (tang[k]) { const a = ALPHA * damp[k]; c1x = x0 + tang[k][0] * L * a; c1y = y0 + tang[k][1] * L * a; }
+          if (tang[k + 1]) { const a = ALPHA * damp[k + 1]; c2x = x1 - tang[k + 1][0] * L * a; c2y = y1 - tang[k + 1][1] * L * a; }
+          if (c1x === undefined && c2x !== undefined) { c1x = x0 + (c2x - x0) * 0.32; c1y = y0 + (c2y - y0) * 0.32; }
+          if (c2x === undefined && c1x !== undefined) { c2x = x1 + (c1x - x1) * 0.32; c2y = y1 + (c1y - y1) * 0.32; }
           if (c1x === undefined) { c1x = x0 + (x1 - x0) / 3; c1y = y0 + (y1 - y0) / 3; c2x = x0 + (x1 - x0) * 2 / 3; c2y = y0 + (y1 - y0) * 2 / 3; }
           built.push({
             seg,
@@ -375,40 +381,102 @@
     if (humanTurn() && G.phase === 'playing' && G.mustChoose === G.current) for (const id of E.ownedIds(G, G.current)) add(id, 'cap');
     if (G.phase === 'pick' && G.rules.capitalPool && G.g.data.capitalPool) for (const c of G.g.data.capitalPool) if (!G.owner[c.id]) add(c.id, 'cap');
     if (sel && graph.idSet.has(sel)) add(sel, 'sel');
-    // 海运渡口
+    // 海运渡口与真实海上航线轨迹（外海航路点平滑连线，不画夸张半圆、不穿陆地）
     const sl = $('#seaLayer'); sl.textContent = '';
-    const curveKey = (a, b) => a < b ? `${a}|${b}` : `${b}|${a}`;
-    const curves = new Map((graph.seaCurves || []).map(([a, b]) => [curveKey(a, b), [a, b]]));
+    const smoothSeaPath = (pts, alpha = 0.24) => {
+      const f = (v) => v.toFixed(1);
+      if (pts.length < 2) return '';
+      if (pts.length === 2) return `M${f(pts[0][0])} ${f(pts[0][1])} L${f(pts[1][0])} ${f(pts[1][1])}`;
+      const tang = new Array(pts.length).fill(null);
+      for (let i = 1; i < pts.length - 1; i++) {
+        const dx1 = pts[i][0] - pts[i - 1][0], dy1 = pts[i][1] - pts[i - 1][1];
+        const dx2 = pts[i + 1][0] - pts[i][0], dy2 = pts[i + 1][1] - pts[i][1];
+        const d1 = Math.hypot(dx1, dy1), d2 = Math.hypot(dx2, dy2);
+        if (d1 < 1e-4 || d2 < 1e-4) continue;
+        const sx = dx1 / d1 + dx2 / d2, sy = dy1 / d1 + dy2 / d2;
+        const slen = Math.hypot(sx, sy);
+        if (slen > 0.25) tang[i] = [sx / slen, sy / slen];
+      }
+      let d = `M${f(pts[0][0])} ${f(pts[0][1])}`;
+      for (let k = 0; k < pts.length - 1; k++) {
+        const [x0, y0] = pts[k], [x1, y1] = pts[k + 1];
+        const L = Math.hypot(x1 - x0, y1 - y0);
+        let c1x, c1y, c2x, c2y;
+        if (tang[k]) { c1x = x0 + tang[k][0] * L * alpha; c1y = y0 + tang[k][1] * L * alpha; }
+        if (tang[k + 1]) { c2x = x1 - tang[k + 1][0] * L * alpha; c2y = y1 - tang[k + 1][1] * L * alpha; }
+        if (c1x === undefined && c2x !== undefined) { c1x = x0 + (c2x - x0) * 0.35; c1y = y0 + (c2y - y0) * 0.35; }
+        if (c2x === undefined && c1x !== undefined) { c2x = x1 + (c1x - x1) * 0.35; c2y = y1 + (c1y - y1) * 0.35; }
+        if (c1x === undefined) { c1x = x0 + (x1 - x0) / 3; c1y = y0 + (y1 - y0) / 3; c2x = x0 + (x1 - x0) * 2 / 3; c2y = y0 + (y1 - y0) * 2 / 3; }
+        d += ` C${f(c1x)} ${f(c1y)} ${f(c2x)} ${f(c2y)} ${f(x1)} ${f(y1)}`;
+      }
+      return d;
+    };
+    // 现实海上航线外海航路点（按 [起点简称, 终点简称, 途经外海点数组] 定义，方向自动匹配）
+    const SEA_ROUTES = [
+      ['大连', '天津', [[828, 344], [798, 346]]],
+      ['大连', '烟台', [[832, 349]]],
+      ['大连', '威海', [[845, 348]]],
+      ['大连', '连云港', [[866, 344], [875, 379], [852, 419]]],
+      ['青岛', '连云港', [[829, 421]]],
+      ['青岛', '上海', [[846, 420], [870, 466], [879, 502]]],
+      ['上海', '宁波', [[876, 534]]],
+      ['上海', '舟山', [[875, 528]]],
+      ['宁波', '舟山', [[875, 545]]],
+      ['湛江', '海口', [[666, 784]]],
+      ['北海', '海口', [[644, 784]]],
+      ['深圳', '珠海', [[731, 742]]],
+      ['福州', '基隆', [[862, 646]]],
+      ['泉州', '台中', [[845, 671]]],
+      ['高雄', '澎湖', [[865, 701]]],
+      ['厦门', '澎湖', [[836, 687]]],
+    ];
+    const seaRouteMap = new Map();
+    for (const [s1, s2, wps] of SEA_ROUTES) {
+      seaRouteMap.set(s1 + '|' + s2, wps);
+      seaRouteMap.set(s2 + '|' + s1, wps.slice().reverse());
+    }
     for (const [a, b] of graph.seaPairs) {
       if (RMAP[a].kind === 'sansha' || RMAP[b].kind === 'sansha') continue;
-      const curved = curves.get(curveKey(a, b));
-      if (curved) {
-        const ca = RMAP[curved[0]], cb = RMAP[curved[1]];
-        const r = Math.hypot(cb.lx - ca.lx, cb.ly - ca.ly) / 2;
-        const arc = document.createElementNS(NS, 'path');
-        arc.setAttribute('d', `M${ca.lx} ${ca.ly} A${r} ${r} 0 0 1 ${cb.lx} ${cb.ly}`);
-        arc.setAttribute('class', 'sea-arc');
-        sl.appendChild(arc);
-        continue;
-      }
-      const ln = document.createElementNS(NS, 'line');
-      ln.setAttribute('x1', RMAP[a].lx); ln.setAttribute('y1', RMAP[a].ly);
-      ln.setAttribute('x2', RMAP[b].lx); ln.setAttribute('y2', RMAP[b].ly);
-      sl.appendChild(ln);
+      const ra = RMAP[a], rb = RMAP[b];
+      const wps = seaRouteMap.get(ra.short + '|' + rb.short);
+      const pts = wps ? [[ra.lx, ra.ly], ...wps, [rb.lx, rb.ly]] : [[ra.lx, ra.ly], [rb.lx, rb.ly]];
+      const pEl = document.createElementNS(NS, 'path');
+      pEl.setAttribute('d', smoothSeaPath(pts));
+      pEl.setAttribute('class', 'sea-arc');
+      sl.appendChild(pEl);
     }
-    // V2.9 枢纽港海运航线（同一阵营拥有 ≥2 座补给正常枢纽港时，沿海画出弯曲海运干线）
+    // V2.9/V3.0 枢纽港沿海主航道（沿中国真实外海主航道顺序串接，不穿陆地、不画大圆弧）
+    const COASTAL_LANE = [
+      [798, 346], // 渤海湾
+      [834, 345], // 渤海海峡
+      [875, 378], // 成山头外海
+      [855, 418], // 黄海北
+      [874, 466], // 黄海南
+      [884, 514], // 长江口外
+      [888, 554], // 舟山外海
+      [876, 606], // 东海
+      [852, 654], // 台湾海峡北
+      [830, 694], // 台湾海峡南
+      [794, 730], // 粤东外海
+      [744, 750], // 珠江口外
+    ];
+    const nearestLaneIdx = (x, y) => {
+      let bi = 0, bd = 1e9;
+      COASTAL_LANE.forEach((pt, i) => { const d = Math.hypot(pt[0] - x, pt[1] - y); if (d < bd) { bd = d; bi = i; } });
+      return bi;
+    };
     if (G.rules.marketLink && G.rules.ports) {
       for (const p of G.order) {
         const hubs = graph.ids.filter((id) => G.owner[id] === p && G.supplied[id] && RMAP[id].port === 1).sort((a, b) => RMAP[a].ly - RMAP[b].ly);
         for (let i = 0; i < hubs.length - 1; i++) {
           const a = RMAP[hubs[i]], b = RMAP[hubs[i + 1]];
-          const mx = (a.lx + b.lx) / 2, my = (a.ly + b.ly) / 2;
-          const dist = Math.hypot(b.lx - a.lx, b.ly - a.ly);
-          // 统一向东（外海方向）轻度弯曲
-          const cx = mx + Math.min(48, Math.max(16, dist * 0.22));
-          const cy = my + 6;
+          const ia = nearestLaneIdx(a.lx, a.ly), ib = nearestLaneIdx(b.lx, b.ly);
+          const mid = [];
+          const step = ia <= ib ? 1 : -1;
+          for (let idx = ia; idx !== ib + step; idx += step) mid.push(COASTAL_LANE[idx]);
+          const pts = [[a.lx, a.ly], ...mid, [b.lx, b.ly]];
           const arc = document.createElementNS(NS, 'path');
-          arc.setAttribute('d', `M${a.lx.toFixed(1)} ${a.ly.toFixed(1)} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${b.lx.toFixed(1)} ${b.ly.toFixed(1)}`);
+          arc.setAttribute('d', smoothSeaPath(pts, 0.25));
           arc.setAttribute('class', `sea-hub ${p}`);
           sl.appendChild(arc);
         }
