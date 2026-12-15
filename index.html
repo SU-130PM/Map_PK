@@ -13,7 +13,8 @@
   <div id="turnBox" class="turnbox"></div>
   <div class="top-actions">
     <button id="btnOnline" class="ghost" title="创建或加入远程联机房间">联机</button>
-    <button id="btnCodex" class="ghost" title="查看全部城市的六维属性、工业、等级、港口与标签">城市图鉴</button>
+    <button id="btnCodex" class="ghost" title="查看全部城市的六维属性、工业、等级、港口、资源与标签">城市图鉴</button>
+    <button id="btnTargets" class="ghost" title="高亮当前可扩张/可进攻的目标（快捷键 Tab）">战线</button>
     <button id="btnSpecial" class="ghost" title="显示/隐藏战略区域高亮；城市名前标记常驻">战略点</button>
     <button id="btnRules" class="ghost">规则</button>
     <button id="btnNew" class="ghost">新对局</button>
@@ -54,7 +55,7 @@
     </div>
     <div class="legend">
       <span><i class="sw plain"></i>平原 +0</span><span><i class="sw hill"></i>丘陵 +1</span><span><i class="sw mountain"></i>山地 +2</span><span><i class="sw plateau"></i>高原 +2</span>
-      <span><i class="sw iso"></i>孤立（断补给）</span><span>★ 首都</span><span>◎ 省会</span><span>○ 枢纽</span><span>⚓ 港口</span><span>≈ 沿海</span><span>※ 战略区域</span><span>商/交I/交II 设施</span><span><i class="sw rail-sw"></i>铁路</span><span style="color:#ff6b6b">┅ 铁路中断</span>
+      <span><i class="sw iso"></i>孤立（断补给）</span><span>★ 首都</span><span>◎ 省会</span><span>○ 枢纽</span><span>⚓ 港口</span><span>≈ 沿海</span><span>※ 战略区域</span><span>商/交I/交II 设施</span><span><i class="sw rail-sw"></i>铁路</span><span style="color:#ff6b6b">┅ 铁路中断</span><span>⚡⚙🌾 资源</span>
     </div>
     <div id="sanshaInset" class="sansha-inset" title="南海诸岛 · 三沙（需开启跨海渡口，经三亚海运）">
       <div class="sansha-head"><span>南海诸岛 · 三沙</span><span id="sanshaOwner" class="sansha-owner">中立</span></div>
@@ -117,7 +118,7 @@
       <label class="check"><input type="checkbox" id="optSea"> 开启跨海渡口（跨海 10 条：湛江–海口、宁波/上海–舟山、大连–烟台、上海–宁波、威海/天津–大连、北海–海口、深圳–珠海、三亚–三沙）</label>
       <label class="check"><input type="checkbox" id="optSar"> 纳入港澳台（香港、澳门、台湾 22 县市；自动接入 9 条港澳台渡口）</label>
     </div>
-    <div class="dialog-actions"><button id="btnStart" class="primary">开始 · 选择首都</button><button id="btnSetupRules" class="ghost">先看规则</button></div>
+    <div class="dialog-actions"><button id="btnResume" class="ghost hidden">继续上次对局</button><button id="btnStart" class="primary">开始 · 选择首都</button><button id="btnSetupRules" class="ghost">先看规则</button></div>
   </div>
 </div>
 
@@ -179,13 +180,14 @@
       <input id="codexSearch" type="search" placeholder="搜索城市 / 省份…">
       <select id="codexTier"><option value="all">全部等级</option><option value="4">T4 核心</option><option value="3">T3 重要</option><option value="2">T2 区域</option><option value="1">T1 普通</option></select>
       <select id="codexTrait"><option value="all">全部标签</option><option value="commercial">商业中心</option><option value="hub">交通枢纽</option><option value="political">政治中心</option><option value="regional">区域中心</option><option value="barrier">天然屏障</option><option value="none">无标签</option></select>
+      <select id="codexRes"><option value="all">全部资源</option><option value="any">有资源</option><option value="energy">⚡ 能源</option><option value="steel">⚙ 钢铁</option><option value="grain">🌾 粮仓</option></select>
       <select id="codexSort"><option value="tier">按等级</option><option value="E">按经济</option><option value="D">按防御</option><option value="T">按交通</option><option value="P">按人口</option><option value="S">按战略</option><option value="L">按后勤</option><option value="name">按名称</option></select>
       <span id="codexCount" class="hint"></span>
       <button id="btnCodexClose" class="primary">关闭</button>
     </div>
     <div class="codex-scroll">
       <table class="codex-table">
-        <thead><tr><th>城市</th><th>省份</th><th>等级</th><th>经济</th><th>防御</th><th>交通</th><th>人口</th><th>战略</th><th>后勤</th><th>工业</th><th>港口</th><th>标签</th><th>容量</th><th>邻接</th></tr></thead>
+        <thead><tr><th>城市</th><th>省份</th><th>等级</th><th>经济</th><th>防御</th><th>交通</th><th>人口</th><th>战略</th><th>后勤</th><th>工业</th><th>港口</th><th>资源</th><th>标签</th><th>容量</th><th>邻接</th></tr></thead>
         <tbody id="codexBody"></tbody>
       </table>
     </div>
@@ -196,7 +198,7 @@
 <!-- 规则 -->
 <div id="rulesModal" class="modal hidden">
   <div class="dialog wide">
-    <h2>完整规则 <small>V2.1 · 默认</small></h2>
+    <h2>完整规则 <small>V2.9 / V3.0</small></h2>
     <div id="rulesBody"></div>
     <div class="dialog-actions"><button id="btnRulesClose" class="primary">明白了</button></div>
   </div>

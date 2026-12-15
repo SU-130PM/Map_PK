@@ -62,7 +62,7 @@ function game(preset = 'v28') {
   const s = game();
   const id = '110000';
   s.owner['130600'] = 'blue'; s.supplied['130600'] = true;
-  s.players.red.ap = 0; s.players.red.gold = 10;
+  s.players.red.ap = 0; s.players.red.gold = 10; s.players.red.attackedRound = s.round;
   const d0 = E.defensePower(s, id, s.level[id]).total;
   assert.equal(E.check(s, 'red', { type: 'mobilize', id }), null);
   const r = E.perform(s, 'red', { type: 'mobilize', id });
@@ -126,7 +126,7 @@ function game(preset = 'v28') {
 {
   const s = game();
   s.owner['130600'] = 'blue'; s.supplied['130600'] = true;
-  s.players.red.ap = 0; s.players.red.gold = 10;
+  s.players.red.ap = 0; s.players.red.gold = 10; s.players.red.attackedRound = s.round;
   const a = AI.chooseAction(s, 'red', { noise: 0 });
   ok(a && a.type === 'mobilize', 'AI 0AP 应能选择战备动员');
 }
@@ -135,7 +135,7 @@ function game(preset = 'v28') {
 {
   const s = game();
   s.owner['130600'] = 'blue'; s.supplied['130600'] = true;
-  s.players.red.ap = 0; s.players.red.gold = 10;
+  s.players.red.ap = 0; s.players.red.gold = 10; s.players.red.attackedRound = s.round;
   assert.ok(E.perform(s, 'red', { type: 'mobilize', id: '110000' }).ok);
   assert.ok(E.check(s, 'red', { type: 'mobilize', id: '110000' }));
   passed++;

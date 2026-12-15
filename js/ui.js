@@ -1,4 +1,4 @@
-/* 山河对弈 · 界面与流程控制。规则全部在 Engine 中，这里只负责渲染与输入。 */
+﻿/* 山河对弈 · 界面与流程控制。规则全部在 Engine 中，这里只负责渲染与输入。 */
 (function () {
   'use strict';
   const E = window.Engine, AIx = window.AI, D = window.GAME_DATA;
@@ -7,7 +7,7 @@
   const PN = E.PNAME;
 
   let G = null, graph = null, cfg = null, ctrl = { red: 'human', blue: 'human' };
-  let sel = null, aiTimer = null, showSpecial = false, spectatorOver = false;
+  let sel = null, aiTimer = null, showSpecial = false, showTargets = false, spectatorOver = false;
   const online = {
     ws: null, code: null, token: null, you: null, host: false,
     deadline: null, room: null, active: false, intentionalClose: false,
@@ -123,6 +123,15 @@
     else {
       h += `${E.TERRAIN_NAME[r.terrain]} · ${ownerLabel(id)}`;
       const lv = levelText(id); if (lv) h += ` · 防御等级 ${lv}`;
+      if (G.rules.marketLink) {
+        const roles = [];
+        if (G.rules.resources && r.res) roles.push(E.RES_ICON[r.res] + E.RES_NAME[r.res] + '产地');
+        if (E.effI(G, id) >= 3) roles.push('工业供给');
+        if (r.traits.includes('commercial') || (G.fac[id] && G.fac[id].com)) roles.push('商业市场');
+        if (r.port === 1) roles.push('枢纽港');
+        else if (r.port === 2) roles.push('区域港');
+        if (roles.length) h += `<br><span class="hint">${roles.join(' · ')}</span>`;
+      }
       const owner = G.owner[id];
       const mine = owner && ctrl[owner] === 'human' && (!online.active || owner === online.you);
       if (mine) {
@@ -183,7 +192,7 @@
     layer.innerHTML = h;
   }
   const CODEX = D.regions;
-  const codexState = { q: '', tier: 'all', trait: 'all', sort: 'tier' };
+  const codexState = { q: '', tier: 'all', trait: 'all', res: 'all', sort: 'tier' };
   function renderMap() {
     const v = viewer();
     for (const id in els) {
@@ -215,6 +224,7 @@
       if (r.hub) mk.push('<tspan class="mk-hub">○</tspan>');
       if ((!G || G.rules.ports) && r.port) mk.push(`<tspan class="mk-port${r.port}">⚓\uFE0E</tspan>`);
       if (r.coast) mk.push('<tspan class="mk-coast">≈</tspan>');
+      if (G && G.rules.resources && r.res) mk.push(`<tspan class="mk-res-${r.res}">${E.RES_ICON[r.res]}</tspan>`);
       if ((ZONES_OF[id] || []).length) mk.push('<tspan class="mk-zone">※</tspan>');
       m.cap.textContent = ''; m.nm.innerHTML = mk.join('') + (mk.length ? ' ' : '') + r.short; m.nm.dataset.cap = capTxt ? '1' : ''; m.lv.textContent = lvTxt;
       m.nm.style.fill = G && G.owner[id] ? '#fff' : '#1a2430';
@@ -348,9 +358,17 @@
     if (!G) return;
     const add = (id, cls) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', RMAP[id].d); p.setAttribute('class', 'hl ' + cls); hl.appendChild(p); };
     if (humanTurn() && G.phase === 'playing' && G.mustChoose !== G.current) {
+      const p = G.current;
+      // 战线高亮：显示当前可扩张中立目标与可进攻敌方目标
+      if (showTargets) {
+        for (const id of E.legalTargets(G, p, 'expand')) add(id, 'exp');
+        for (const id of E.legalTargets(G, p, 'attack')) {
+          const pv = E.preview(G, p, id, openInfo());
+          add(id, pv.win ? 'atk-win' : 'atk');
+        }
+      }
       // 选中地区的邻接
       if (sel) {
-        const p = G.current;
         for (const n of graph.nb[sel]) add(n, 'nbr');
       }
     }
@@ -365,6 +383,24 @@
       ln.setAttribute('x1', RMAP[a].lx); ln.setAttribute('y1', RMAP[a].ly);
       ln.setAttribute('x2', RMAP[b].lx); ln.setAttribute('y2', RMAP[b].ly);
       sl.appendChild(ln);
+    }
+    // V2.9 枢纽港海运航线（同一阵营拥有 ≥2 座补给正常枢纽港时，沿海画出弯曲海运干线）
+    if (G.rules.marketLink && G.rules.ports) {
+      for (const p of G.order) {
+        const hubs = graph.ids.filter((id) => G.owner[id] === p && G.supplied[id] && RMAP[id].port === 1).sort((a, b) => RMAP[a].ly - RMAP[b].ly);
+        for (let i = 0; i < hubs.length - 1; i++) {
+          const a = RMAP[hubs[i]], b = RMAP[hubs[i + 1]];
+          const mx = (a.lx + b.lx) / 2, my = (a.ly + b.ly) / 2;
+          const dist = Math.hypot(b.lx - a.lx, b.ly - a.ly);
+          // 统一向东（外海方向）轻度弯曲
+          const cx = mx + Math.min(48, Math.max(16, dist * 0.22));
+          const cy = my + 6;
+          const arc = document.createElementNS(NS, 'path');
+          arc.setAttribute('d', `M${a.lx.toFixed(1)} ${a.ly.toFixed(1)} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${b.lx.toFixed(1)} ${b.ly.toFixed(1)}`);
+          arc.setAttribute('class', `sea-hub ${p}`);
+          sl.appendChild(arc);
+        }
+      }
     }
   }
 
@@ -391,12 +427,27 @@
       const active = G.phase !== 'over' && G.current === p;
       const apTotal = Math.max(G.rules.ap, pl.ap);
       const role = G.first === p ? '先手' : (G.order.length > 2 ? (G.last === p ? '末位' : '中间') : '后手');
+      const ci = G.rules.city && G.phase !== 'pick' ? E.cityIncome(G, p) : null;
+      const ml = G.rules.marketLink && G.phase !== 'pick' ? E.marketLinkInfo(G, p) : null;
+      const ri = G.rules.resources && G.phase !== 'pick' ? E.resourceInfo(G, p) : null;
+      const resHtml = ri ? `<div class="row res-row">${[
+        ['energy', '产销配对上限 +1，工业化 −2 金'],
+        ['steel', '己方带工事/要塞城市防守 +1，修工事/要塞/抢修 −1 金'],
+        ['grain', '断补给首回合免孤立惩罚，扩张涨价放缓'],
+      ].map(([k, desc]) => {
+        const cnt = ri[k];
+        const names = ri.active[k].map((id) => RMAP[id].short).join('、');
+        const tip = cnt ? `已点亮（${names}）：${desc}` : `未点亮（需占领${E.RES_NAME[k]}产地并通过铁水通道连回首都）：${desc}`;
+        return `<span class="res-pill ${k}${cnt ? ' on' : ''}" title="${tip}">${E.RES_ICON[k]} ${E.RES_NAME[k]}${cnt ? '×' + cnt : ''}</span>`;
+      }).join('')}</div>` : '';
       h += `<div class="pcard ${p} ${active ? 'active' : ''}"><i class="dot"></i>
         <div class="hd"><b>${onlineLabel(p)}</b><span class="tag">${PN[p]} · ${role}${ctrl[p] === 'ai' ? ' · AI' : ''}</span><span class="big" title="总分 = 领土 + 区域 + 战略">${sc.total}</span></div>
         <div class="row"><span>领土 <b>${sc.s1}</b></span><span>区域分 <b>${sc.s2}</b></span><span>战略分 <b>${sc.s3}</b></span></div>
         <div class="row"><span>金币 <b>${pl.gold}</b>/${G.rules.goldCap}</span><span>首都 <b>${cap}</b></span><span>省域 <b>${E.provinceControl(G, p).length}</b></span></div>
         ${active && G.phase === 'playing' ? `<div class="row"><span>行动力 ${pips(pl.ap, apTotal, G.rules.ap)}</span></div>` : ''}
-        ${G.rules.city && G.phase !== 'pick' ? `<div class="row"><span>每回合收入 <b>+${E.cityIncome(G, p).income}</b>（城市产出 ${E.cityIncome(G, p).output}/${G.rules.cityOutputCap}）</span><span>战略区域 <b>${(pl.zones || []).length}</b></span></div>` : ''}</div>`;
+        ${ci ? `<div class="row"><span>每回合收入 <b>+${ci.income}</b>（城市产出 ${ci.output}/${G.rules.cityOutputCap}${ci.marketGold ? ` + 产销 ${ci.marketGold}` : ''}）</span><span>战略区域 <b>${(pl.zones || []).length}</b></span></div>` : ''}
+        ${ml ? `<div class="row"><span>产销配对 <b>${ml.pairs}/${ml.pairCap || G.rules.marketPairCap}</b>（工 ${ml.indTotal} × 商 ${ml.mktTotal}${ml.seaUsed ? ' · 铁水联运' : ''}）</span>${ml.score ? `<span>产销 <b>+${ml.score}分</b></span>` : ''}${ml.mobilizedReady ? `<span style="color:var(--ok)">动员可用（-1 AP）</span>` : ''}</div>` : ''}
+        ${resHtml}</div>`;
     }
     box.innerHTML = h;
     const L = G.lead;
@@ -500,6 +551,11 @@
     if (r.hub) h += `<span>交通枢纽</span><span>自身支援 +1；邻接己方地区支援光环 +1</span>`;
     if (r.coast) h += `<span>沿海</span><span>仅地理标记，无额外结算</span>`;
     if (G.rules.ports && r.port) h += `<span>港口</span><span>${r.port === 1 ? '枢纽港 · 海运支援 +2' : '区域港口 · 海运支援 +1'}（仅跨海战斗）</span>`;
+    if (G.rules.resources && r.res) {
+      const ri = o ? E.resourceInfo(G, o) : null;
+      const lit = ri && ri.connected.has(id);
+      h += `<span>战略资源</span><span>${E.RES_ICON[r.res]} ${E.RES_NAME[r.res]}产地${o ? (lit ? '（已通过铁水通道连回首都，生效中）' : '（未接入首都铁水通道，暂未点亮）') : '（占领并经铁水通道连回首都即可点亮）'}</span>`;
+    }
     if (G.rules.rail) {
       const lines = (G.g.railways || []).filter((x) => x.cities.includes(id));
       if (lines.length) h += `<span>铁路</span><span>${lines.map((x) => x.name).join('、')}</span>`;
@@ -519,6 +575,15 @@
       if (G.rules.marketNetwork && o && (ctrl[o] === 'human') && (!online.active || o === online.you)) {
         const ma = E.marketAccess(G, id);
         if (ma) h += `<span>市场接入</span><span>${ma === 'market' ? '已接入商业市场' : '未接入商业市场'}</span>`;
+        if (G.rules.marketLink) {
+          const ml = E.marketLinkInfo(G, o);
+          const inNet = ml.linkedIds.has(id);
+          const roles = [];
+          if (E.isMarketHubNode(G, id) && E.effI(G, id) >= 3) roles.push('工业供给');
+          if (E.isMarketHubNode(G, id) && E.isMarketNode(G, id)) roles.push('商业市场');
+          if (RMAP[id].port === 1) roles.push('枢纽港海运互通');
+          h += `<span>产销网络</span><span>${inNet ? `已接入产销网（全网 ${ml.pairs}/${G.rules.marketPairCap} 组${ml.seaUsed ? '，含海运' : ''}）` : '未形成产销配对'}${roles.length ? ' · ' + roles.join(' / ') : ''}</span>`;
+        }
       }
     }
     if (G.rules.mobilize && G.mobilized && G.mobilized[id] && G.mobilized[id].round === G.round) {
@@ -526,14 +591,20 @@
     }
     if (G.rules.industry) h += `<span>工业 I</span><span>${iEff}（基础 ${a.I} + 工业化 ${ind}）${iEff >= 3 ? '；军事/交通设施建设 -' + (iEff >= 5 ? 2 : 1) + ' 金' : ''}</span>`;
     if (G.rules.industry) h += `<span>工业化</span><span>${ind} / ${iCap}（不占普通建设容量，每级 2AP + ${(G.rules.industryBaseCost || 5) + ind}金）</span>`;
+    if (G.rules.industryLoot && o) {
+      const ls = E.industryLootReady(G, id);
+      if (ls) h += `<span>战时缴获</span><span>${ls.ready ? `可触发（攻占 +${G.rules.industryLootGold} 金，扣敌最多 ${G.rules.industryLootSteal} 金，工业化 −1）` : `冷却中（还剩 ${ls.cooldownLeft} 回合）`}</span>`;
+    }
     if (vis) {
       const dp = E.defensePower(G, id, G.level[id]);
       h += G.rules.cityDefenseLayers
-        ? `<span>当前防御力</span><span>${dp.total}（基础 ${G.rules.cityDefBase} + 天然 ${dp.terrain}${dp.barrier ? ' + 屏障 ' + dp.barrier : ''} + 工事 ${dp.level} + 支援 ${dp.support}${dp.mobilized ? ' + 动员 ' + dp.mobilized : ''}${dp.isolatedPenalty ? ' - 补给中断 ' + dp.isolatedPenalty : ''}${dp.persistentPenalty ? ' - 持续孤立 ' + dp.persistentPenalty : ''}）</span>`
+        ? `<span>当前防御力</span><span>${dp.total}（基础 ${G.rules.cityDefBase} + 天然 ${dp.terrain}${dp.barrier ? ' + 屏障 ' + dp.barrier : ''} + 工事 ${dp.level}${dp.steelDef ? ' + ⚙钢铁 ' + dp.steelDef : ''} + 支援 ${dp.support}${dp.mobilized ? ' + 动员 ' + dp.mobilized : ''}${dp.isolatedPenalty ? ' - 补给中断 ' + dp.isolatedPenalty : ''}${dp.persistentPenalty ? ' - 持续孤立 ' + dp.persistentPenalty : ''}）</span>`
         : `<span>当前防御力</span><span>${dp.total}（天然 ${dp.terrain}${dp.barrier ? ' + 屏障 ' + dp.barrier : ''} + 工事 ${dp.level} + 支援 ${dp.support}${dp.isolatedPenalty ? ' - 补给中断 ' + dp.isolatedPenalty : ''}${dp.persistentPenalty ? ' - 持续孤立 ' + dp.persistentPenalty : ''}，加成上限 +${G.rules.cityDefBonusCap}）</span>`;
-      const si = E.supplyInfo(G, id);
-      h += `<span>补给状态</span><span>${si.supplied ? '补给正常' : (si.persistent ? `持续孤立（第 ${si.sinceRound} 回合起）` : `补给中断（第 ${si.sinceRound} 回合起）`)}${si.seaNeighbor ? '；有己方海运邻接' : ''}</span>`;
-      if (si.isolatedPenalty || si.persistentPenalty) h += `<span>孤立惩罚</span><span>${si.isolatedPenalty ? '防御 -' + si.isolatedPenalty : ''}${si.persistentPenalty ? '；持续 -' + si.persistentPenalty : ''}</span>`;
+      if (o) {
+        const si = E.supplyInfo(G, id);
+        h += `<span>补给状态</span><span>${si.supplied ? '补给正常' : (si.persistent ? `持续孤立（第 ${si.sinceRound} 回合起）` : `补给中断（第 ${si.sinceRound} 回合起）`)}${si.seaNeighbor ? '；有己方海运邻接' : ''}</span>`;
+        if (si.isolatedPenalty || si.persistentPenalty) h += `<span>孤立惩罚</span><span>${si.isolatedPenalty ? '防御 -' + si.isolatedPenalty : ''}${si.persistentPenalty ? '；持续 -' + si.persistentPenalty : ''}</span>`;
+      }
     }
     h += `<span>基础产出</span><span>${G.rules.economyCap ? Math.min(2, Math.floor((E.effE(G, id) + 1) / 2)) : Math.floor((E.effE(G, id) + 1) / 2)} 金币/回合${f.com ? ' + 商业设施' : ''}</span>`;
     if (o) h += `<span>支援能力</span><span>${E.supAbility(G, id)} / 2${G.supplied[id] ? '' : '（孤立，失效）'}</span>`;
@@ -555,7 +626,7 @@
     const c = E.costOf(G, p, { type, id }); const err = E.check(G, p, { type, id });
     const indSave = c.industrySave || 0;
     const railSave = c.railSave || 0;
-    const saveText = railSave > indSave ? `；铁路工业网络降低 ${railSave} 金` : indSave ? `；工业 I 降低 ${indSave} 金` : '';
+    const saveText = (railSave > indSave ? `；铁路工业网络降低 ${railSave} 金` : indSave ? `；工业 I 降低 ${indSave} 金` : '') + (c.steelSave ? `；⚙钢铁降低 ${c.steelSave} 金` : '') + (c.marketMob ? '；产销动员 -1 AP（本回合 1 次）' : '');
     let d = '', cls = '', disabled = !!err;
     if (err) { d = err; cls = 'bad'; }
     else if (type === 'expand') {
@@ -563,15 +634,15 @@
       else if (c.expansionSave) d = `跨海扩张：金币 -${c.expansionSave}。`;
       cls = 'good';
     }
-    else if (type === 'commerce') { d = `该地区每回合 +${1 + (RMAP[id].attr.P >= 4 ? 1 : 0)} 金币（高人口额外 +1，受城市产出上限约束）`; cls = 'good'; }
+    else if (type === 'commerce') { d = `该地区每回合 +${1 + (RMAP[id].attr.P >= 4 ? 1 : 0)} 金币（高人口额外 +1，受城市产出上限约束）` + (G.rules.marketLink ? '；有铁路站点时成为商业市场节点，可与工业中心自动产销配对。' : ''); cls = 'good'; }
     else if (type === 'industry') {
       const ind = G.fac[id].ind || 0, eff = Math.min(5, (RMAP[id].attr.I || 0) + ind);
-      d = `基础工业 I ${RMAP[id].attr.I}，当前 ${eff}；工业化 ${ind} → ${ind + 1}（上限 ${E.industryCap(G, id)}），不占普通建设容量。`;
+      d = `基础工业 I ${RMAP[id].attr.I}，当前 ${eff}；工业化 ${ind} → ${ind + 1}（上限 ${E.industryCap(G, id)}），不占普通建设容量${c.energySave ? `；⚡能源降低 ${c.energySave} 金` : ''}。`;
       cls = 'good';
     }
     else if (type === 'repair') {
       const n = E.railRepairableAt(G, id, p).length;
-      d = n ? `修复经过 ${RMAP[id].short} 的 ${n} 段中断铁路，恢复铁路支援；不占普通建设容量。` : '没有两端都由己方控制且补给正常的可抢修区段。';
+      d = n ? `修复经过 ${RMAP[id].short} 的 ${n} 段中断铁路，恢复铁路支援；不占普通建设容量${c.marketMob ? '；产销动员 -1 AP' : ''}。` : '没有两端都由己方控制且补给正常的可抢修区段。';
       cls = n ? 'good' : 'bad';
     }
     else if (type === 'mobilize') {
@@ -595,7 +666,9 @@
     else if (type === 'scout') { d = '查看其防御等级（地形已公开）'; cls = 'good'; }
     else if (type === 'attack') {
       const pv = E.preview(G, p, id, openInfo());
-      d = G.rules.city ? `攻击 ${pv.atk}（基础 ${G.rules.cityAtkBase} + 交通支援 ${pv.atkSupport}${pv.atkRail ? '（含铁路 ' + pv.atkRail + '）' : ''}${pv.atkNaval ? '（含海运 ' + pv.atkNaval + '）' : ''}${pv.surround ? '+包围' + pv.surround : ''}${pv.siege ? '+围攻' + pv.siege : ''}） vs 防御 ${pv.def}（基础 ${G.rules.cityDefBase} + 天然 ${pv.terrain}${pv.barrier ? ' + 屏障 ' + pv.barrier : ''} + 工事 ${pv.level} + 支援 ${pv.defSupport}${pv.defRail ? '（含铁路 ' + pv.defRail + '）' : ''}${pv.defNaval ? '（含海运 ' + pv.defNaval + '）' : ''}${G.rules.cityDefBonusCap < 6 ? '，加成上限 +' + G.rules.cityDefBonusCap : ''}）${pv.exact ? '' : '（估算）'} → ${pv.win ? '预计成功' : '预计失败'}` : `攻击 ${pv.atk}（支援 ${pv.atkSupport}${pv.siege ? '+围攻' : ''}） vs 防御 ${pv.def}${pv.exact ? '' : '（估算，等级按已知情报）'} → ${pv.win ? '预计成功' : '预计失败'}`;
+      const ls = E.industryLootReady(G, id);
+      const lootHint = ls ? (ls.ready ? `｜攻占可缴获 +${G.rules.industryLootGold} 金（扣敌最多 ${G.rules.industryLootSteal} 金）` : `｜缴获冷却中（剩 ${ls.cooldownLeft} 回合）`) : '';
+      d = (G.rules.city ? `攻击 ${pv.atk}（基础 ${G.rules.cityAtkBase} + 交通支援 ${pv.atkSupport}${pv.atkRail ? '（含铁路 ' + pv.atkRail + '）' : ''}${pv.atkNaval ? '（含海运 ' + pv.atkNaval + '）' : ''}${pv.surround ? '+包围' + pv.surround : ''}${pv.siege ? '+围攻' + pv.siege : ''}） vs 防御 ${pv.def}（基础 ${G.rules.cityDefBase} + 天然 ${pv.terrain}${pv.barrier ? ' + 屏障 ' + pv.barrier : ''} + 工事 ${pv.level}${pv.steelDef ? ' + ⚙钢铁 ' + pv.steelDef : ''} + 支援 ${pv.defSupport}${pv.defRail ? '（含铁路 ' + pv.defRail + '）' : ''}${pv.defNaval ? '（含海运 ' + pv.defNaval + '）' : ''}${G.rules.cityDefBonusCap < 6 ? '，加成上限 +' + G.rules.cityDefBonusCap : ''}）${pv.exact ? '' : '（估算）'} → ${pv.win ? '预计成功' : '预计失败'}` : `攻击 ${pv.atk}（支援 ${pv.atkSupport}${pv.siege ? '+围攻' : ''}） vs 防御 ${pv.def}${pv.exact ? '' : '（估算，等级按已知情报）'} → ${pv.win ? '预计成功' : '预计失败'}`) + lootHint;
       cls = pv.win ? 'good' : '';
     }
     const label = type === 'transport' && G.rules.rail ? '铁路站点/枢纽' : ACT_NAME[type];
@@ -607,7 +680,10 @@
     let h = '';
     for (const e of G.log) {
       if (e.only && v && e.only !== v) continue;
-      const cls = e.only ? 'pv' : /^第 \d+ 回合/.test(e.text) ? 'sys' : '';
+      let cls = e.only ? 'pv' : /^第 \d+ 回合/.test(e.text) ? 'sys' : '';
+      if (/战时缴获|攻陷了.*首都|获胜/.test(e.text)) cls = 'loot';
+      else if (/进攻 .* 成功/.test(e.text)) cls = 'win';
+      else if (/进攻 .* 失败|中断/.test(e.text)) cls = 'fail';
       h += `<div class="${cls}"><span class="rd">R${e.round}</span>${escapeHtml(onlineLogText(e.text))}</div>`;
     }
     const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
@@ -634,14 +710,14 @@
     if (online.active) return onlineSend({ type: 'pick', id });
     const r = E.pickCapital(G, G.current, id);
     if (!r.ok) return toast(r.msg, 'warn');
-    sel = null; render(); tick();
+    sel = null; saveLocalGame(); render(); tick();
   }
   function humanRelocate(id) {
     if (!humanTurn()) return;
     if (online.active) return onlineSend({ type: 'relocate', id });
     const r = E.chooseCapital(G, G.current, id);
     if (!r.ok) return toast(r.msg, 'warn');
-    toast('已迁都 ' + RMAP[id].short, 'good'); render(); tick();
+    toast('已迁都 ' + RMAP[id].short, 'good'); saveLocalGame(); render(); tick();
   }
   function humanAct(type, id, dir) {
     if (!humanTurn()) return;
@@ -650,6 +726,7 @@
     const r = E.perform(G, p, { type, id, dir });
     if (!r.ok) return toast(r.msg, 'warn');
     reportResult(p, r);
+    saveLocalGame();
     render();
     if (G.phase === 'over') return showGameOver();
     if (r.autoEnd) setTimeout(() => humanEnd(true), 900);
@@ -666,7 +743,8 @@
     if (r.type === 'attack') {
       const b = r.battle;
       flash(r.id, b.win ? 'flash-capture' : 'flash-repel');
-      toast(`${PN[p]}进攻 ${nm}：攻 ${b.atk} vs 防 ${b.def} → ${b.win ? '成功！' : '失败'}`, b.win ? 'good' : 'bad', 5200);
+      const lootTxt = r.loot ? `｜战时缴获 +${r.loot.gain} 金（敌 −${r.loot.steal}）` : '';
+      toast(`${PN[p]}进攻 ${nm}：攻 ${b.atk} vs 防 ${b.def} → ${b.win ? '成功！' : '失败'}${lootTxt}`, b.win ? 'good' : 'bad', 5200);
     }
   }
   function humanEnd(auto) {
@@ -684,6 +762,7 @@
     if (G.phase === 'over') { render(); return showGameOver(); }
     sel = null;
     if (G.round !== prevRound) toast(`第 ${prevRound} 回合结算完成`, '');
+    saveLocalGame();
     render(); tick();
     if (openInfo() && G.phase === 'playing') toast(`轮到${PN[G.current]}行动`, '');
   }
@@ -721,6 +800,7 @@
 
   // ------------------------------------------------------------------ 结束
   function showGameOver() {
+    clearLocalGame();
     const w = G.winner;
     $('#goTitle').innerHTML = w === 'draw' ? '平局' : `<span class="win-${w}">${onlineLabel(w)}获胜</span>`;
     const rows = G.order.map((p) => { const s = E.scoreParts(G, p); return `<tr><td class="win-${p}">${onlineLabel(p)}</td><td>${s.s1}</td><td>${s.s2}</td><td>${s.s3}</td><td><b>${s.total}</b></td><td>${G.players[p].gold}</td></tr>`; }).join('');
@@ -740,6 +820,8 @@
       if (codexState.tier !== 'all' && r.tier !== +codexState.tier) return false;
       if (codexState.trait === 'none' && r.traits.length) return false;
       if (codexState.trait !== 'all' && codexState.trait !== 'none' && !r.traits.includes(codexState.trait)) return false;
+      if (codexState.res === 'any' && !r.res) return false;
+      if (codexState.res !== 'all' && codexState.res !== 'any' && r.res !== codexState.res) return false;
       if (q && !(r.name + r.short + r.prov).toLowerCase().includes(q)) return false;
       return true;
     });
@@ -760,11 +842,12 @@
       const tcls = r.tier === 4 ? 't4' : r.tier === 3 ? 't3' : '';
       const tags = r.traits.length ? r.traits.map((t) => `<span class="chip sp">${E.TRAIT_NAME[t] || t}</span>`).join('') : '<span class="hint">—</span>';
       const port = r.port === 1 ? '枢纽' : r.port === 2 ? '区域' : '—';
+      const resTxt = r.res ? `${E.RES_ICON[r.res]}${E.RES_NAME[r.res]}` : '—';
       rows += `<tr data-id="${r.id}" class="${dim ? 'dim' : ''}"><td>${r.name}</td><td>${r.prov}</td><td class="${tcls}">T${r.tier}</td>`
         + cell(r.attr.E) + cell(r.attr.D) + cell(r.attr.T) + cell(r.attr.P) + cell(r.attr.S) + cell(r.attr.L)
-        + cell(r.attr.I) + `<td class="${r.port ? 'hi' : ''}">${port}</td><td>${tags}</td><td>${r.capacity}</td><td>${r.deg}</td></tr>`;
+        + cell(r.attr.I) + `<td class="${r.port ? 'hi' : ''}">${port}</td><td class="${r.res ? 'hi' : ''}">${resTxt}</td><td>${tags}</td><td>${r.capacity}</td><td>${r.deg}</td></tr>`;
     }
-    $('#codexBody').innerHTML = rows || '<tr><td colspan="14" class="hint" style="padding:24px">没有匹配的城市</td></tr>';
+    $('#codexBody').innerHTML = rows || '<tr><td colspan="15" class="hint" style="padding:24px">没有匹配的城市</td></tr>';
     $('#codexCount').textContent = `${list.length} / ${CODEX.length} 座`;
   }
   $('#btnCodex').onclick = openCodex;
@@ -780,16 +863,55 @@
     closeCodex(); selectRegion(tr.dataset.id);
   };
 
+  // ------------------------------------------------------------------ 本地自动存档 / 恢复
+  const SAVE_KEY = 'shanyu.local.save.v1';
+  function saveLocalGame() {
+    if (!G || !cfg || online.active || cfg.mode === 'eve' || cfg.mode === 'eve3') return;
+    if (G.phase === 'over') { clearLocalGame(); return; }
+    try {
+      const snap = Object.assign({}, G);
+      delete snap.g; delete snap._cache;
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ cfg, ctrl, snap, savedAt: Date.now() }));
+    } catch {}
+  }
+  function loadLocalSave() {
+    try { return JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { return null; }
+  }
+  function clearLocalGame() { try { localStorage.removeItem(SAVE_KEY); } catch {} }
+  function refreshResumeButton() {
+    const btn = $('#btnResume'); if (!btn) return;
+    const sv = loadLocalSave();
+    if (sv && sv.snap && sv.cfg && sv.snap.phase !== 'over' && E.PRESETS[sv.cfg.preset]) {
+      const lb = E.PRESETS[sv.cfg.preset].label;
+      btn.textContent = `继续上次对局（R${sv.snap.round} · ${lb}）`;
+      btn.classList.remove('hidden');
+    } else btn.classList.add('hidden');
+  }
+  function resumeLocalGame() {
+    const sv = loadLocalSave();
+    if (!sv || !sv.snap || !sv.cfg) return toast('没有可恢复的存档', 'warn');
+    clearTimeout(aiTimer);
+    cfg = sv.cfg; ctrl = sv.ctrl;
+    graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
+    G = sv.snap; G.g = graph; G._cache = {};
+    sel = null;
+    $('#setup').classList.add('hidden'); $('#gameover').classList.add('hidden');
+    view = { k: 1, x: 0, y: 0 }; applyView();
+    render(); tick();
+    toast(`已恢复第 ${G.round} 回合对局`, 'good');
+  }
+
   // ------------------------------------------------------------------ 设置 / 开始
   function openSetup() {
     if (online.active || online.code) leaveOnline(true);
+    refreshResumeButton();
     $('#setup').classList.remove('hidden');
   }
   function fillPresets() {
     const sel = $('#optPreset'); sel.innerHTML = '';
-    const keys = ['v28', 'v27', 'v26', 'v24', 'v23', 'v22', 'v21', 'v20', 'v12', 'v11', 'v10'].filter((k) => E.PRESETS[k]);
-    for (const k of keys) { const o = document.createElement('option'); o.value = k; o.textContent = E.PRESETS[k].label + (k === 'v26' ? '（默认推荐）' : ''); sel.appendChild(o); }
-    sel.value = keys.includes('v26') ? 'v26' : keys[0];
+    const keys = ['v30', 'v29m', 'v28', 'v21', 'v20', 'v12', 'v11', 'v10'].filter((k) => E.PRESETS[k]);
+    for (const k of keys) { const o = document.createElement('option'); o.value = k; o.textContent = E.PRESETS[k].label + (k === 'v29m' ? '（默认推荐）' : ''); sel.appendChild(o); }
+    sel.value = keys.includes('v29m') ? 'v29m' : keys[0];
     const upd = () => ($('#presetDesc').textContent = E.PRESETS[sel.value].desc);
     sel.onchange = upd; upd();
   }
@@ -997,8 +1119,8 @@
   }
   function fillOnlinePresets() {
     const sel = $('#onlinePreset'); if (!sel) return;
-    const keys = ['v28', 'v27', 'v26', 'v24', 'v23', 'v22', 'v21'].filter((k) => E.PRESETS[k]);
-    sel.innerHTML = keys.map((k) => `<option value="${k}"${k === 'v26' ? ' selected' : ''}>${E.PRESETS[k].label}</option>`).join('');
+    const keys = ['v30', 'v29m', 'v28', 'v21', 'v20'].filter((k) => E.PRESETS[k]);
+    sel.innerHTML = keys.map((k) => `<option value="${k}"${k === 'v29m' ? ' selected' : ''}>${E.PRESETS[k].label}</option>`).join('');
   }
   function showOnlineHome() {
     $('#onlineHome').classList.remove('hidden');
@@ -1085,7 +1207,14 @@
   };
   setInterval(updateOnlineBar, 1000);
   $('#btnStart').onclick = startGame;
+  $('#btnResume').onclick = resumeLocalGame;
   $('#btnNew').onclick = openSetup;
+  $('#codexRes').onchange = (e) => { codexState.res = e.target.value; renderCodex(); };
+  $('#btnTargets').onclick = () => {
+    showTargets = !showTargets;
+    $('#btnTargets').style.opacity = showTargets ? 1 : .5;
+    renderHighlights();
+  };
   $('#btnSetupRules').onclick = () => openRules();
 
 
@@ -1097,11 +1226,24 @@
     selectRegion('460300');
   };
   $('#btnSpecial').onclick = () => { showSpecial = !showSpecial; $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; renderZones(); updateLabelVisibility(); };
-  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { selectRegion(null); $('#rulesModal').classList.add('hidden'); $('#codexModal').classList.add('hidden'); } });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { selectRegion(null); $('#rulesModal').classList.add('hidden'); $('#codexModal').classList.add('hidden'); return; }
+    const tag = document.activeElement && document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (!$('#setup').classList.contains('hidden') || !$('#rulesModal').classList.contains('hidden') || !$('#codexModal').classList.contains('hidden') || !$('#onlineModal').classList.contains('hidden')) return;
+    if (e.key === 'Tab') { e.preventDefault(); $('#btnTargets').click(); return; }
+    if (e.key === '0') { $('#zReset').click(); return; }
+    if (!humanTurn() || !G || G.phase !== 'playing' || G.mustChoose) return;
+    const k = e.key.toLowerCase();
+    if (k === 'e' && sel && !G.owner[sel]) humanAct('expand', sel);
+    else if (k === 'a' && sel && G.owner[sel] && G.owner[sel] !== G.current) humanAct('attack', sel);
+    else if (k === 'f' && sel && G.owner[sel] === G.current) humanAct(G.rules.city ? 'fort' : 'build', sel);
+    else if (e.key === ' ' && G.players[G.current].ap <= 0) { e.preventDefault(); humanEnd(false); }
+  });
 
   function openRules() {
     $('#rulesBody').innerHTML = `
-    <div class="rules-lead"><b>V2.6 铁路网络 · 默认推荐</b><span>2~3 人对战 · 30/50 回合 · 无骰子</span></div>
+    <div class="rules-lead"><b>V2.9 产销网络（默认推荐） / V3.0 资源通道</b><span>2~3 人对战 · 30/50 回合 · 无骰子</span></div>
     <h3>1. 目标与胜利</h3>
     <p>总分 = <b>领土分 + 区域分 + 战略分</b>。满足任一条件即胜：</p>
     <ul>
@@ -1197,7 +1339,25 @@
       <li>已累计的分数不会因丢地扣回；丢省/区域中心/战略区只影响以后每回合的增量（首都失守 −5 除外）。</li>
     </ul>
 
-    <h3>10. 战略区域（12 个）</h3>
+    <h3>10. V2.9 产销网络与铁水联运（选 V2.9 时生效）</h3>
+    <ul>
+      <li><b>连通方式</b>：己方补给正常的城市可通过<b>完好铁路</b>、<b>海运渡口</b>以及<b>枢纽港海运互通</b>（天津、大连、上海、宁波、青岛、广州、深圳、香港、高雄之间自动海运相连）组成产销网络。</li>
+      <li><b>自动配对</b>：同一连通网内，有铁路站点或港口的<b>工业中心（有效 I≥3）</b>与<b>商业市场（商业中心或已建商业设施）</b>自动两两配对（需不同城市，全图上限 3 组）。</li>
+      <li><b>收益</b>：普通城市产出上限调为 6，每组配对每回合 <b>+2 金</b>（总收入上限仍 12）；有 ≥1 组配对时每回合 <b>+1 战略分</b>；有 ≥2 组配对时，每回合在产销网内获得 <b>1 次建设/抢修 −1 AP</b>（产销动员）。</li>
+      <li><b>反制</b>：铁路中断或港口失守/孤立，对应产销配对立即失效。</li>
+      <li><b>工业中心战时缴获</b>：攻占敌方有效工业 I≥3 的城市时，进攻方立即缴获 <b>+3 金</b>（其中最多 <b>2 金从敌方当前金币扣除</b>），且目标城市工业化等级受损 <b>−1</b>（最低 0）；同一座城市 <b>5 回合冷却</b>，防止反复易手刷钱。</li>
+    </ul>
+
+    <h3>10b. V3.0 战略资源与铁水通道（选 V3.0 时生效）</h3>
+    <ul>
+      <li><b>控制型资源（零库存）</b>：全国共 24 处核心资源产地（⚡能源 8 / ⚙钢铁 8 / 🌾粮仓 8）。产地归己方且补给正常，并通过<b>完好铁路或海运（含枢纽港互通）</b>连通首都（允许 1 跳陆路集运上干线）即自动点亮；铁路中断或失守即熄灭。</li>
+      <li><b>⚡ 能源</b>（大同/鄂尔多斯/榆林/大庆/克拉玛依/东营/六盘水/淮南）：产销配对上限 <b>+1</b>（3 → 4 组），工业化升级 <b>−2 金</b>。</li>
+      <li><b>⚙ 钢铁</b>（鞍山/唐山/包头/攀枝花/黄石/马鞍山/邯郸/本溪）：己方带工事/要塞的补给正常城市<b>防守 +1</b>，工事/要塞/抢修 <b>−1 金</b>。</li>
+      <li><b>🌾 粮仓</b>（佳木斯/齐齐哈尔/周口/南阳/常德/九江/成都/潍坊）：己方地区<b>断补给首回合免孤立防御惩罚</b>，领土扩张涨价步长从 8 放宽至 10。</li>
+      <li><b>攻防调平</b>：V3.0 将攻击与防御基础值调平为 <b>4 vs 4</b>，并取消后手首回合额外 AP，使正面单挑守方占优，进攻需靠包围、围攻或断补给破防。</li>
+    </ul>
+
+    <h3>11. 战略区域（12 个）</h3>
     <p>长三角、珠三角、京津冀、辽中南、长江中游、成渝、中原、关中平原、滇中、河西走廊、北疆、南疆。</p>
     <p>每个战略区域控制 ≥60% 成员且补给正常，每回合 +1 区域分；所有战略区域合计每回合最多 +1，且不给金币。</p>
 
@@ -1215,7 +1375,7 @@
       <li>交通设施 1 级为铁路站点，2 级为区域交通枢纽。站点是使用铁路网络的前提；铁路本身开局已存在，不需要“修建线路”。位于既有铁路线上的天然 hub 城市视为 1 级站点。</li>
       <li>铁路支援：目标必须与己方补给正常的陆地邻接城市接壤；该前线沿连续己方铁路能找到至少一个己方铁路站点，或前线自身是站点并接入一段己方铁路。战斗支援最多 +1。</li>
       <li>铁路只提供远程支援，不允许跨铁路直接进攻非邻接城市，也不替代普通补给、收入或后勤。铁路区段损坏、抢修、扩建、容量和沿线经济留到 V2.4。</li>
-      <li>V2.3 仍是预览版本，默认推荐 V2.6。</li>
+      <li>V2.3 仍是预览版本，默认推荐 V2.9 产销网络。</li>
     </ul>
 
     <h3>12. 版本差异</h3>
@@ -1227,18 +1387,19 @@
     <p><b>V2.7（市场网络预览）</b>：在 V2.6 基础上，只读识别工业中心能否沿连续己方铁路连接到商业市场节点（天然商业中心或已建商业设施）。当前只显示“已接入/未接入市场”，不增加金币、AP、战斗数值或新资源。</p>
     <p><b>V2.8 综合（预览）</b>：分层防御：基础4 + 天然 + 屏障 + 工事 + 支援 + 战备动员；V2.8 启用包围加成，工事可升级要塞；I≥3 且有工事的补给城市可抵抗1点围攻；金币上限25、收入上限12，新增0AP/4金的战备动员。进攻不消耗 AP，但每方每回合只能进攻一次。孤立城市立即 −1 防御并保留工事，持续孤立再 −1，孤立目标被围攻时额外 +1；沿铁路扩张至少 −2 金；市场接入为只读识别，不增加金币或战斗数值。V2.8 不作为默认规则。</p>
     <p><b>V2.8-Supply / V2.9</b>：相关规则已并入 V2.8 综合版；保留为旧预设兼容别名，版本菜单不再单独显示。</p>
-    <p class="rules-note">当前默认推荐仍是 V2.6；选择 V2.8 预览时启用以上综合规则。</p>`;
+    <p class="rules-note">当前默认推荐为 <b>V2.9 产销网络</b>；可在开局选择 <b>V3.0 资源通道</b> 体验战略资源与铁水通道。快捷键：Tab 切换战线高亮、E 扩张、A 进攻、F 修工事、0 回到全国、Esc 取消选中。</p>`;
     $('#rulesModal').classList.remove('hidden');
   }
 
   // ------------------------------------------------------------------ 初始化
   try {
-    buildMap(); fillPresets(); $('#optMode').onchange = updateModeHint; $('#optAiDifficulty').onchange = updateDifficultyHint; updateModeHint(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; render();
+    buildMap(); fillPresets(); $('#optMode').onchange = updateModeHint; $('#optAiDifficulty').onchange = updateDifficultyHint; updateModeHint(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; $('#btnTargets').style.opacity = showTargets ? 1 : .5; refreshResumeButton(); render();
   } catch (err) {
     console.error('初始化地图失败', err);
   }
   window.__game = { get G() { return G; }, E };
 })();
+
 
 
 

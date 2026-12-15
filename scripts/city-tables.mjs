@@ -107,3 +107,10 @@ export const CAPITAL_POOL = {
   central: L('武汉 郑州 长沙'),
   west: L('西安 成都 昆明'),
 };
+
+// ---- V3.0 战略资源产地（控制型，需通过铁水通道连通首都才点亮）
+export const RESOURCES = {
+  energy: L('大同 鄂尔多斯 榆林 大庆 克拉玛依 东营 六盘水 淮南'),
+  steel: L('鞍山 唐山 包头 攀枝花 黄石 马鞍山 邯郸 本溪'),
+  grain: L('佳木斯 齐齐哈尔 周口 南阳 常德 九江 成都 潍坊'),
+};

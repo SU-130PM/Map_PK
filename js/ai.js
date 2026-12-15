@@ -98,11 +98,13 @@
       v += Math.min(open, 4) * 0.08;
       const enNb = s.g.nb[id].filter((n) => s.owner[n] && s.owner[n] !== p);
       if (enNb.length) {
-        v += 0.25; // 压迫前线
+        // 主动向敌方前线推进，并优先凑多面包围（形成包围加成）
+        const helpSurround = enNb.some((eId) => s.g.land[eId].some((n) => n !== id && s.owner[n] === p && s.supplied[n]));
+        v += 0.55 + (helpSurround ? 0.45 : 0);
         const sup = Math.min(2, s.g.nb[id].filter((n) => s.owner[n] === p && s.supplied[n]).length + 0); // 己方支援
         const def = s.owner[id] ? E.defensePower(s, id, s.level[id]).total : (s.rules.city ? 4 : s.rules.baseDef + s.rules.terrain[r.terrain] + sup);
         const eatk = Math.max(0, ...rivals(s, p).map((o) => (E.hasSuppliedNeighbor(s, id, o) ? E.attackPower(s, o, id).total : 0)));
-        if (eatk > def) v -= 0.9;
+        if (eatk > def) v -= 0.45;
       }
       if (last) v += 0.2;
       if (s.rules.city) {
@@ -114,23 +116,60 @@
       }
       v *= st.exp;
       if (s.rules.railExpand && E.railExpandSource(s, p, id)) v += 0.30;
+      if (s.rules.resources && r.res) {
+        const ri = E.resourceInfo(s, p);
+        v += ri[r.res] === 0 ? 1.25 : 0.25;
+      }
       if (nearIsolated(id)) v += 0.60;
       out.push({ a: { type: 'expand', id }, cost: 1, v });
     }
-    // 进攻
+    // 进攻（含 V2.9/V3.0 断链打击 + 主动挂围攻佯攻）
+    const myRi = s.rules.resources ? E.resourceInfo(s, p) : null;
     for (const id of E.legalTargets(s, p, 'attack')) {
       const pv = E.preview(s, p, id);
       const r = E.info(s, id);
       const kn = E.knownLevel(s, p, id);
-      if (!pv.win) continue;
       const o = s.owner[id];
-      let v = 2.8 + specialPts(s, id) * 0.95 + provinceValue(s, p, id, 1) + (s.players[o].capital === id ? 2 * s.rules.pointsCapitalCapture * 0.5 + 1 : 0);
-      v += cutValue(s, o, id) * 0.7;
-      v += (E.provinceProgress(s, o, r.pid).own >= E.provinceProgress(s, o, r.pid).need && s.g.provinces[r.pid].controllable) ? 1.5 : 0;
-      if (!kn.known) v *= 0.55; else if (kn.stale) v *= 0.8;
-      if (!s.supplied[id]) v += 0.80 + (E.isPersistentIsolation(s, id) ? 0.40 : 0);
-      if (nearIsolated(id)) v += 0.35;
-      out.push({ a: { type: 'attack', id }, cost: s.rules.attackFree ? 1 : 2, v: (v - 0.3) * st.atk });
+      const oMl = s.rules.marketLink ? E.marketLinkInfo(s, o) : null;
+      const oRi = s.rules.resources ? E.resourceInfo(s, o) : null;
+      const isEnemyCap = s.players[o].capital === id;
+      const breaksNet = !!(oMl && oMl.linkedIds.has(id) && ((s.g.rail[id] || []).length > 0 || r.port === 1));
+      const breaksRes = !!(oRi && oRi.connected.has(id));
+      const loot = E.industryLootReady(s, id);
+      const lootReady = !!(loot && loot.ready);
+      const breaksProv = E.provinceProgress(s, o, r.pid).own >= E.provinceProgress(s, o, r.pid).need && s.g.provinces[r.pid].controllable;
+      const cut = cutValue(s, o, id);
+
+      if (!pv.win) {
+        // 主动挂围攻：在启用围攻且 0 AP 进攻时，只要挂围攻下回合能破防且金币充足，主动发起围攻试探
+        if (s.rules.siege && s.rules.attackFree && roundsLeft(s) > 1) {
+          const alreadySieged = s.siege[id] && s.siege[id].by === p && s.siege[id].round < s.round;
+          const atkCost = E.costOf(s, p, { type: 'attack', id });
+          const resist = s.rules.industrySiege && s.supplied[id] && s.level[id] > 0 && E.effI(s, id) >= 3 ? 1 : 0;
+          const nextGain = Math.max(0, (s.rules.siegeBonus || 2) - resist);
+          const canBreakNext = nextGain > 0 && (pv.atk + nextGain > pv.def);
+          if (!alreadySieged && canBreakNext && pl.gold >= atkCost.gold + 1 && (pl.ap > 0 || !s.rules.mobilize || pl.mobilizedRound === s.round)) {
+            let sv = 1.45 + (isEnemyCap ? 2.6 : 0) + (breaksRes ? 0.9 : 0) + (breaksNet ? 0.75 : 0) + (lootReady ? 0.75 : 0) + (breaksProv ? 0.8 : 0) + cut * 0.35 + (r.res && myRi && myRi[r.res] === 0 ? 0.7 : 0);
+            if (!kn.known) sv *= 0.72;
+            out.push({ a: { type: 'attack', id }, cost: 0.7, v: sv * st.atk });
+          }
+        }
+        continue;
+      }
+
+      let v = 3.6 + specialPts(s, id) * 1.0 + provinceValue(s, p, id, 1) + (isEnemyCap ? 2 * s.rules.pointsCapitalCapture * 0.5 + 1.5 : 0);
+      v += cut * 0.85;
+      if (breaksProv) v += 1.7;
+      if (breaksNet) v += 1.1;
+      if (breaksRes) v += 1.25;
+      if (!kn.known) v *= 0.65; else if (kn.stale) v *= 0.85;
+      if (!s.supplied[id]) v += 0.90 + (E.isPersistentIsolation(s, id) ? 0.45 : 0);
+      if (nearIsolated(id)) v += 0.40;
+      if (lootReady) v += 1.05 + Math.min(2, s.players[o].gold) * 0.3;
+      if (s.rules.resources && r.res && myRi) {
+        v += myRi[r.res] === 0 ? 1.25 : 0.4;
+      }
+      out.push({ a: { type: 'attack', id }, cost: s.rules.attackFree ? 0.6 : 2, v: (v - 0.2) * st.atk });
     }
     // 建设
     for (const id of E.legalTargets(s, p, 'build')) {
@@ -171,11 +210,18 @@
     // 城市特色规则：经济 / 交通 / 防御设施与发展方向
     if (s.rules.city) {
       const hor = Math.min(roundsLeft(s), 14);
+      const ml = s.rules.marketLink ? E.marketLinkInfo(s, p) : null;
       for (const id of E.ownedIds(s, p)) {
         if (!s.supplied[id]) continue;
         const r = E.info(s, id);
         const front = E.isFrontier(s, id);
-        if (!E.check(s, p, { type: 'commerce', id }) && hor > 3) out.push({ a: { type: 'commerce', id }, cost: 2, v: (1 + (r.attr.P >= 4 ? 1 : 0)) * hor * 0.1 * st.econ - 0.2 });
+        if (!E.check(s, p, { type: 'commerce', id }) && hor > 3) {
+          let v = (1 + (r.attr.P >= 4 ? 1 : 0)) * hor * 0.1 * st.econ - 0.2;
+          if (ml && ml.pairs < (s.rules.marketPairCap || 3) && E.isMarketHubNode(s, id) && !E.isMarketNode(s, id) && (E.railNetworkCenter(s, id) || r.port === 1)) {
+            if (ml.mktTotal <= ml.indTotal) v += ml.pairs === 0 ? 1.8 : ml.pairs === 1 ? 1.5 : 0.9;
+          }
+          out.push({ a: { type: 'commerce', id }, cost: 2, v });
+        }
         if (!E.check(s, p, { type: 'transport', id })) {
           const nbOwn = s.g.land[id].filter((n) => s.owner[n] === p).length;
           const cur = E.supAbility(s, id);
@@ -187,19 +233,26 @@
             if (cur >= 2) v *= 0.65; // 只为铁路站点价值
             if (hasRail) v += 0.35 + (nearFront ? 0.20 : 0);
             if (naturalStation && cur >= 2) v *= 0.55; // 天然站已接入，升级只买区域光环
-            out.push({ a: { type: 'transport', id }, cost: 2, v: v + (hor > 8 ? 0.05 : 0) });
+            if (ml && ml.pairs < (s.rules.marketPairCap || 3) && hasRail && !naturalStation && (E.effI(s, id) >= 3 || E.isMarketNode(s, id))) {
+              v += 0.95;
+            }
+            const tc = E.costOf(s, p, { type: 'transport', id });
+            out.push({ a: { type: 'transport', id }, cost: Math.max(0.6, tc.ap), v: v + (hor > 8 ? 0.05 : 0) });
           }
         }
         if (s.rules.railRepair) {
           const down = E.railRepairableAt(s, id, p);
           if (down.length && !E.check(s, p, { type: 'repair', id })) {
             let v = 0.95 + (front ? 0.25 : 0) + (s.fac[id].tr ? 0.2 : 0) + Math.min(3, down.length) * 0.08;
-            out.push({ a: { type: 'repair', id }, cost: 1, v });
+            if (ml && ml.pairs < (s.rules.marketPairCap || 3)) v += 0.35;
+            const rc = E.costOf(s, p, { type: 'repair', id });
+            out.push({ a: { type: 'repair', id }, cost: Math.max(0.5, rc.ap), v });
           }
         }
         if (s.rules.mobilize && !E.check(s, p, { type: 'mobilize', id })) {
           const threat = enemyThreat(s, p, id);
-          let v = threat.can ? 2.0 + (s.level[id] > 0 ? 0.5 : 0) + (E.effI(s, id) >= 3 ? 0.3 : 0) : 0.25;
+          const keyAsset = (myRi && myRi.connected.has(id) ? 0.8 : 0) + (ml && ml.linkedIds.has(id) ? 0.5 : 0) + (E.industryLootReady(s, id)?.ready ? 0.7 : 0);
+          let v = threat.can ? 2.0 + (s.level[id] > 0 ? 0.5 : 0) + (E.effI(s, id) >= 3 ? 0.3 : 0) + keyAsset : 0.25;
           v += (front ? 0.2 : 0);
           out.push({ a: { type: 'mobilize', id }, cost: 1, v });
         }
@@ -209,11 +262,13 @@
           const th = enemyThreat(s, p, id);
           const th2 = enemyThreat(s, p, id, lv);
           const isCap = pl.capital === id;
+          const assetLoss = (myRi && myRi.connected.has(id) ? 3.5 : 0) + (ml && ml.linkedIds.has(id) ? 2.0 : 0) + (E.industryLootReady(s, id)?.ready ? 2.5 : 0) + (r.port === 1 ? 1.5 : 0);
           let v = 0.05;
-          if (th.can) { const loss = 2 + specialPts(s, id) + (isCap ? 12 : 0) + cutValue(s, p, id) * 0.5; v += th2.can ? loss * 0.1 : loss * 0.7; }
-          else if (th.margin >= -1 && th.margin > -9) v += 0.25 + (isCap ? 0.4 : 0);
+          if (th.can) { const loss = 2 + specialPts(s, id) + (isCap ? 12 : 0) + cutValue(s, p, id) * 0.5 + assetLoss; v += th2.can ? loss * 0.1 : loss * 0.7; }
+          else if (th.margin >= -1 && th.margin > -9) v += 0.25 + (isCap ? 0.4 : 0) + assetLoss * 0.15;
           if (t === 'fortress' && s.level[id] === 1) v += 0.30;
-          out.push({ a: { type: t, id }, cost: t === 'fort' ? 1 : 2, v: v * st.def });
+          const fc = E.costOf(s, p, { type: t, id });
+          out.push({ a: { type: t, id }, cost: Math.max(0.5, fc.ap), v: v * st.def });
         }
         if (!E.check(s, p, { type: 'develop', id })) {
           const dir = r.attr.E >= 3 ? 'econ' : front ? 'defense' : r.attr.T >= 3 ? 'transport' : 'balanced';
@@ -289,6 +344,30 @@
         if (atk > def) v -= 16 + (atk - def) * 2;
       }
     }
+    // V2.9 产销网络评估
+    if (s.rules.marketLink) {
+      const myMl = E.marketLinkInfo(s, p);
+      let enemyPairs = 0;
+      for (const o of rivals(s, p)) enemyPairs = Math.max(enemyPairs, E.marketLinkInfo(s, o).pairs);
+      v += (myMl.pairs - enemyPairs) * 3.8 + (myMl.mobilizedReady ? 1.0 : 0);
+    }
+    // V3.0 战略资源点亮评估
+    if (s.rules.resources) {
+      const litCount = (ri) => (ri.energy > 0 ? 1 : 0) + (ri.steel > 0 ? 1 : 0) + (ri.grain > 0 ? 1 : 0);
+      const myRi = E.resourceInfo(s, p);
+      let enemyLit = 0;
+      for (const o of rivals(s, p)) enemyLit = Math.max(enemyLit, litCount(E.resourceInfo(s, o)));
+      v += (litCount(myRi) - enemyLit) * 4.5;
+    }
+    // 围攻态势评估：中/高难度搜索能识别“本回合挂围攻 → 下回合破防”的价值
+    if (s.rules.siege && s.siege) {
+      for (const sid in s.siege) {
+        const sg = s.siege[sid];
+        if (!sg || sg.by !== p || !s.owner[sid] || s.owner[sid] === p) continue;
+        const o = s.owner[sid];
+        v += (s.players[o].capital === sid ? 5.5 : 2.6) + (E.info(s, sid).res ? 1.4 : 0) + (E.effI(s, sid) >= 3 ? 1.0 : 0);
+      }
+    }
     return v;
   }
 
@@ -301,7 +380,28 @@
       row.push({ c, score: c.v / (c.cost || 0.5) });
     }
     row.sort((a, b) => b.score - a.score);
-    return row.slice(0, limit).map((x) => x.c);
+    // 候选多样性保护：避免搜索前 limit 槽全被同类扩张占满，确保最强进攻/建设/商业/抢修至少有探索席位
+    const picked = [];
+    const seen = new Set();
+    const take = (item) => {
+      const k = item.c.a.type + ':' + (item.c.a.id || '');
+      if (seen.has(k)) return;
+      seen.add(k); picked.push(item.c);
+    };
+    for (const item of row) {
+      if (picked.length >= Math.max(1, limit - 2)) break;
+      take(item);
+    }
+    for (const group of [['attack'], ['fort', 'fortress', 'mobilize', 'repair'], ['commerce', 'transport', 'industry']]) {
+      if (picked.length >= limit) break;
+      const top = row.find((x) => group.includes(x.c.a.type) && !seen.has(x.c.a.type + ':' + (x.c.a.id || '')));
+      if (top && top.score > 0.35) take(top);
+    }
+    for (const item of row) {
+      if (picked.length >= limit) break;
+      take(item);
+    }
+    return picked;
   }
 
   /** 只模拟对手一个完整行动阶段，使用低难度 AI，作为搜索后的回应估计。 */

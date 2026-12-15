@@ -14,6 +14,8 @@
   const TERRAIN_NAME = { plain: '平原', hill: '丘陵', mountain: '山地', plateau: '高原' };
   const DIR_NAME = { econ: '经济开发', transport: '交通建设', defense: '防御建设', balanced: '综合发展' };
   const TRAIT_NAME = { commercial: '商业中心', hub: '交通枢纽', political: '政治中心', regional: '区域中心', barrier: '天然屏障' };
+  const RES_NAME = { energy: '能源', steel: '钢铁', grain: '粮仓' };
+  const RES_ICON = { energy: '⚡', steel: '⚙', grain: '🌾' };
 
   // ------------------------------------------------------------------ 规则参数
   const BASE_RULES = {
@@ -46,6 +48,9 @@
     isolatedPersistentPenalty: 0, supplySiege: false, siegeBonusCap: 3,
     attackFree: false, attackOnce: false,
     railExpand: false, railExpandDiscount: 2,
+    marketLink: false, marketPairCap: 3, marketPairGold: 2, marketPairScore: 1, marketMobilizePairs: 2,
+    industryLoot: false, industryLootGold: 3, industryLootSteal: 2, industryLootCooldown: 5, industryLootDamage: 1,
+    resources: false, energyPairBonus: 1, energyIndustryDiscount: 2, steelDefenseBonus: 1, steelBuildDiscount: 1, grainExpandScale: 10,
   };
   const V2_RULES = { city: true, capitalPool: false, expandScale: 8, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, regionScoreCap: 4, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 };
   const PRESETS = {
@@ -58,7 +63,36 @@
     v24: { label: 'V2.4 铁路抢修（预览）', desc: '在 V2.3 基础上加入铁路战损：城市被攻占时，经过该城的铁路区段会中断；控制城市可花 1 AP + 2 金抢修，修复后恢复铁路支援。默认推荐 V2.6。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true }) },
     v26: { label: 'V2.6 铁路网络（预览）', desc: '在 V2.4 基础上加入轻量铁路工业网络：己方铁路站点连接到同一网络中的己方工业中心（有效 I≥3）时，工事/要塞/交通建设获得 -1 金折扣；与工业折扣取最高值，不叠加。区段中断会切断网络。当前默认推荐 V2.6。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true }) },
     v27: { label: 'V2.7 市场网络（预览）', desc: '在 V2.6 基础上加入只读市场接入识别：工业中心可通过连续己方铁路连接商业市场节点；当前只显示接入状态，不增加金币、AP 或战斗数值。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true, marketNetwork: true }) },
-    v28: { label: 'V2.8 综合（预览）', desc: 'V2.8 综合版：防御分层、工事升级要塞、工业围攻抵抗、金币与战备动员、0AP 但每回合一次的进攻、孤立与持续孤立惩罚、孤立围攻、沿铁路扩张 -2 全部启用。', rules: Object.assign({}, V2_RULES, {
+    v30: { label: 'V3.0 资源通道（测试）', desc: '在 V2.9 基础上加入 3 种控制型战略资源（⚡能源 / ⚙钢铁 / 🌾粮仓），产地需通过完好铁路/海运通道连通首都才点亮：⚡能源使产销配对上限 +1 且工业化 -2 金；⚙钢铁使己方带工事/要塞城市防守 +1 且工事/要塞/抢修 -1 金；🌾粮仓使断补给首回合免孤立惩罚且扩张涨价放缓。同时攻防基础值调平为 4 vs 4 并取消后手首回合额外 AP，强调包围、围攻与断补给。', rules: Object.assign({}, V2_RULES, {
+      ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true, marketNetwork: true,
+      marketLink: true, marketPairCap: 3, marketPairGold: 2, marketPairScore: 1, marketMobilizePairs: 2,
+      industryLoot: true, industryLootGold: 3, industryLootSteal: 2, industryLootCooldown: 5, industryLootDamage: 1,
+      resources: true, energyPairBonus: 1, energyIndustryDiscount: 2, steelDefenseBonus: 1, steelBuildDiscount: 1, grainExpandScale: 10,
+      cityAtkBase: 4, cityDefBase: 4, secondMoverAp: 0, cityDefenseLayers: true, fortUpgrade: true, mobilize: true, industrySiege: true,
+      citySurround: true, citySurroundMin: 3, citySurroundBonus: 1,
+      attackFree: true, attackOnce: true,
+      railExpand: true, railExpandDiscount: 2,
+      isolatedDefensePenalty: 1, isolationKeepsFort: true, persistentIsolation: true, isolatedPersistentPenalty: 1,
+      supplySiege: true, siegeBonusCap: 3,
+      cityOutputCap: 6, cityIncomeCap: 12, goldCap: 25, startGold: 6,
+      industryBaseCost: 6, railRepairCost: { ap: 1, gold: 3 }, mobilizeCost: 4,
+      cityCost: { attack: { ap: 2, gold: 4 }, fort: { ap: 1, gold: 4 }, fortress: { ap: 2, gold: 8 }, commerce: { ap: 2, gold: 6 }, transport: { ap: 2, gold: 5 }, develop: { ap: 1, gold: 2 } },
+    }) },
+    v29m: { label: 'V2.9 产销网络', desc: '在 V2.8 基础上打通工业、商业与铁水联运：同一连续铁路/海运网（含渡口与枢纽港海运互通）内的工业中心（I≥3 站点/港口）与商业市场（商业中心/商业设施）自动配对（上限 3 组），每组 +2 金（普通城市产出上限 6）、≥1 组 +1 战略分、≥2 组每回合 1 次建设/抢修 -1 AP；攻占敌方工业中心触发战时缴获（+3 金，扣敌最多 2 金，工业化受损 -1，单城冷却 5 回合）。', rules: Object.assign({}, V2_RULES, {
+      ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true, marketNetwork: true,
+      marketLink: true, marketPairCap: 3, marketPairGold: 2, marketPairScore: 1, marketMobilizePairs: 2,
+      industryLoot: true, industryLootGold: 3, industryLootSteal: 2, industryLootCooldown: 5, industryLootDamage: 1,
+      cityDefBase: 4, cityDefenseLayers: true, fortUpgrade: true, mobilize: true, industrySiege: true,
+      citySurround: true, citySurroundMin: 3, citySurroundBonus: 1,
+      attackFree: true, attackOnce: true,
+      railExpand: true, railExpandDiscount: 2,
+      isolatedDefensePenalty: 1, isolationKeepsFort: true, persistentIsolation: true, isolatedPersistentPenalty: 1,
+      supplySiege: true, siegeBonusCap: 3,
+      cityOutputCap: 6, cityIncomeCap: 12, goldCap: 25, startGold: 6,
+      industryBaseCost: 6, railRepairCost: { ap: 1, gold: 3 }, mobilizeCost: 4,
+      cityCost: { attack: { ap: 2, gold: 4 }, fort: { ap: 1, gold: 4 }, fortress: { ap: 2, gold: 8 }, commerce: { ap: 2, gold: 6 }, transport: { ap: 2, gold: 5 }, develop: { ap: 1, gold: 2 } },
+    }) },
+    v28: { label: 'V2.8 综合', desc: 'V2.8 综合版：防御分层、工事升级要塞、工业围攻抵抗、金币与战备动员、0AP 但每回合一次的进攻、孤立与持续孤立惩罚、孤立围攻、沿铁路扩张 -2 全部启用。', rules: Object.assign({}, V2_RULES, {
       ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true, marketNetwork: true,
       cityDefBase: 4, cityDefenseLayers: true, fortUpgrade: true, mobilize: true, industrySiege: true,
       citySurround: true, citySurroundMin: 3, citySurroundBonus: 1,
@@ -159,7 +193,7 @@
   }
 
   // ------------------------------------------------------------------ 状态
-  function newPlayer() { return { capital: null, gold: 0, ap: 0, s2: 0, s3: 0, pendingCapital: false, seen: {}, controlled: [], income: 0, incomeTotal: 0, seaRefundRound: 0, mobilizedRound: 0, attackedRound: 0 }; }
+  function newPlayer() { return { capital: null, gold: 0, ap: 0, s2: 0, s3: 0, pendingCapital: false, seen: {}, controlled: [], income: 0, incomeTotal: 0, seaRefundRound: 0, mobilizedRound: 0, attackedRound: 0, marketMobRound: 0 }; }
 
   function newGame(graph, options) {
     options = options || {};
@@ -172,9 +206,9 @@
     const s = {
       g: graph, rules, phase: 'pick', first, second: order[1] || null, last: order[order.length - 1], order, current: first, pickIdx: 0,
       round: 1, owner: {}, level: {}, supplied: {}, claimed: {}, siege: {}, builtRound: {}, attackedRound: {}, fac: {}, zoneCtl: {}, stratPending: {}, polGain: {},
-      railDown: {}, mobilized: {}, isolatedSince: {},
+      railDown: {}, mobilized: {}, isolatedSince: {}, lootedRound: {},
       players: {}, lead: { who: null, count: 0 }, winner: null, reason: '', log: [], events: [], stats: newStats(order),
-      mustChoose: null,
+      mustChoose: null, _ver: 1, _cache: {},
     };
     for (const p of order) { s.players[p] = newPlayer(); s.zoneCtl[p] = []; s.stratPending[p] = 0; s.polGain[p] = 0; }
     for (const id of graph.ids) { s.owner[id] = null; s.level[id] = 0; s.supplied[id] = false; s.fac[id] = { com: 0, tr: 0, dir: null, ind: 0 }; }
@@ -183,7 +217,7 @@
   }
   function newStats(order) {
     const one = () => ({ expand: 0, attack: 0, attackWin: 0, build: 0, scout: 0, idle: 0, industry: 0, rail: 0, railDecisive: 0, railDamage: 0, railRepair: 0, railDiscount: 0,
-      industryCost: 0, industryDiscountSaved: 0, industrySiegeResisted: 0, industryThreshold3: 0, industryThreshold5: 0, mobilize: 0, mobilizedBlocked: 0, supplyCut: 0, isolatedCaptured: 0, isolationPenaltyDamage: 0, persistentIsolationRounds: 0 });
+      industryCost: 0, industryDiscountSaved: 0, industrySiegeResisted: 0, industryThreshold3: 0, industryThreshold5: 0, mobilize: 0, mobilizedBlocked: 0, supplyCut: 0, isolatedCaptured: 0, isolationPenaltyDamage: 0, persistentIsolationRounds: 0, marketPairRounds: 0, marketMobUsed: 0, commerceBuilt: 0, industryLoot: 0, industryLootGold: 0 });
     const out = {}; for (const p of (order || ['red', 'blue'])) out[p] = one(); return out;
   }
 
@@ -197,7 +231,8 @@
       railDown: Object.assign({}, s.railDown),
       mobilized: Object.assign({}, s.mobilized),
       isolatedSince: Object.assign({}, s.isolatedSince),
-      players, lead: Object.assign({}, s.lead), log: [], events: [], stats: newStats(s.order), _noLog: true,
+      lootedRound: Object.assign({}, s.lootedRound),
+      players, lead: Object.assign({}, s.lead), log: [], events: [], stats: newStats(s.order), _noLog: true, _ver: 1, _cache: {},
     });
   }
   function cloneFac(f) { const o = {}; for (const k in f) o[k] = Object.assign({}, f[k]); return o; }
@@ -215,7 +250,9 @@
   function total(s, p) { return territory(s, p) + s.players[p].s2 + s.players[p].s3; }
   function scoreParts(s, p) { return { s1: territory(s, p), s2: s.players[p].s2, s3: s.players[p].s3, total: total(s, p) }; }
 
+  function bumpVer(s) { s._ver = (s._ver || 0) + 1; s._cache = {}; }
   function recomputeSupply(s) {
+    bumpVer(s);
     for (const id of s.g.ids) s.supplied[id] = false;
     for (const p of s.order) {
       const cap = s.players[p].capital;
@@ -372,6 +409,135 @@
     }
     return 'isolated';
   }
+  /** V3.0：战略资源铁水通道计算（能源/钢铁/粮仓，产地或其相邻己方城通过完好铁路/海运连通首都才点亮） */
+  function resourceInfo(s, p) {
+    const empty = { energy: 0, steel: 0, grain: 0, active: { energy: [], steel: [], grain: [] }, offline: { energy: [], steel: [], grain: [] }, connected: new Set() };
+    if (!s.rules.resources || !s.rules.city || !p || !s.players[p]) return empty;
+    const ck = 'res:' + p + ':' + s.round + ':' + Object.keys(s.railDown || {}).length;
+    if (s._cache && s._cache[ck]) return s._cache[ck];
+    const cap = s.players[p].capital;
+    if (!cap || s.owner[cap] !== p) return empty;
+    const hubPorts = [];
+    if (s.rules.ports) {
+      for (const id of s.g.ids) if (s.owner[id] === p && s.supplied[id] && info(s, id).port === 1) hubPorts.push(id);
+    }
+    const trunkReached = new Set();
+    const q = [];
+    const capHasEdge = (s.g.rail[cap] || []).length > 0 || (s.g.sea[cap] || []).length > 0 || (s.rules.ports && info(s, cap).port === 1 && hubPorts.length >= 2);
+    const seedList = capHasEdge ? [cap] : [cap, ...(s.g.land[cap] || []).filter((n) => s.owner[n] === p && s.supplied[n])];
+    for (const cid of seedList) {
+      const hasEdge = (s.g.rail[cid] || []).length > 0 || (s.g.sea[cid] || []).length > 0 || (s.rules.ports && info(s, cid).port === 1 && hubPorts.length >= 2);
+      if (hasEdge && !trunkReached.has(cid)) { trunkReached.add(cid); q.push(cid); }
+    }
+    const capAdj = new Set([cap, ...(s.g.land[cap] || []).filter((n) => s.owner[n] === p && s.supplied[n])]);
+    while (q.length) {
+      const cur = q.shift();
+      for (const n of (s.g.rail[cur] || [])) {
+        if (trunkReached.has(n) || s.owner[n] !== p || !s.supplied[n] || railDamaged(s, cur, n)) continue;
+        trunkReached.add(n); q.push(n);
+      }
+      for (const n of (s.g.sea[cur] || [])) {
+        if (trunkReached.has(n) || s.owner[n] !== p || !s.supplied[n]) continue;
+        trunkReached.add(n); q.push(n);
+      }
+      if (s.rules.ports && info(s, cur).port === 1 && hubPorts.length >= 2) {
+        for (const hp of hubPorts) {
+          if (trunkReached.has(hp)) continue;
+          trunkReached.add(hp); q.push(hp);
+        }
+      }
+    }
+    for (const id of s.g.ids) {
+      const res = info(s, id).res;
+      if (!res || s.owner[id] !== p) continue;
+      const ok = s.supplied[id] && (
+        capAdj.has(id) ||
+        trunkReached.has(id) ||
+        (s.g.land[id] || []).some((n) => s.owner[n] === p && s.supplied[n] && trunkReached.has(n))
+      );
+      if (ok) { empty[res]++; empty.active[res].push(id); empty.connected.add(id); }
+      else empty.offline[res].push(id);
+    }
+    if (s._cache) s._cache[ck] = empty;
+    return empty;
+  }
+  /** V2.9：工业中心战时缴获冷却状态 */
+  function industryLootReady(s, id) {
+    if (!s.rules.industryLoot || !s.rules.city || !id || effI(s, id) < 3) return null;
+    const cd = s.rules.industryLootCooldown || 5;
+    const last = (s.lootedRound && s.lootedRound[id]) || 0;
+    const left = last ? Math.max(0, cd - (s.round - last)) : 0;
+    return { ready: left === 0, cooldownLeft: left };
+  }
+  /** V2.9：同一连续己方铁水联运网（完好铁路 + 海运渡口 + 枢纽港互通）内的“工业中心 × 商业市场”自动产销配对。 */
+  function isMarketPort(s, id) { return !!(s.rules.ports && (info(s, id).port || 0) >= 1); }
+  function isMarketHubNode(s, id) { return isRailStation(s, id) || isMarketPort(s, id); }
+  function marketLinkInfo(s, p) {
+    const empty = { pairs: 0, pairCap: s.rules.marketPairCap || 3, rawPairs: 0, gold: 0, score: 0, mobilizedReady: false, indTotal: 0, mktTotal: 0, seaUsed: false, linkedIds: new Set() };
+    if (!s.rules.marketLink || !s.rules.city || !p || !s.players[p]) return empty;
+    const ck = 'ml:' + p + ':' + s.round + ':' + (s.players[p].marketMobRound || 0) + ':' + Object.keys(s.railDown || {}).length;
+    if (s._cache && s._cache[ck]) return s._cache[ck];
+    const hubPorts = [];
+    if (s.rules.ports) {
+      for (const id of s.g.ids) if (s.owner[id] === p && s.supplied[id] && info(s, id).port === 1) hubPorts.push(id);
+    }
+    const seen = {};
+    let rawPairs = 0, indTotal = 0, mktTotal = 0, seaUsed = false;
+    const linkedIds = new Set();
+    for (const id of s.g.ids) {
+      if (seen[id] || s.owner[id] !== p || !s.supplied[id]) continue;
+      const hasEdge = (s.g.rail[id] || []).length > 0 || (s.g.sea[id] || []).length > 0 || (s.rules.ports && info(s, id).port === 1 && hubPorts.length >= 2);
+      if (!hasEdge) continue;
+      const comp = [];
+      let compSea = false;
+      const q = [id]; seen[id] = true;
+      while (q.length) {
+        const cur = q.shift();
+        comp.push(cur);
+        for (const n of (s.g.rail[cur] || [])) {
+          if (seen[n] || s.owner[n] !== p || !s.supplied[n] || railDamaged(s, cur, n)) continue;
+          seen[n] = true; q.push(n);
+        }
+        for (const n of (s.g.sea[cur] || [])) {
+          if (seen[n] || s.owner[n] !== p || !s.supplied[n]) continue;
+          compSea = true;
+          seen[n] = true; q.push(n);
+        }
+        if (s.rules.ports && info(s, cur).port === 1 && hubPorts.length >= 2) {
+          for (const hp of hubPorts) {
+            if (seen[hp]) continue;
+            compSea = true;
+            seen[hp] = true; q.push(hp);
+          }
+        }
+      }
+      if (comp.length < 2) continue;
+      let ind = 0, mkt = 0, active = 0;
+      for (const cid of comp) {
+        if (!isMarketHubNode(s, cid)) continue;
+        const isI = effI(s, cid) >= 3;
+        const isM = isMarketNode(s, cid);
+        if (isI) ind++;
+        if (isM) mkt++;
+        if (isI || isM) active++;
+      }
+      indTotal += ind; mktTotal += mkt;
+      const pComp = Math.min(ind, mkt, Math.floor(active / 2));
+      if (pComp > 0) {
+        rawPairs += pComp;
+        if (compSea) seaUsed = true;
+        for (const cid of comp) linkedIds.add(cid);
+      }
+    }
+    const pairCap = (s.rules.marketPairCap || 3) + (s.rules.resources && resourceInfo(s, p).energy > 0 ? (s.rules.energyPairBonus || 1) : 0);
+    const pairs = Math.min(pairCap, rawPairs);
+    const gold = pairs * (s.rules.marketPairGold || 2);
+    const score = pairs >= 1 ? (s.rules.marketPairScore || 1) : 0;
+    const mobilizedReady = pairs >= (s.rules.marketMobilizePairs || 2) && (s.players[p].marketMobRound || 0) !== s.round;
+    const resObj = { pairs, pairCap, rawPairs, gold, score, mobilizedReady, indTotal, mktTotal, seaUsed, linkedIds };
+    if (s._cache) s._cache[ck] = resObj;
+    return resObj;
+  }
   /** 目标通过海上渡口连接到的己方补给港口；best 为最高港口等级 */
   function portAssist(s, target, player) {
     if (!s.rules.ports || !s.rules.city) return { best: 0, sea: false };
@@ -470,11 +636,21 @@
     const t = a.type;
     if (t === 'industry') {
       if (!s.rules.industry || !s.rules.city || !a.id || !s.fac[a.id]) return null;
-      return { ap: 2, gold: (s.rules.industryBaseCost || 5) + (s.fac[a.id].ind || 0), industrySave: 0 };
+      const energySave = s.rules.resources && resourceInfo(s, p).energy > 0 ? (s.rules.energyIndustryDiscount || 2) : 0;
+      const igold = Math.max(1, (s.rules.industryBaseCost || 5) + (s.fac[a.id].ind || 0) - energySave);
+      return { ap: 2, gold: igold, industrySave: 0, energySave };
     }
     if (t === 'repair') {
       if (!s.rules.railRepair || !s.rules.city) return null;
-      return { ap: (s.rules.railRepairCost && s.rules.railRepairCost.ap) || 1, gold: (s.rules.railRepairCost && s.rules.railRepairCost.gold) || 2 };
+      let rap = (s.rules.railRepairCost && s.rules.railRepairCost.ap) || 1;
+      const steelSave = s.rules.resources && resourceInfo(s, p).steel > 0 ? (s.rules.steelBuildDiscount || 1) : 0;
+      const rgold = Math.max(1, ((s.rules.railRepairCost && s.rules.railRepairCost.gold) || 2) - steelSave);
+      let marketMob = false;
+      if (s.rules.marketLink && a.id) {
+        const ml = marketLinkInfo(s, p);
+        if (ml.mobilizedReady && ml.linkedIds.has(a.id)) { rap = Math.max(0, rap - 1); marketMob = true; }
+      }
+      return { ap: rap, gold: rgold, marketMob, steelSave };
     }
     if (t === 'mobilize') {
       if (!s.rules.mobilize || !s.rules.city || !a.id) return null;
@@ -482,13 +658,24 @@
     }
     const base = (s.rules.city && s.rules.cityCost[t]) || s.rules.cost[t];
     if (!base) return null;
-    if (t === 'fortress' && s.rules.fortUpgrade && a.id && s.level[a.id] === 1) return { ap: 1, gold: 5, upgrade: true };
+    if (t === 'fortress' && s.rules.fortUpgrade && a.id && s.level[a.id] === 1) {
+      let uap = 1, marketMob = false;
+      const steelSave = s.rules.resources && resourceInfo(s, p).steel > 0 ? (s.rules.steelBuildDiscount || 1) : 0;
+      if (s.rules.marketLink) {
+        const ml = marketLinkInfo(s, p);
+        if (ml.mobilizedReady && ml.linkedIds.has(a.id)) { uap = 0; marketMob = true; }
+      }
+      return { ap: uap, gold: Math.max(1, 5 - steelSave), upgrade: true, marketMob, steelSave };
+    }
     let gold = base.gold; let ap = base.ap;
     if (t === 'attack' && s.rules.attackFree) ap = 0;
     if (!s.rules.city) return base;
     const id = a.id; const dir = id && s.fac[id] ? s.fac[id].dir : null;
     if (t === 'expand' && id && logisticsOf(s, id, p) <= 1) gold += s.rules.expandLogisticsExtra;
-    if (t === 'expand' && s.rules.expandScale) gold += Math.floor(territory(s, p) / s.rules.expandScale);
+    if (t === 'expand' && s.rules.expandScale) {
+      const scale = s.rules.resources && resourceInfo(s, p).grain > 0 ? (s.rules.grainExpandScale || 10) : s.rules.expandScale;
+      gold += Math.floor(territory(s, p) / scale);
+    }
     if (t === 'expand' && s.rules.expandEcon) gold += Math.floor(info(s, id).attr.E / s.rules.expandEcon);
     let expansionSave = 0;
     let railExpand = 0;
@@ -505,9 +692,18 @@
     const industrySave = industryBonus(s, id, t);
     const railSave = railIndustryBonus(s, id, t);
     discount = Math.max(discount, industrySave, railSave);
-    gold -= discount;
+    const steelSave = s.rules.resources && (t === 'fort' || t === 'fortress') && resourceInfo(s, p).steel > 0 ? (s.rules.steelBuildDiscount || 1) : 0;
+    gold -= (discount + steelSave);
     gold = Math.max(1, gold);
-    return { ap, gold, industrySave, railSave, expansionSave, railExpand };
+    let marketMob = false;
+    if (s.rules.marketLink && id && ['fort', 'fortress', 'transport', 'repair'].includes(t)) {
+      const ml = marketLinkInfo(s, p);
+      if (ml.mobilizedReady && ml.linkedIds.has(id)) {
+        ap = Math.max(0, ap - 1);
+        marketMob = true;
+      }
+    }
+    return { ap, gold, industrySave, railSave, steelSave, expansionSave, railExpand, marketMob };
   }
 
   function defensePower(s, id, level) {
@@ -519,19 +715,21 @@
       const sup = Math.min(2, land + naval + rail);
       const isolated = !!(o && !s.supplied[id]);
       const persistent = isolated && isPersistentIsolation(s, id);
-      const isoPenalty = isolated && s.rules.isolatedDefensePenalty ? s.rules.isolatedDefensePenalty : 0;
+      const grainShield = !!(isolated && !persistent && s.rules.resources && o && resourceInfo(s, o).grain > 0);
+      const isoPenalty = isolated && s.rules.isolatedDefensePenalty && !grainShield ? s.rules.isolatedDefensePenalty : 0;
       const persistPenalty = persistent && s.rules.isolatedPersistentPenalty ? s.rules.isolatedPersistentPenalty : 0;
       const db = o && !s.supplied[id] && !s.rules.isolationKeepsFort ? Math.max(0, level - 1) : level;
       const dt = naturalDef(s, id);
       const barrier = o && s.supplied[id] && hasTrait(s, id, 'barrier') ? 1 : 0;
+      const steelDef = s.rules.resources && o && s.supplied[id] && db > 0 && resourceInfo(s, o).steel > 0 ? (s.rules.steelDefenseBonus || 1) : 0;
       if (s.rules.cityDefenseLayers) {
         const mob = o && s.mobilized[id] && s.mobilized[id].player === o && s.mobilized[id].round === s.round ? 1 : 0;
-        const total = Math.max(0, s.rules.cityDefBase + dt + barrier + db + sup + mob - isoPenalty - persistPenalty);
-        return { total, level: db, terrain: dt, barrier, support: sup, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, bonus: total - s.rules.cityDefBase, mobilized: mob, isolated, persistent, isolatedPenalty: isoPenalty, persistentPenalty: persistPenalty };
+        const total = Math.max(0, s.rules.cityDefBase + dt + barrier + db + steelDef + sup + mob - isoPenalty - persistPenalty);
+        return { total, level: db, terrain: dt, barrier, steelDef, support: sup, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, bonus: total - s.rules.cityDefBase, mobilized: mob, isolated, persistent, isolatedPenalty: isoPenalty, persistentPenalty: persistPenalty };
       }
-      const bonus = Math.max(0, Math.min(s.rules.cityDefBonusCap, dt + barrier + db + sup));
+      const bonus = Math.max(0, Math.min(s.rules.cityDefBonusCap, dt + barrier + db + steelDef + sup));
       const total = Math.max(0, s.rules.cityDefBase + bonus - isoPenalty - persistPenalty);
-      return { total, level: db, terrain: dt, barrier, support: sup, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, bonus, isolated, persistent, isolatedPenalty: isoPenalty, persistentPenalty: persistPenalty };
+      return { total, level: db, terrain: dt, barrier, steelDef, support: sup, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, bonus, isolated, persistent, isolatedPenalty: isoPenalty, persistentPenalty: persistPenalty };
     }
     const o = s.owner[id];
     const sup = o && s.supplied[id] ? supportCount(s, id, o) : 0;
@@ -570,7 +768,7 @@
     const kn = useTrue ? { level: s.level[id], exact: true } : knownLevel(s, p, id);
     const a = attackPower(s, p, id);
     const d = defensePower(s, id, kn.level);
-    return { atk: a.total, def: d.total, atkSupport: a.support, atkNaval: a.naval || 0, atkRail: a.rail || 0, atkSiege: a.siege || 0, atkSiegeResisted: a.siegeResisted || 0, atkSupplySiege: a.supplySiegeBonus || 0, defSupport: d.support, defNaval: d.naval || 0, defRail: d.rail || 0, defIsolated: !!d.isolated, defPersistent: !!d.persistent, defIsolationPenalty: d.isolatedPenalty || 0, defPersistentPenalty: d.persistentPenalty || 0, sea: !!a.sea, surround: a.surround || 0, siege: a.siege, terrain: d.terrain, barrier: d.barrier || 0, level: kn.level, exact: !!kn.exact, win: a.total > d.total };
+    return { atk: a.total, def: d.total, atkSupport: a.support, atkNaval: a.naval || 0, atkRail: a.rail || 0, atkSiege: a.siege || 0, atkSiegeResisted: a.siegeResisted || 0, atkSupplySiege: a.supplySiegeBonus || 0, steelDef: d.steelDef || 0, defSupport: d.support, defNaval: d.naval || 0, defRail: d.rail || 0, defIsolated: !!d.isolated, defPersistent: !!d.persistent, defIsolationPenalty: d.isolatedPenalty || 0, defPersistentPenalty: d.persistentPenalty || 0, sea: !!a.sea, surround: a.surround || 0, siege: a.siege, terrain: d.terrain, barrier: d.barrier || 0, level: kn.level, exact: !!kn.exact, win: a.total > d.total };
   }
 
   // ------------------------------------------------------------------ 首都选择
@@ -710,6 +908,7 @@
     if (a.type === 'industry') st.industryCost += c.gold;
     if (c.industrySave && ['fort', 'fortress', 'transport'].includes(a.type)) st.industryDiscountSaved += c.industrySave;
     if (c.railSave && c.railSave > (c.industrySave || 0)) st.railDiscount++;
+    if (c.marketMob) { pl.marketMobRound = s.round; st.marketMobUsed++; }
     pl.ap -= c.ap; pl.gold -= c.gold;
   }
   function award(s, p, id) {
@@ -738,8 +937,11 @@
     if (err) return { ok: false, msg: err };
     const id = a.id; const r = info(s, id); const st = s.stats[p];
     s.events = [];
-    const paidGold = costOf(s, p, a).gold;
+    const cost = costOf(s, p, a);
+    const paidGold = cost.gold;
+    const usedMarketMob = !!cost.marketMob;
     spend(s, p, a);
+    bumpVer(s);
     if (s.rules.city && (a.type === 'expand' || a.type === 'attack')) {
       const pa = portAssist(s, id, p);
       const pl = s.players[p];
@@ -759,9 +961,9 @@
       s.events.push({ type: 'expand', id, p });
     } else if (a.type === 'commerce' || a.type === 'transport' || a.type === 'fort' || a.type === 'fortress') {
       const f = s.fac[id]; s.builtRound[id] = s.round; st.build++;
-      if (a.type === 'commerce') f.com = 1; else if (a.type === 'transport') f.tr++; else s.level[id] = a.type === 'fort' ? 1 : 2;
+      if (a.type === 'commerce') { f.com = 1; st.commerceBuilt++; } else if (a.type === 'transport') f.tr++; else s.level[id] = a.type === 'fort' ? 1 : 2;
       const nm = { commerce: '商业设施', transport: '交通设施', fort: '防御工事', fortress: '要塞' }[a.type];
-      addLog(s, `${PNAME[p]}在 ${r.short} 建成${nm}。`, p);
+      addLog(s, `${PNAME[p]}在 ${r.short} 建成${nm}${usedMarketMob ? '（产销动员 −1 AP）' : ''}。`, p);
       s.events.push({ type: 'build', id, p });
     } else if (a.type === 'develop') {
       s.fac[id].dir = a.dir || 'balanced'; st.build++;
@@ -785,7 +987,7 @@
       const fixed = repairRailAt(s, id, p);
       s.builtRound[id] = s.round; st.build++; st.railRepair += fixed.length;
       res.count = fixed.length;
-      addLog(s, `${PNAME[p]}在 ${r.short} 抢修 ${fixed.length} 段铁路。`, p);
+      addLog(s, `${PNAME[p]}在 ${r.short} 抢修 ${fixed.length} 段铁路${usedMarketMob ? '（产销动员 −1 AP）' : ''}。`, p);
       s.events.push({ type: 'repair', id, p, count: fixed.length });
     } else if (a.type === 'build') {
       s.level[id]++; s.builtRound[id] = s.round; st.build++;
@@ -821,9 +1023,25 @@
         st.attackWin++;
         if (def.isolated) st.isolatedCaptured++;
         const wasCapital = s.players[defender].capital === id;
+        const lootStatus = industryLootReady(s, id);
         s.owner[id] = p; s.level[id] = Math.max(0, s.level[id] - 1);
         delete s.mobilized[id];
         delete s.isolatedSince[id];
+        if (lootStatus && lootStatus.ready) {
+          const steal = Math.min(s.players[defender].gold, s.rules.industryLootSteal || 2);
+          s.players[defender].gold -= steal;
+          const gain = s.rules.industryLootGold || 3;
+          s.players[p].gold = Math.min(s.rules.goldCap, s.players[p].gold + gain);
+          s.lootedRound[id] = s.round;
+          let indLost = 0;
+          if (s.rules.industryLootDamage && s.fac[id] && (s.fac[id].ind || 0) > 0) {
+            s.fac[id].ind = Math.max(0, s.fac[id].ind - s.rules.industryLootDamage);
+            indLost = s.rules.industryLootDamage;
+          }
+          st.industryLoot++; st.industryLootGold += gain;
+          res.loot = { gain, steal, indLost };
+          addLog(s, `${PNAME[p]}攻占敌方工业中心 ${r.short}，战时缴获 +${gain} 金币（敌方 −${steal} 金${indLost ? '，工业化受损 −' + indLost : ''}；冷却 ${s.rules.industryLootCooldown || 5} 回合）。`);
+        }
         const brokenRail = damageRailAt(s, id);
         if (brokenRail.length) {
           st.railDamage += brokenRail.length;
@@ -856,6 +1074,7 @@
         addLog(s, `（战报）攻击 ${atk.total} < 防御 ${def.total}，防守成功。`, defender);
       }
     }
+    bumpVer(s);
     if (s.phase === 'playing' && s.players[p].ap <= 0) res.autoEnd = true;
     return res;
   }
@@ -873,6 +1092,7 @@
   function endPhase(s, p) {
     if (s.phase !== 'playing' || s.current !== p) return { ok: false, msg: '现在不是你的行动阶段' };
     if (s.mustChoose === p) return { ok: false, msg: '请先选择新首都' };
+    bumpVer(s);
     if (s.players[p].ap === s.rules.ap) s.stats[p].idle++;
     s.players[p].ap = 0;
     // 围攻标记：持续到发起方“下一次行动阶段”结束
@@ -913,9 +1133,11 @@
   function cityIncome(s, p) {
     const pl = s.players[p]; let out = 0, com = 0;
     for (const id of s.g.ids) if (s.owner[id] === p && s.supplied[id]) { out += cityOutput(s, id); if (hasTrait(s, id, 'commercial')) com += 2; }
-    const R = pl.controlled.length * s.rules.provinceGold + com;
+    const ml = s.rules.marketLink ? marketLinkInfo(s, p) : null;
+    const marketGold = ml ? ml.gold : 0;
+    const R = pl.controlled.length * s.rules.provinceGold + com + marketGold;
     const raw = s.rules.cityBaseIncome + Math.min(s.rules.cityOutputCap, out) + (pl.capital ? s.rules.capitalIncome : 0) + R;
-    return { income: Math.min(s.rules.cityIncomeCap, raw), output: out, raw };
+    return { income: Math.min(s.rules.cityIncomeCap, raw), output: out, raw, marketGold, marketPairs: ml ? ml.pairs : 0 };
   }
   function settle(s) {
     recomputeSupply(s);
@@ -944,6 +1166,11 @@
           for (const id of s.g.ids) if (s.owner[id] === p && s.supplied[id] && hasTrait(s, id, 'political')) gain += s.rules.politicalS3;
           if (s.rules.politicalCap) gain = Math.min(gain, Math.max(0, s.rules.politicalCap - s.polGain[p]));
           s.polGain[p] += gain; pl.s3 += gain;
+        }
+        if (s.rules.marketLink) {
+          const ml = marketLinkInfo(s, p);
+          s.stats[p].marketPairRounds += ml.pairs;
+          if (ml.score) pl.s3 += ml.score;
         }
         continue;
       }
@@ -1007,8 +1234,8 @@
   }
 
   return {
-    OPP, PNAME, TERRAIN_NAME, DIR_NAME, TRAIT_NAME, BASE_RULES, PRESETS, makeRules, buildGraph, newGame, clone, distance,
-    costOf, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, marketAccess, isMarketNode, railSupport, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
+    OPP, PNAME, TERRAIN_NAME, DIR_NAME, TRAIT_NAME, RES_NAME, RES_ICON, BASE_RULES, PRESETS, makeRules, buildGraph, newGame, clone, distance,
+    costOf, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, marketAccess, isMarketNode, isMarketHubNode, industryLootReady, resourceInfo, marketLinkInfo, railSupport, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, isPersistentIsolation, supplyInfo, railExpandSource, railExpandSave, settle,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,
