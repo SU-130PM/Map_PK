@@ -1,4 +1,4 @@
-﻿/* 山河对弈 · 界面与流程控制。规则全部在 Engine 中，这里只负责渲染与输入。 */
+/* 山河对弈 · 界面与流程控制。规则全部在 Engine 中，这里只负责渲染与输入。 */
 (function () {
   'use strict';
   const E = window.Engine, AIx = window.AI, D = window.GAME_DATA;
@@ -732,20 +732,8 @@
     if (r.autoEnd) setTimeout(() => humanEnd(true), 900);
   }
   function reportResult(p, r) {
-    const nm = RMAP[r.id].short;
-    if (r.type === 'expand') { flash(r.id, 'flash-capture'); toast(`${PN[p]}占领 ${nm}`, 'good'); }
-    if (r.type === 'build') toast(`${nm} 防御等级 ${G.level[r.id]}`, 'good');
-    if (['commerce', 'transport', 'fort', 'fortress'].includes(r.type)) toast(`${nm}：${ACT_NAME[r.type]}建成`, 'good');
-    if (r.type === 'repair') toast(`${nm}：抢修 ${r.count || 1} 段铁路`, 'good');
-    if (r.type === 'mobilize') toast(`${nm}：战备动员，本回合防御 +1`, 'good');
-    if (r.type === 'develop') toast(`${nm} 发展方向：${E.DIR_NAME[G.fac[r.id].dir]}`, 'good');
-    if (r.type === 'scout') toast(`${nm} 防御等级 ${r.level}`, '');
-    if (r.type === 'attack') {
-      const b = r.battle;
-      flash(r.id, b.win ? 'flash-capture' : 'flash-repel');
-      const lootTxt = r.loot ? `｜战时缴获 +${r.loot.gain} 金（敌 −${r.loot.steal}）` : '';
-      toast(`${PN[p]}进攻 ${nm}：攻 ${b.atk} vs 防 ${b.def} → ${b.win ? '成功！' : '失败'}${lootTxt}`, b.win ? 'good' : 'bad', 5200);
-    }
+    if (r.type === 'expand') flash(r.id, 'flash-capture');
+    if (r.type === 'attack') flash(r.id, r.battle && r.battle.win ? 'flash-capture' : 'flash-repel');
   }
   function humanEnd(auto) {
     if (!G || G.phase !== 'playing' || !humanTurn()) return;
