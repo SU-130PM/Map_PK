@@ -264,12 +264,44 @@
     "cities": ["漯河", "周口", "阜阳"]
   },
   {
-    "id": "shide",
-    "name": "石德铁路",
+    "id": "tongpu",
+    "name": "同蒲铁路",
     "category": "national",
     "capacity": 3,
     "type": "conventional",
-    "cities": ["石家庄", "衡水", "德州"]
+    "cities": ["大同", "朔州", "忻州", "太原", "晋中", "临汾", "运城"]
+  },
+  {
+    "id": "yingxia",
+    "name": "鹰厦铁路",
+    "category": "national",
+    "capacity": 3,
+    "type": "conventional",
+    "cities": ["鹰潭", "南平", "三明", "龙岩", "漳州", "厦门"]
+  },
+  {
+    "id": "fengfu",
+    "name": "峰福铁路",
+    "category": "regional",
+    "capacity": 2,
+    "type": "conventional",
+    "cities": ["上饶", "南平", "福州"]
+  },
+  {
+    "id": "taiwan-zongguan",
+    "name": "台铁纵贯线",
+    "category": "regional",
+    "capacity": 2,
+    "type": "conventional",
+    "cities": ["台北", "新北", "桃园", "新竹县", "苗栗", "台中", "彰化", "云林", "嘉义县", "台南", "高雄"]
+  },
+  {
+    "id": "hainan-east",
+    "name": "海南东环铁路",
+    "category": "regional",
+    "capacity": 2,
+    "type": "conventional",
+    "cities": ["海口", "文昌", "琼海", "万宁", "陵水县", "三亚"]
   },
   {
     "id": "nankun",
