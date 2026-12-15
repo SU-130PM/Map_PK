@@ -377,8 +377,20 @@
     if (sel && graph.idSet.has(sel)) add(sel, 'sel');
     // 海运渡口
     const sl = $('#seaLayer'); sl.textContent = '';
+    const curveKey = (a, b) => a < b ? `${a}|${b}` : `${b}|${a}`;
+    const curves = new Map((graph.seaCurves || []).map(([a, b]) => [curveKey(a, b), [a, b]]));
     for (const [a, b] of graph.seaPairs) {
       if (RMAP[a].kind === 'sansha' || RMAP[b].kind === 'sansha') continue;
+      const curved = curves.get(curveKey(a, b));
+      if (curved) {
+        const ca = RMAP[curved[0]], cb = RMAP[curved[1]];
+        const r = Math.hypot(cb.lx - ca.lx, cb.ly - ca.ly) / 2;
+        const arc = document.createElementNS(NS, 'path');
+        arc.setAttribute('d', `M${ca.lx} ${ca.ly} A${r} ${r} 0 0 1 ${cb.lx} ${cb.ly}`);
+        arc.setAttribute('class', 'sea-arc');
+        sl.appendChild(arc);
+        continue;
+      }
       const ln = document.createElementNS(NS, 'line');
       ln.setAttribute('x1', RMAP[a].lx); ln.setAttribute('y1', RMAP[a].ly);
       ln.setAttribute('x2', RMAP[b].lx); ln.setAttribute('y2', RMAP[b].ly);
@@ -1256,7 +1268,7 @@
       <li><b>玩法</b>：选「回合模式」按回合上限和 60%/25 分条件结束；选「死斗模式」后首都必须在不同省份、夺取任意对手首都立即获胜、无回合上限。</li>
       <li><b>AI 难度</b>：场上有 AI 时可选。难度低保持原单步启发式；难度中在行动阶段内搜索最多 5 步连招，并对前列终局模拟对手一个行动阶段；难度高使用 MCTS（UCT 选择 + 低难度 rollout）反复模拟，思考明显更慢。隐藏信息模式仍按已侦察/可知信息估计敌方工事。</li>
       <li><b>首都</b>：任意可参与地区；回合模式各首都之间至少相隔 3 条邻接边；死斗模式只要求首都位于不同省份。勾选港澳台后台湾 22 县市与港澳可选；海南、舟山、三沙需开跨海渡口；三沙用右下角卡片选择，可作首都，先扩张三亚。</li>
-      <li><b>渡口</b>：跨海 10 条（湛江–海口、宁波–舟山、上海–舟山、大连–烟台、上海–宁波、威海–大连、天津–大连、北海–海口、深圳–珠海、三亚–三沙）；港澳台 9 条（深圳–香港、福州–基隆、泉州–台中、高雄–澎湖、福州–连江、厦门–金门、香港–澳门、厦门–澎湖、泉州–金门）自动接入。</li>
+      <li><b>渡口</b>：跨海 13 条（湛江–海口、宁波–舟山、上海–舟山、大连–烟台、上海–宁波、威海–大连、天津–大连、北海–海口、深圳–珠海、三亚–三沙、青岛–连云港、大连–连云港、青岛–上海）；港澳台 9 条（深圳–香港、福州–基隆、泉州–台中、高雄–澎湖、福州–连江、厦门–金门、香港–澳门、厦门–澎湖、泉州–金门）自动接入。</li>
     </ul>
 
     <h3>3. 回合与行动</h3>

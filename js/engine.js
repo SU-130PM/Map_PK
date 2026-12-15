@@ -192,7 +192,7 @@
     for (const p of data.provinces) provinces[p.id] = Object.assign({ ids: [], controllable: false }, p);
     for (const id of ids) provinces[R[id].pid].ids.push(id);
     for (const p of Object.values(provinces)) p.controllable = !p.muni && !p.sar && p.ids.length >= 2;
-    return { data, R, ids, idSet: playableSet, nb, land, sea, rail, railSegments, railways: data.railways || [], landMain, provinces, opts: { sea: !!opts.sea, sar: !!opts.sar }, seaPairs: data.seaLinks.filter(([a, b]) => playableSet.has(a) && playableSet.has(b) && useSea(a, b)) };
+    return { data, R, ids, idSet: playableSet, nb, land, sea, rail, railSegments, railways: data.railways || [], landMain, provinces, opts: { sea: !!opts.sea, sar: !!opts.sar }, seaPairs: data.seaLinks.filter(([a, b]) => playableSet.has(a) && playableSet.has(b) && useSea(a, b)), seaCurves: (data.seaCurves || []).filter(([a, b]) => playableSet.has(a) && playableSet.has(b) && useSea(a, b)) };
   }
 
   function distance(g, a, b, limit) {

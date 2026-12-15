@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { assignAttributes, toCsv } from './city-attributes.mjs';
-import { TERRAIN_DEFAULT, TERRAIN_OVERRIDE, PROVINCE_CAPITAL, COASTAL, HUBS, SHORT_NAMES, SEA_LINKS } from './tables.mjs';
+import { TERRAIN_DEFAULT, TERRAIN_OVERRIDE, PROVINCE_CAPITAL, COASTAL, HUBS, SHORT_NAMES, SEA_LINKS, SEA_CURVES } from './tables.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -212,6 +212,7 @@ if (twIdx < 0) throw new Error('找不到台湾省单元');
 regions.splice(twIdx, 1, ...buildTaiwanRegions());
 const byShort = new Map(regions.map((r) => [r.short, r]));
 const seaLinks = SEA_LINKS.map(([a, b]) => [byShort.get(a)?.id, byShort.get(b)?.id]).filter(([a, b]) => a && b);
+const seaCurves = SEA_CURVES.map(([a, b]) => [byShort.get(a)?.id, byShort.get(b)?.id]).filter(([a, b]) => a && b);
 
 // ---------- 铁路：现实干线 -> 地图上的相邻区段 ----------
 const railwayDefs = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'railways.json'), 'utf8'));
@@ -269,7 +270,7 @@ const out = {
   meta: { generatedAt: new Date().toISOString(), source: D.meta.source, note: '邻接关系由地级边界共享弧段自动推导；地形/省会/沿海/枢纽见 scripts/tables.mjs；台湾省为 22 个县市（边界来自 g0v/twgeojson 的简化 TopoJSON）。仅供游戏演示。' },
   width: WIDTH, height: H,
   provinces: [...provinces.values()],
-  regions, seaLinks, provMesh, outline, zones, capitalPool: pool,
+  regions, seaLinks, seaCurves, provMesh, outline, zones, capitalPool: pool,
   railways, railSegments,
 };
 fs.writeFileSync(path.join(ROOT, 'data', 'game-data.js'), 'window.GAME_DATA=' + JSON.stringify(out) + ';\n');
