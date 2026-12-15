@@ -51,8 +51,8 @@ const idOf = (short) => D.regions.find((r) => r.short === short).id;
   ri = E.resourceInfo(s, 'red');
   ok(ri.steel === 1, '京津唐连通后唐山钢铁应点亮');
   const fortCost = E.costOf(s, 'red', { type: 'fort', id: bj }).gold;
-  // 北京 I=3 工业折扣 -1，钢铁额外 -1 => 4 - 2 = 2
-  ok(fortCost === 2, '钢铁点亮后工事金币应再 -1（期望 2，实际 ' + fortCost + '）');
+  // 北京 I=3 工业折扣 -1；钢铁 1 座只提供防守 +1，不提供建设折扣 => 4 - 1 = 3
+  ok(fortCost === 3, '钢铁 1 座不应有建设折扣（期望 3，实际 ' + fortCost + '）');
   // 己方带工事的补给正常城市防守时 +1 钢铁防线加成；0 级工事不加
   const def0 = E.defensePower(s, tj, 0);
   ok(def0.steelDef === 0, '0 级工事不触发钢铁防线加成');

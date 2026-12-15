@@ -430,10 +430,11 @@
       const ci = G.rules.city && G.phase !== 'pick' ? E.cityIncome(G, p) : null;
       const ml = G.rules.marketLink && G.phase !== 'pick' ? E.marketLinkInfo(G, p) : null;
       const ri = G.rules.resources && G.phase !== 'pick' ? E.resourceInfo(G, p) : null;
+      const re = ri ? E.resourceEffects(G, p) : null;
       const resHtml = ri ? `<div class="row res-row">${[
-        ['energy', '产销配对上限 +1，工业化 −2 金'],
-        ['steel', '己方带工事/要塞城市防守 +1，修工事/要塞/抢修 −1 金'],
-        ['grain', '断补给首回合免孤立惩罚，扩张涨价放缓'],
+        ['energy', `产销配对上限 +${re.energyPairBonus}，工业化 −${re.energyIndustryDiscount} 金`],
+        ['steel', `带工事/要塞城市防守 +${re.steelDefense}，工事/要塞/抢修 −${re.steelBuildDiscount} 金`],
+        ['grain', `扩张涨价步长 ${re.grainExpandScale}${re.grainShield ? '，断补给首回合免孤立惩罚' : ''}`],
       ].map(([k, desc]) => {
         const cnt = ri[k];
         const names = ri.active[k].map((id) => RMAP[id].short).join('、');
@@ -1333,9 +1334,9 @@
     <h3>10b. V3.0 战略资源与铁水通道（选 V3.0 时生效）</h3>
     <ul>
       <li><b>控制型资源（零库存）</b>：全国共 24 处核心资源产地（⚡能源 8 / ⚙钢铁 8 / 🌾粮仓 8）。产地归己方且补给正常，并通过<b>完好铁路或海运（含枢纽港互通）</b>连通首都（允许 1 跳陆路集运上干线）即自动点亮；铁路中断或失守即熄灭。</li>
-      <li><b>⚡ 能源</b>（大同/鄂尔多斯/榆林/大庆/克拉玛依/东营/六盘水/淮南）：产销配对上限 <b>+1</b>（3 → 4 组），工业化升级 <b>−2 金</b>。</li>
-      <li><b>⚙ 钢铁</b>（鞍山/唐山/包头/攀枝花/黄石/马鞍山/邯郸/本溪）：己方带工事/要塞的补给正常城市<b>防守 +1</b>，工事/要塞/抢修 <b>−1 金</b>。</li>
-      <li><b>🌾 粮仓</b>（佳木斯/齐齐哈尔/周口/南阳/常德/九江/成都/潍坊）：己方地区<b>断补给首回合免孤立防御惩罚</b>，领土扩张涨价步长从 12 放宽至 14。</li>
+      <li><b>⚡ 能源</b>（大同/鄂尔多斯/榆林/大庆/克拉玛依/东营/六盘水/淮南）：1 座时产销配对上限 <b>+1</b>、工业化 <b>−2 金</b>；2 座 <b>+2 / −2</b>；3 座 <b>+2 / −3</b>；4 座以上维持最高档。</li>
+      <li><b>⚙ 钢铁</b>（鞍山/唐山/包头/攀枝花/黄石/马鞍山/邯郸/本溪）：1 座时带工事/要塞城市<b>防守 +1</b>；2 座再获得工事/要塞/抢修 <b>−1 金</b>；3 座以上 <b>−2 金</b>；4 座以上维持最高档。</li>
+      <li><b>🌾 粮仓</b>（佳木斯/齐齐哈尔/周口/南阳/常德/九江/成都/潍坊）：1 座扩张涨价步长 <b>14</b>、断补给首回合免孤立惩罚；2 座步长 <b>15</b>；3 座以上步长 <b>16</b>；4 座以上维持最高档。持续孤立额外缓冲暂不加入。</li>
       <li><b>攻防调平</b>：V3.0 将攻击与防御基础值调平为 <b>4 vs 4</b>，并取消后手首回合额外 AP，使正面单挑守方占优，进攻需靠包围、围攻或断补给破防。</li>
     </ul>
 

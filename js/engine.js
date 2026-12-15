@@ -461,6 +461,23 @@
     if (s._cache) s._cache[ck] = empty;
     return empty;
   }
+  /** V3.0：按有效资源城市数量计算分级效果；4+ 维持最高档。 */
+  function resourceEffects(s, p) {
+    const ri = resourceInfo(s, p);
+    const e = ri.energy, st = ri.steel, gr = ri.grain;
+    return {
+      energy: e, steel: st, grain: gr,
+      energyPairBonus: e >= 2 ? 2 : e >= 1 ? 1 : 0,
+      energyIndustryDiscount: e >= 3 ? 3 : e >= 1 ? 2 : 0,
+      steelDefense: st >= 1 ? 1 : 0,
+      steelBuildDiscount: st >= 3 ? 2 : st >= 2 ? 1 : 0,
+      grainExpandScale: gr >= 3 ? 16 : gr === 2 ? 15 : gr === 1 ? 14 : 12,
+      grainShield: gr >= 1,
+      active: ri.active,
+      offline: ri.offline,
+      connected: ri.connected,
+    };
+  }
   /** V2.9：工业中心战时缴获冷却状态 */
   function industryLootReady(s, id) {
     if (!s.rules.industryLoot || !s.rules.city || !id || effI(s, id) < 3) return null;
@@ -529,7 +546,7 @@
         for (const cid of comp) linkedIds.add(cid);
       }
     }
-    const pairCap = (s.rules.marketPairCap || 3) + (s.rules.resources && resourceInfo(s, p).energy > 0 ? (s.rules.energyPairBonus || 1) : 0);
+    const pairCap = (s.rules.marketPairCap || 3) + (s.rules.resources ? resourceEffects(s, p).energyPairBonus : 0);
     const pairs = Math.min(pairCap, rawPairs);
     const gold = pairs * (s.rules.marketPairGold || 2);
     const score = pairs >= 1 ? (s.rules.marketPairScore || 1) : 0;
@@ -655,14 +672,14 @@
     const t = a.type;
     if (t === 'industry') {
       if (!s.rules.industry || !s.rules.city || !a.id || !s.fac[a.id]) return null;
-      const energySave = s.rules.resources && resourceInfo(s, p).energy > 0 ? (s.rules.energyIndustryDiscount || 2) : 0;
+      const energySave = s.rules.resources ? resourceEffects(s, p).energyIndustryDiscount : 0;
       const igold = Math.max(1, (s.rules.industryBaseCost || 5) + (s.fac[a.id].ind || 0) - energySave);
       return { ap: 2, gold: igold, industrySave: 0, energySave };
     }
     if (t === 'repair') {
       if (!s.rules.railRepair || !s.rules.city) return null;
       let rap = (s.rules.railRepairCost && s.rules.railRepairCost.ap) || 1;
-      const steelSave = s.rules.resources && resourceInfo(s, p).steel > 0 ? (s.rules.steelBuildDiscount || 1) : 0;
+      const steelSave = s.rules.resources ? resourceEffects(s, p).steelBuildDiscount : 0;
       const rgold = Math.max(1, ((s.rules.railRepairCost && s.rules.railRepairCost.gold) || 2) - steelSave);
       let marketMob = false;
       if (s.rules.marketLink && a.id) {
@@ -679,7 +696,7 @@
     if (!base) return null;
     if (t === 'fortress' && s.rules.fortUpgrade && a.id && s.level[a.id] === 1) {
       let uap = 1, marketMob = false;
-      const steelSave = s.rules.resources && resourceInfo(s, p).steel > 0 ? (s.rules.steelBuildDiscount || 1) : 0;
+      const steelSave = s.rules.resources ? resourceEffects(s, p).steelBuildDiscount : 0;
       if (s.rules.marketLink) {
         const ml = marketLinkInfo(s, p);
         if (ml.mobilizedReady && ml.linkedIds.has(a.id)) { uap = 0; marketMob = true; }
@@ -692,7 +709,7 @@
     const id = a.id; const dir = id && s.fac[id] ? s.fac[id].dir : null;
     if (t === 'expand' && id && logisticsOf(s, id, p) <= 1) gold += s.rules.expandLogisticsExtra;
     if (t === 'expand' && s.rules.expandScale) {
-      const scale = s.rules.resources && resourceInfo(s, p).grain > 0 ? (s.rules.grainExpandScale || 14) : s.rules.expandScale;
+      const scale = s.rules.resources ? resourceEffects(s, p).grainExpandScale : s.rules.expandScale;
       gold += Math.floor(territory(s, p) / scale);
     }
     if (t === 'expand' && s.rules.expandEcon) gold += Math.floor(info(s, id).attr.E / s.rules.expandEcon);
@@ -711,7 +728,7 @@
     const industrySave = industryBonus(s, id, t);
     const railSave = railIndustryBonus(s, id, t);
     discount = Math.max(discount, industrySave, railSave);
-    const steelSave = s.rules.resources && (t === 'fort' || t === 'fortress') && resourceInfo(s, p).steel > 0 ? (s.rules.steelBuildDiscount || 1) : 0;
+    const steelSave = s.rules.resources && (t === 'fort' || t === 'fortress') ? resourceEffects(s, p).steelBuildDiscount : 0;
     gold -= (discount + steelSave);
     gold = Math.max(1, gold);
     let marketMob = false;
@@ -734,13 +751,13 @@
       const sup = Math.min(2, land + naval + rail);
       const isolated = !!(o && !s.supplied[id]);
       const persistent = isolated && isPersistentIsolation(s, id);
-      const grainShield = !!(isolated && !persistent && s.rules.resources && o && resourceInfo(s, o).grain > 0);
+      const grainShield = !!(isolated && !persistent && s.rules.resources && o && resourceEffects(s, o).grainShield);
       const isoPenalty = isolated && s.rules.isolatedDefensePenalty && !grainShield ? s.rules.isolatedDefensePenalty : 0;
       const persistPenalty = persistent && s.rules.isolatedPersistentPenalty ? s.rules.isolatedPersistentPenalty : 0;
       const db = o && !s.supplied[id] && !s.rules.isolationKeepsFort ? Math.max(0, level - 1) : level;
       const dt = naturalDef(s, id);
       const barrier = o && s.supplied[id] && hasTrait(s, id, 'barrier') ? 1 : 0;
-      const steelDef = s.rules.resources && o && s.supplied[id] && db > 0 && resourceInfo(s, o).steel > 0 ? (s.rules.steelDefenseBonus || 1) : 0;
+      const steelDef = s.rules.resources && o && s.supplied[id] && db > 0 ? resourceEffects(s, o).steelDefense : 0;
       if (s.rules.cityDefenseLayers) {
         const mob = o && s.mobilized[id] && s.mobilized[id].player === o && s.mobilized[id].round === s.round ? 1 : 0;
         const total = Math.max(0, s.rules.cityDefBase + dt + barrier + db + steelDef + sup + mob - isoPenalty - persistPenalty);
@@ -1254,7 +1271,7 @@
 
   return {
     OPP, PNAME, TERRAIN_NAME, DIR_NAME, TRAIT_NAME, RES_NAME, RES_ICON, BASE_RULES, PRESETS, makeRules, buildGraph, newGame, clone, distance,
-    costOf, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, marketAccess, isMarketNode, isMarketHubNode, industryLootReady, resourceInfo, marketLinkInfo, railSupport, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
+    costOf, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, marketAccess, isMarketNode, isMarketHubNode, industryLootReady, resourceInfo, resourceEffects, marketLinkInfo, railSupport, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, isPersistentIsolation, supplyInfo, railExpandSource, railExpandSave, settle,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,
