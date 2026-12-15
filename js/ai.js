@@ -370,8 +370,80 @@
     return best;
   }
 
+  /** 从状态开始，用低难度策略 rollout 到有限回合/动作数。 */
+  function rolloutValue(s, p, style, startRound, deadline) {
+    const q = s;
+    let guard = 0;
+    while (q.phase === 'playing' && guard++ < 36 && q.round - startRound <= 2 && Date.now() < deadline) {
+      const cur = q.current;
+      if (q.mustChoose === cur) {
+        const id = relocateCapital(q, cur);
+        if (!id || !E.chooseCapital(q, cur, id).ok) break;
+        continue;
+      }
+      const a = chooseLow(q, cur, style);
+      if (a.type === 'end') { E.endPhase(q, cur); continue; }
+      const r = E.perform(q, cur, a);
+      if (!r.ok || r.autoEnd) E.endPhase(q, cur);
+    }
+    return evaluate(q, p);
+  }
+
+  /**
+   * 难度高：根节点候选 + UCT 选择 + 低难度策略 rollout（MCTS 的轻量版本）。
+   * 每个候选都从同一根状态开始，反复 rollout 后按平均回报和访问次数选择。
+   */
+  function mctsChoose(s, p, style, openInfo) {
+    const root = searchState(s, p, openInfo);
+    const actions = ranked(root, p, style, 6);
+    if (!actions.length) return null;
+    const stats = actions.map((c) => ({ c, visits: 0, value: 0 }));
+    const start = Date.now();
+    const deadline = start + 1400;
+    const startRound = root.round;
+    let total = 0;
+    for (let iter = 0; iter < 70 && Date.now() < deadline; iter++) {
+      let pick = stats.find((x) => x.visits === 0);
+      if (!pick) {
+        const log = Math.log(total + 1);
+        let bestUcb = -Infinity;
+        for (const x of stats) {
+          if (!x.visits) continue;
+          const ucb = x.value / x.visits + 35 * Math.sqrt(log / x.visits);
+          if (ucb > bestUcb) { bestUcb = ucb; pick = x; }
+        }
+      }
+      if (!pick) break;
+      const q = E.clone(root);
+      const r = E.perform(q, p, pick.c.a);
+      if (!r.ok) {
+        pick.visits++; pick.value -= 50; total++;
+        continue;
+      }
+      let val = rolloutValue(q, p, style, startRound, deadline);
+      if (!Number.isFinite(val)) val = 0;
+      val = Math.max(-5000, Math.min(5000, val));
+      pick.visits++; pick.value += val; total++;
+    }
+    let best = null, bestScore = -Infinity;
+    for (const x of stats) {
+      if (!x.visits) continue;
+      const score = x.value / x.visits + x.visits * 0.01;
+      if (score > bestScore) { bestScore = score; best = x; }
+    }
+    return best ? best.c.a : null;
+  }
+
   function chooseAction(s, p, style, difficulty, openInfo) {
-    if (difficulty === 'medium') {
+    if (difficulty === 'high') {
+      try {
+        const a = mctsChoose(s, p, style, !!openInfo);
+        if (a) return a;
+      } catch (err) {
+        if (typeof console !== 'undefined') console.warn('高难度 MCTS 失败，回退中难度', err);
+      }
+    }
+    if (difficulty === 'medium' || difficulty === 'high') {
       try {
         const a = planTurn(s, p, style, !!openInfo);
         if (a) return a;
@@ -382,6 +454,6 @@
     return chooseLow(s, p, style);
   }
 
-  return { pickCapital, relocateCapital, chooseAction, chooseLow, candidates, planTurn };
+  return { pickCapital, relocateCapital, chooseAction, chooseLow, candidates, planTurn, mctsChoose };
 });
 

@@ -136,6 +136,46 @@
     "cities": ["大同", "张家口", "北京", "承德", "唐山", "秦皇岛"]
   },
   {
+    "id": "baolan",
+    "name": "包兰铁路",
+    "category": "national",
+    "capacity": 3,
+    "type": "conventional",
+    "cities": ["包头", "巴彦淖尔", "鄂尔多斯", "乌海", "石嘴山", "银川", "吴忠", "中卫", "白银", "兰州"]
+  },
+  {
+    "id": "baozhong",
+    "name": "宝中铁路",
+    "category": "regional",
+    "capacity": 2,
+    "type": "conventional",
+    "cities": ["宝鸡", "平凉", "固原", "中卫"]
+  },
+  {
+    "id": "lanyu",
+    "name": "兰渝铁路",
+    "category": "national",
+    "capacity": 3,
+    "type": "conventional",
+    "cities": ["兰州", "定西", "陇南", "广元", "南充", "广安", "重庆"]
+  },
+  {
+    "id": "baoxi",
+    "name": "包西铁路",
+    "category": "national",
+    "capacity": 3,
+    "type": "conventional",
+    "cities": ["包头", "鄂尔多斯", "榆林", "延安", "咸阳", "西安"]
+  },
+  {
+    "id": "nanjiang",
+    "name": "南疆铁路",
+    "category": "regional",
+    "capacity": 2,
+    "type": "conventional",
+    "cities": ["吐鲁番", "巴州", "阿克苏", "喀什"]
+  },
+  {
     "id": "nankun",
     "name": "南昆铁路",
     "category": "regional",

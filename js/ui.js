@@ -709,12 +709,17 @@
     'eve3': '红、蓝、绿三个 AI 自动混战，适合观战或平衡测试。',
     'eve': '两位 AI 自动对战，双方信息全公开，适合观战或测试。',
   };
+  function updateDifficultyHint() {
+    const hint = $('#aiDifficultyHint');
+    if (hint) hint.classList.toggle('hidden', $('#optAiDifficulty').value !== 'high');
+  }
   function updateModeHint() {
     const mode = $('#optMode').value;
     $('#modeDesc').textContent = MODE_DESC[mode] || '';
     const three = ['pvp3', 'pve3', 'pvp3-2h', 'eve3'].includes(mode);
     const aiMode = ['pve-red', 'pve3', 'pvp3-2h', 'eve3', 'eve'].includes(mode);
     $('#aiDifficultyWrap').classList.toggle('hidden', !aiMode);
+    updateDifficultyHint();
     const first = $('#optFirst');
     for (const o of first.options) o.hidden = !three && o.value === 'green';
     const gOpt = $('#optFirst option[value="green"]');
@@ -1016,7 +1021,7 @@
     <h3>2. 开局</h3>
     <ul>
       <li><b>模式</b>：1P VS AI（你执红，可选先手/后手，敌方防御等级隐藏）；1P VS 2P（同屏双人，信息全公开，不可侦察）；AI VS AI（观战）；1P VS 2P VS 3P（三人同屏，信息全公开）；1P VS AI VS AI（单人对双 AI）；1P VS 2P VS AI（双人对 AI）；AI VS AI VS AI（三 AI 观战）。</li>
-      <li><b>AI 难度</b>：场上有 AI 时可选。难度低保持原单步启发式；难度中在行动阶段内搜索最多 5 步连招，并对前列终局模拟对手一个行动阶段；思考会占用更多本地时间。隐藏信息模式仍按已侦察/可知信息估计敌方工事。</li>
+      <li><b>AI 难度</b>：场上有 AI 时可选。难度低保持原单步启发式；难度中在行动阶段内搜索最多 5 步连招，并对前列终局模拟对手一个行动阶段；难度高使用 MCTS（UCT 选择 + 低难度 rollout）反复模拟，思考明显更慢。隐藏信息模式仍按已侦察/可知信息估计敌方工事。</li>
       <li><b>首都</b>：任意可参与地区；各首都之间至少相隔 3 条邻接边。勾选港澳台后台湾 22 县市与港澳可选；海南、舟山、三沙需开跨海渡口；三沙用右下角卡片选择，可作首都，先扩张三亚。</li>
       <li><b>渡口</b>：跨海 10 条（湛江–海口、宁波–舟山、上海–舟山、大连–烟台、上海–宁波、威海–大连、天津–大连、北海–海口、深圳–珠海、三亚–三沙）；港澳台 9 条（深圳–香港、福州–基隆、泉州–台中、高雄–澎湖、福州–连江、厦门–金门、香港–澳门、厦门–澎湖、泉州–金门）自动接入。</li>
     </ul>
@@ -1113,7 +1118,7 @@
 
     <h3>13. 铁路（V2.3 预览）</h3>
     <ul>
-      <li>V2.3 首批接入 18 条现实干线：京广、京沪、京九、陇海、沪昆、焦柳、兰新、青藏、兰青、京哈、哈大、宝成、成渝、成昆、川黔、南昆、大秦、京原，共 164 个地图相邻区段。区段按地级行政区边界校验，不生成跨缺失地区的捷径。</li>
+      <li>V2.3 首批接入 23 条现实干线：京广、京沪、京九、陇海、沪昆、焦柳、兰新、青藏、兰青、京哈、哈大、宝成、成渝、成昆、川黔、南昆、大秦、京原、包兰、宝中、兰渝、包西、南疆，共 190 个地图相邻区段。区段按地级行政区边界校验，不生成跨缺失地区的捷径。</li>
       <li>交通设施 1 级为铁路站点，2 级为区域交通枢纽。站点是使用铁路网络的前提；铁路本身开局已存在，不需要“修建线路”。位于既有铁路线上的天然 hub 城市视为 1 级站点。</li>
       <li>铁路支援：目标必须与己方补给正常的陆地邻接城市接壤；该前线沿连续己方铁路能找到至少一个己方铁路站点，或前线自身是站点并接入一段己方铁路。战斗支援最多 +1。</li>
       <li>铁路只提供远程支援，不允许跨铁路直接进攻非邻接城市，也不替代普通补给、收入或后勤。铁路区段损坏、抢修、扩建、容量和沿线经济留到 V2.4。</li>
@@ -1135,7 +1140,7 @@
 
   // ------------------------------------------------------------------ 初始化
   try {
-    buildMap(); fillPresets(); $('#optMode').onchange = updateModeHint; updateModeHint(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; render();
+    buildMap(); fillPresets(); $('#optMode').onchange = updateModeHint; $('#optAiDifficulty').onchange = updateDifficultyHint; updateModeHint(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; render();
   } catch (err) {
     console.error('初始化地图失败', err);
   }
