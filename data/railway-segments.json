@@ -1712,6 +1712,22 @@
     "category": "regional"
   },
   {
+    "id": "shide_001",
+    "railwayId": "shide",
+    "from": "130100",
+    "to": "131100",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
+    "id": "shide_002",
+    "railwayId": "shide",
+    "from": "131100",
+    "to": "371400",
+    "capacity": 3,
+    "category": "national"
+  },
+  {
     "id": "nankun_001",
     "railwayId": "nankun",
     "from": "530100",

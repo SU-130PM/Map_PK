@@ -264,6 +264,14 @@
     "cities": ["漯河", "周口", "阜阳"]
   },
   {
+    "id": "shide",
+    "name": "石德铁路",
+    "category": "national",
+    "capacity": 3,
+    "type": "conventional",
+    "cities": ["石家庄", "衡水", "德州"]
+  },
+  {
     "id": "nankun",
     "name": "南昆铁路",
     "category": "regional",
