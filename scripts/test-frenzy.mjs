@@ -25,6 +25,7 @@ const frenzyRules = (preset) => Object.assign(E.makeRules(preset), E.FRENZY_RULE
   const fr = frenzyRules('v30');
   ok(std.goldCap === 25 && std.cityIncomeCap === 12 && std.marketPairCap === 3, '标准模式上限应保持不变');
   ok(fr.goldCap === 999 && fr.cityIncomeCap === 99 && fr.marketPairCap === 6 && fr.cityOutputCap === 12, '狂热模式应放开金币/收入/产销/产出上限');
+  ok(fr.ap === 4 && fr.secondMoverAp === 1 && std.ap === 3 && std.secondMoverAp === 0, '狂热模式应提高基础 AP 并补偿后手');
   ok(fr.provinceScoreCap === std.provinceScoreCap && fr.regionScoreCap === std.regionScoreCap && fr.siegeBonusCap === std.siegeBonusCap, '防滚雪球上限（省域/区域分/围攻）应保留');
 
   // 囤积税：金币 60，标准结算后会被金币上限截断；狂热则不截断，仅对超过 25 的部分按 25% 征税
@@ -95,7 +96,7 @@ const frenzyRules = (preset) => Object.assign(E.makeRules(preset), E.FRENZY_RULE
 const games = +(process.argv[2] || 20);
 const preset = process.argv[3] || 'v30';
 function sim(label, rulesFn) {
-  const agg = { first: 0, second: 0, draw: 0, rounds: 0, margin: 0, att: 0, attWin: 0, early: 0, income: 0, gold: 0, tax: 0, builds: 0, n: 0 };
+  const agg = { first: 0, second: 0, draw: 0, rounds: 0, margin: 0, att: 0, attWin: 0, early: 0, income: 0, gold: 0, tax: 0, builds: 0, rally: 0, n: 0 };
   for (let i = 0; i < games; i++) {
     const first = i % 2 ? 'blue' : 'red';
     const s = E.newGame(g, { rules: rulesFn(), players: ['red', 'blue'], first });
@@ -114,11 +115,12 @@ function sim(label, rulesFn) {
     agg.margin += Math.abs(E.total(s, 'red') - E.total(s, 'blue'));
     for (const p of ['red', 'blue']) {
       agg.att += s.stats[p].attack; agg.attWin += s.stats[p].attackWin; agg.builds += s.stats[p].build;
+      agg.rally += s.stats[p].rally || 0;
       agg.income += s.players[p].income || 0; agg.gold += s.players[p].gold; agg.tax += s.players[p].hoardTax || 0;
     }
   }
   const n = agg.n;
-  console.log(`[${label}] ${n}局 | 先手胜 ${agg.first} 后手胜 ${agg.second} 平 ${agg.draw} | 提前结束 ${agg.early} | 均回合 ${(agg.rounds / n).toFixed(1)} 分差 ${(agg.margin / n).toFixed(1)} | 进攻/方 ${(agg.att / n / 2).toFixed(1)}(胜率 ${agg.att ? ((agg.attWin / agg.att) * 100).toFixed(0) : 0}%) 建设/方 ${(agg.builds / n / 2).toFixed(1)} | 终局收入 ${(agg.income / n / 2).toFixed(1)} 金币 ${(agg.gold / n / 2).toFixed(1)} 囤积税 ${(agg.tax / n / 2).toFixed(1)}`);
+  console.log(`[${label}] ${n}局 | 先手胜 ${agg.first} 后手胜 ${agg.second} 平 ${agg.draw} | 提前结束 ${agg.early} | 均回合 ${(agg.rounds / n).toFixed(1)} 分差 ${(agg.margin / n).toFixed(1)} | 进攻/方 ${(agg.att / n / 2).toFixed(1)}(胜率 ${agg.att ? ((agg.attWin / agg.att) * 100).toFixed(0) : 0}%) 建设/方 ${(agg.builds / n / 2).toFixed(1)} 征调/方 ${(agg.rally / n / 2).toFixed(1)} | 终局收入 ${(agg.income / n / 2).toFixed(1)} 金币 ${(agg.gold / n / 2).toFixed(1)} 囤积税 ${(agg.tax / n / 2).toFixed(1)}`);
 }
 
 if (games > 0) {

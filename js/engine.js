@@ -150,7 +150,7 @@
   };
   /** 狂热模式：取消金币/收入/产销的硬上限，改为软上限（囤积税、产销递减）；区域分/围攻等防滚雪球上限保留。 */
   const FRENZY_RULES = {
-    frenzy: true, goldCap: 999, cityIncomeCap: 99, cityOutputCap: 12,
+    frenzy: true, ap: 4, secondMoverAp: 1, goldCap: 999, cityIncomeCap: 99, cityOutputCap: 12,
     marketPairCap: 6, marketPairSoftFrom: 3, marketPairSoftGold: 1,
     frenzyTaxFree: 25, frenzyTaxRate: 0.25,
     frenzyRally: true, frenzyRallyBase: 8,
