@@ -1488,9 +1488,67 @@
     $('#rulesModal').classList.remove('hidden');
   }
 
+  // ------------------------------------------------------------------ 侧栏高度拖拽
+  function setupSideSplitter() {
+    const side = $('#side');
+    const split = $('#sideSplitter');
+    const log = side && side.querySelector('.logcard');
+    if (!side || !split || !log) return;
+    const KEY = 'shanyu.sideLogHeight';
+    const MIN_LOG = 120;
+    const MIN_SCROLL = 80;
+    let drag = null;
+    const bounds = () => {
+      const cs = getComputedStyle(side);
+      const inner = side.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
+      const gaps = (parseFloat(cs.rowGap) || 0) * 2;
+      return [MIN_LOG, Math.max(MIN_LOG, inner - gaps - split.offsetHeight - MIN_SCROLL)];
+    };
+    const apply = (height, persist) => {
+      const [lo, hi] = bounds();
+      const h = Math.round(Math.max(lo, Math.min(hi, height)));
+      side.style.setProperty('--log-h', `${h}px`);
+      if (persist) { try { localStorage.setItem(KEY, String(h)); } catch {} }
+    };
+    let saved = null;
+    try { saved = parseFloat(localStorage.getItem(KEY)); } catch {}
+    apply(Number.isFinite(saved) && saved > 0 ? saved : (log.getBoundingClientRect().height || 260), false);
+    const moveDrag = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      apply(drag.h + e.clientY - drag.y, false);
+    };
+    const endDrag = (e) => {
+      if (!drag || (e && e.pointerId !== drag.id)) return;
+      const id = drag.id;
+      drag = null;
+      document.body.classList.remove('side-resizing');
+      window.removeEventListener('pointermove', moveDrag);
+      window.removeEventListener('pointerup', endDrag);
+      window.removeEventListener('pointercancel', endDrag);
+      if (split.hasPointerCapture && split.hasPointerCapture(id)) split.releasePointerCapture(id);
+      apply(log.getBoundingClientRect().height, true);
+    };
+    split.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      drag = { id: e.pointerId, y: e.clientY, h: log.getBoundingClientRect().height };
+      try { split.setPointerCapture(e.pointerId); } catch {}
+      document.body.classList.add('side-resizing');
+      window.addEventListener('pointermove', moveDrag);
+      window.addEventListener('pointerup', endDrag);
+      window.addEventListener('pointercancel', endDrag);
+    });
+    split.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      apply(log.getBoundingClientRect().height + (e.key === 'ArrowDown' ? 20 : -20), true);
+    });
+    window.addEventListener('resize', () => apply(log.getBoundingClientRect().height, false));
+  }
+
   // ------------------------------------------------------------------ 初始化
   try {
-    buildMap(); fillPresets(); $('#optMode').onchange = updateModeHint; $('#optMatchType').onchange = updateMatchHint; $('#optAiDifficulty').onchange = updateDifficultyHint; updateModeHint(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; $('#btnTargets').style.opacity = showTargets ? 1 : .5; refreshResumeButton(); render();
+    buildMap(); fillPresets(); $('#optMode').onchange = updateModeHint; $('#optMatchType').onchange = updateMatchHint; $('#optAiDifficulty').onchange = updateDifficultyHint; updateModeHint(); setupSideSplitter(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; $('#btnTargets').style.opacity = showTargets ? 1 : .5; refreshResumeButton(); render();
   } catch (err) {
     console.error('初始化地图失败', err);
   }

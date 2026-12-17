@@ -30,8 +30,13 @@ select{font:inherit;background:var(--panel2);color:var(--text);border:1px solid 
 #map{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 #map.dragging{cursor:grabbing}
 #side{width:340px;flex:none;overflow:hidden;padding:10px;display:flex;flex-direction:column;gap:10px;background:var(--bg);border-left:1px solid var(--line)}
-#sideScroll{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding-right:2px}
-#side .logcard{flex:none;display:flex;flex-direction:column;max-height:38vh}
+#sideScroll{flex:1;min-height:80px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding-right:2px}
+#sideSplitter{flex:0 0 8px;position:relative;cursor:row-resize;touch-action:none;outline:none;user-select:none;margin:-4px 0}
+#sideSplitter::before{content:'';position:absolute;left:50%;top:50%;width:42px;height:3px;border-radius:2px;background:#ffffff2b;transform:translate(-50%,-50%);transition:background .15s}
+#sideSplitter:hover::before,#sideSplitter:focus-visible::before,#sideSplitter:active::before{background:var(--gold)}
+body.side-resizing{user-select:none;cursor:row-resize}
+#side .logcard{flex:0 0 var(--log-h,260px);height:var(--log-h,260px);min-height:120px;max-height:none;display:flex;flex-direction:column}
+#side #log{max-height:none}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .card h4{margin:0 0 6px;font-size:13px;color:var(--mute);font-weight:600;letter-spacing:1px}
 
