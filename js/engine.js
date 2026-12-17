@@ -47,7 +47,8 @@
     isolatedDefensePenalty: 0, isolationKeepsFort: false, persistentIsolation: false,
     isolatedPersistentPenalty: 0, supplySiege: false, siegeBonusCap: 3,
     attackFree: false, attackOnce: false,
-    deathmatch: false,
+    frenzy: false, frenzyTaxFree: 25, frenzyTaxRate: 0.25, marketPairSoftFrom: 0, marketPairSoftGold: 1,
+    frenzyRally: false, frenzyRallyBase: 8,
     railExpand: false, railExpandDiscount: 2, railExpandMax: 4,
     marketLink: false, marketPairCap: 3, marketPairGold: 2, marketPairScore: 1, marketPairScoreMin: 1, marketMobilizePairs: 2,
     industryLoot: false, industryLootGold: 3, industryLootSteal: 2, industryLootCooldown: 5, industryLootDamage: 1,
@@ -146,6 +147,13 @@
       cityCost: { attack: { ap: 2, gold: 4 }, fort: { ap: 1, gold: 4 }, fortress: { ap: 2, gold: 8 }, commerce: { ap: 2, gold: 6 }, transport: { ap: 2, gold: 5 }, develop: { ap: 1, gold: 2 } },
     }) },
     v12: { label: 'V1.2 平衡修正', desc: 'V1.1 基础上再加两条：后手方第 1 回合多 1 AP（补偿先手节奏）；总积分落后对手 12 分以上的一方，行动阶段多 1 AP（反制滚雪球）。', rules: { atkSupportCap: 3, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 } },
+  };
+  /** 狂热模式：取消金币/收入/产销的硬上限，改为软上限（囤积税、产销递减）；区域分/围攻等防滚雪球上限保留。 */
+  const FRENZY_RULES = {
+    frenzy: true, goldCap: 999, cityIncomeCap: 99, cityOutputCap: 12,
+    marketPairCap: 6, marketPairSoftFrom: 3, marketPairSoftGold: 1,
+    frenzyTaxFree: 25, frenzyTaxRate: 0.25,
+    frenzyRally: true, frenzyRallyBase: 8,
   };
   function makeRules(presetKey) {
     const p = PRESETS[presetKey] || PRESETS.v10;
@@ -565,7 +573,7 @@
     }
     const pairCap = (s.rules.marketPairCap || 3) + (s.rules.resources ? resourceEffects(s, p).energyPairBonus : 0);
     const pairs = Math.min(pairCap, rawPairs);
-    const gold = pairs * (s.rules.marketPairGold || 2);
+    const gold = pairs * (s.rules.marketPairGold || 2) - (s.rules.marketPairSoftFrom && pairs > s.rules.marketPairSoftFrom ? (pairs - s.rules.marketPairSoftFrom) * ((s.rules.marketPairGold || 2) - (s.rules.marketPairSoftGold || 1)) : 0);
     const score = pairs >= (s.rules.marketPairScoreMin || 1) ? (s.rules.marketPairScore || 1) : 0;
     const mobilizedReady = pairs >= (s.rules.marketMobilizePairs || 2) && (s.players[p].marketMobRound || 0) !== s.round;
     const resObj = { pairs, pairCap, rawPairs, gold, score, mobilizedReady, indTotal, mktTotal, seaUsed, linkedIds };
@@ -687,6 +695,11 @@
   }
   function costOf(s, p, a) {
     const t = a.type;
+    if (t === 'rally') {
+      if (!s.rules.frenzyRally || !s.rules.city) return null;
+      const used = s.players[p].rallyRound === s.round;
+      return { ap: 0, gold: s.rules.frenzyRallyBase, rally: true, used };
+    }
     if (t === 'industry') {
       if (!s.rules.industry || !s.rules.city || !a.id || !s.fac[a.id]) return null;
       const energySave = s.rules.resources ? resourceEffects(s, p).energyIndustryDiscount : 0;
@@ -831,14 +844,6 @@
     if (!s.g.idSet.has(id)) return '该地区不参与本局（岛屿/未开放）';
     if (s.owner[id]) return '该地区已被占据';
     if (s.rules.capitalPool && s.g.data.capitalPool && !s.g.data.capitalPool.some((c) => c.id === id)) return '竞技首都池：只能从候选城市中选择';
-    if (s.rules.deathmatch) {
-      const pid = info(s, id).pid;
-      for (const o of s.order) {
-        if (o === p) continue;
-        const other = s.players[o].capital;
-        if (other && info(s, other).pid === pid) return '死斗模式：各首都必须在不同省份';
-      }
-    }
     for (const o of s.order) {
       if (o === p) continue;
       const other = s.players[o].capital;
@@ -879,6 +884,11 @@
   }
 
   // ------------------------------------------------------------------ 行动
+  function canRally(s, p) {
+    if (!s.rules.frenzyRally || !s.rules.city || s.phase !== 'playing') return false;
+    const c = costOf(s, p, { type: 'rally' });
+    return !!c && !c.used && s.players[p].gold >= c.gold;
+  }
   function phaseErr(s, p) {
     if (s.phase !== 'playing') return '对局未在进行';
     if (s.current !== p) return '现在不是你的行动阶段';
@@ -896,6 +906,10 @@
     const c = costOf(s, p, a);
     if (!c) return '未知行动';
     if (s.rules.city && a.type === 'build') return '未知行动';
+    if (a.type === 'rally') {
+      if (c.used) return '本回合已征调过（每回合限 1 次）';
+      return pl.gold < c.gold ? `金币不足（需要 ${c.gold} 金币）` : null;
+    }
     if (!s.g.idSet.has(id)) return '该地区不参与游戏';
     if (pl.ap < c.ap) return `行动力不足（需要 ${c.ap} AP）`;
     if (pl.gold < c.gold) return `金币不足（需要 ${c.gold} 金币）`;
@@ -996,6 +1010,14 @@
   function perform(s, p, a) {
     const err = check(s, p, a);
     if (err) return { ok: false, msg: err };
+    if (a.type === 'rally') {
+      const pl = s.players[p]; const c = costOf(s, p, a);
+      pl.gold -= c.gold; pl.ap += 1; pl.rallyRound = s.round; pl.rallyCount = 1;
+      s.stats[p].rally = (s.stats[p].rally || 0) + 1;
+      bumpVer(s);
+      addLog(s, `${PNAME[p]}花 ${c.gold} 金币征调：本阶段 +1 AP（每回合限 1 次）。`, p);
+      return { ok: true, type: 'rally', id: null, gold: c.gold };
+    }
     const id = a.id; const r = info(s, id); const st = s.stats[p];
     s.events = [];
     const cost = costOf(s, p, a);
@@ -1118,13 +1140,8 @@
           s.players[p].s3 += s.rules.pointsCapitalCapture;
           s.players[defender].s3 -= s.rules.pointsCapitalLoss;
           s.players[defender].capital = null;
-          if (s.rules.deathmatch) {
-            addLog(s, `${PNAME[p]}攻陷了${PNAME[defender]}首都 ${r.short}！死斗模式直接获胜。`);
-            finish(s, p, `攻陷${PNAME[defender]}首都 ${r.short}`);
-          } else {
-            s.players[defender].pendingCapital = true;
-            addLog(s, `${PNAME[p]}攻陷了${PNAME[defender]}首都 ${r.short}！${PNAME[p]} +${s.rules.pointsCapitalCapture} 分，${PNAME[defender]} −${s.rules.pointsCapitalLoss} 分。`);
-          }
+          s.players[defender].pendingCapital = true;
+          addLog(s, `${PNAME[p]}攻陷了${PNAME[defender]}首都 ${r.short}！${PNAME[p]} +${s.rules.pointsCapitalCapture} 分，${PNAME[defender]} −${s.rules.pointsCapitalLoss} 分。`);
         }
         recomputeSupply(s);
         if (s.phase === 'playing' && territory(s, defender) === 0) {
@@ -1141,7 +1158,7 @@
       }
     }
     bumpVer(s);
-    if (s.phase === 'playing' && s.players[p].ap <= 0) res.autoEnd = true;
+    if (s.phase === 'playing' && s.players[p].ap <= 0 && !canRally(s, p)) res.autoEnd = true;
     return res;
   }
 
@@ -1217,6 +1234,11 @@
         pl.income = ci.income; pl.rawIncome = ci.raw; pl.output = ci.output;
         pl.incomeTotal = (pl.incomeTotal || 0) + ci.income;
         pl.gold = Math.min(s.rules.goldCap, pl.gold + ci.income);
+      if (s.rules.frenzy && pl.gold > s.rules.frenzyTaxFree) {
+        const tax = Math.ceil((pl.gold - s.rules.frenzyTaxFree) * s.rules.frenzyTaxRate);
+        pl.gold -= tax; pl.hoardTax = tax;
+        if (tax >= 2) addLog(s, `${PNAME[p]}囤积金币过多，损耗 ${tax} 金币（超过 ${s.rules.frenzyTaxFree} 的部分每回合损耗 ${Math.round(s.rules.frenzyTaxRate * 100)}%）。`, p);
+      } else pl.hoardTax = 0;
         let pts = (s.rules.provinceScoreCap ? Math.min(pl.controlled.length, s.rules.provinceScoreCap) : pl.controlled.length) * s.rules.provinceScore;
         // 区域中心：每个已控制省份每回合最多额外 +1
         for (const pid of pl.controlled) if (s.g.provinces[pid].ids.some((id) => s.owner[id] === p && s.supplied[id] && hasTrait(s, id, 'regional'))) pts += 1;
@@ -1252,7 +1274,6 @@
   }
 
   function checkVictory(s) {
-    if (s.rules.deathmatch) return;
     const N = s.g.ids.length;
     for (const p of s.order) {
       if (territory(s, p) >= s.rules.winTerritoryRatio * N) return finish(s, p, `控制了 ${Math.round(s.rules.winTerritoryRatio * 100)}% 以上的可参与地区`);
@@ -1301,8 +1322,8 @@
   }
 
   return {
-    OPP, PNAME, TERRAIN_NAME, DIR_NAME, TRAIT_NAME, RES_NAME, RES_ICON, BASE_RULES, PRESETS, makeRules, buildGraph, newGame, clone, distance,
-    costOf, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, marketAccess, isMarketNode, isMarketHubNode, industryLootReady, resourceInfo, resourceEffects, marketLinkInfo, railSupport, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
+    OPP, PNAME, TERRAIN_NAME, DIR_NAME, TRAIT_NAME, RES_NAME, RES_ICON, BASE_RULES, FRENZY_RULES, PRESETS, makeRules, buildGraph, newGame, clone, distance,
+    costOf, canRally, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, marketAccess, isMarketNode, isMarketHubNode, industryLootReady, resourceInfo, resourceEffects, marketLinkInfo, railSupport, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, isPersistentIsolation, supplyInfo, railExpandSource, railExpandSave, settle,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,

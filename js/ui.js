@@ -486,7 +486,7 @@
 
   function renderTop() {
     if (!G) { $('#roundBox').innerHTML = '<span class="hint">未开局</span>'; $('#turnBox').textContent = '点击「新对局」或「联机」开始'; return; }
-    $('#roundBox').innerHTML = G.phase === 'pick' ? '<b>选择首都</b>' : (G.rules.deathmatch ? `死斗 · 回合 <b>${G.round}</b>` : `回合 <b>${Math.min(G.round, G.rules.rounds)}</b> / ${G.rules.rounds}`);
+    $('#roundBox').innerHTML = G.phase === 'pick' ? '<b>选择首都</b>' : `${G.rules.frenzy ? '狂热 · ' : ''}回合 <b>${Math.min(G.round, G.rules.rounds)}</b> / ${G.rules.rounds}`;
     const tb = $('#turnBox');
     if (G.phase === 'over') { tb.className = 'turnbox'; tb.textContent = '对局结束'; return; }
     tb.className = 'turnbox ' + G.current;
@@ -556,8 +556,14 @@
     endRow.innerHTML = '';
     if (!G) { box.innerHTML = '<h4>区域</h4><div class="hint">点击顶栏「新对局」开始单机，或「联机」创建/加入邀请房间。</div>'; return; }
     if (G.phase === 'playing' && humanTurn() && !G.mustChoose) {
-      endRow.innerHTML = `<button id="btnEnd" class="${G.players[G.current].ap > 0 ? '' : 'primary'}">${G.players[G.current].ap > 0 ? `结束行动（休整，剩 ${G.players[G.current].ap} AP 作废）` : '结束行动'}</button>`;
+      const rallyBtn = G.rules.frenzyRally ? (() => {
+        const rc = E.costOf(G, G.current, { type: 'rally' });
+        const okR = E.canRally(G, G.current);
+        return `<button id="btnRally" class="ghost" ${okR ? '' : 'disabled'} title="狂热模式：每回合限 1 次，花 ${G.rules.frenzyRallyBase} 金币征调 +1 AP">征调 +1 AP · ${rc.gold} 金${rc.used ? '（已征调）' : ''}</button>`;
+      })() : '';
+      endRow.innerHTML = rallyBtn + `<button id="btnEnd" class="${G.players[G.current].ap > 0 ? '' : 'primary'}">${G.players[G.current].ap > 0 ? `结束行动（休整，剩 ${G.players[G.current].ap} AP 作废）` : '结束行动'}</button>`;
       $('#btnEnd').onclick = () => humanEnd();
+      const br = $('#btnRally'); if (br) br.onclick = () => humanRally();
     }
     if (!sel) { box.innerHTML = '<h4>区域</h4><div class="hint">点击地图选择一个地区。地图颜色只是状态的显示；所有操作都在这里确认。</div>'; return; }
     const r = RMAP[sel]; const ok = graph.idSet.has(sel);
@@ -795,6 +801,14 @@
     if (!r.ok) return toast(r.msg, 'warn');
     toast('已迁都 ' + RMAP[id].short, 'good'); saveLocalGame(); render(); tick();
   }
+  function humanRally() {
+    if (!humanTurn()) return;
+    if (online.active) return onlineSend({ type: 'action', action: { type: 'rally' } });
+    const r = E.perform(G, G.current, { type: 'rally' });
+    if (!r.ok) return toast(r.msg, 'warn');
+    toast(`征调成功：花 ${r.gold} 金币 → +1 AP`, 'good');
+    saveLocalGame(); render();
+  }
   function humanAct(type, id, dir) {
     if (!humanTurn()) return;
     if (online.active) return onlineSend({ type: 'action', action: { type, id, dir } });
@@ -808,6 +822,7 @@
     if (r.autoEnd) setTimeout(() => humanEnd(true), 900);
   }
   function reportResult(p, r) {
+    if (r.type === 'rally') { toast(`${PN[p]}花 ${r.gold} 金币征调 +1 AP`, ''); return; }
     if (r.type === 'expand') flash(r.id, 'flash-capture');
     if (r.type === 'attack') flash(r.id, r.battle && r.battle.win ? 'flash-capture' : 'flash-repel');
   }
@@ -993,12 +1008,12 @@
     if (hint) hint.classList.toggle('hidden', $('#optAiDifficulty').value !== 'high');
   }
   function updateMatchHint() {
-    const death = $('#optMatchType').value === 'deathmatch';
-    $('#matchDesc').textContent = death
-      ? '死斗：首都必须在不同省份，夺取对方首都立即获胜，无回合上限。'
-      : '回合：按所选回合上限结算，60% 领土或领先 25 分保持 3 回合可提前获胜。';
-    $('#roundsWrap').classList.toggle('hidden', death);
-    $('#optRounds').disabled = death;
+    const frenzy = $('#optMatchType').value === 'frenzy';
+    $('#matchDesc').textContent = frenzy
+      ? '狂热：取消金币上限与收入上限；囤积超过 25 金的部分每回合损耗 25%；每回合可花 8 金征调 +1 AP（每回合限 1 次）；产销配对放宽到 6 组（第 4 组起每组只给 +1 金）；区域分、围攻等防滚雪球上限保留。'
+      : '标准：按所选回合上限结算，60% 领土或领先 25 分保持 3 回合可提前获胜。';
+    $('#roundsWrap').classList.remove('hidden');
+    $('#optRounds').disabled = false;
   }
   function updateModeHint() {
     const mode = $('#optMode').value;
@@ -1028,11 +1043,8 @@
     else ctrl = { red: 'human', blue: 'ai' };
     graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
     const rules = E.makeRules(cfg.preset);
-    if (cfg.matchType === 'deathmatch') {
-      rules.deathmatch = true;
-      rules.rounds = 9999;
-      rules.capitalMinDistance = 1;
-    } else rules.rounds = cfg.rounds;
+    if (cfg.matchType === 'frenzy') Object.assign(rules, E.FRENZY_RULES);
+    rules.rounds = cfg.rounds;
     G = E.newGame(graph, { rules, players, first: cfg.first === 'random' ? undefined : cfg.first });
     sel = null;
     $('#setup').classList.add('hidden'); $('#gameover').classList.add('hidden');
@@ -1333,9 +1345,9 @@
     <h3>2. 开局</h3>
     <ul>
       <li><b>模式</b>：1P VS AI（你执红，可选先手/后手，敌方防御等级隐藏）；1P VS 2P（同屏双人，信息全公开，不可侦察）；AI VS AI（观战）；1P VS 2P VS 3P（三人同屏，信息全公开）；1P VS AI VS AI（单人对双 AI）；1P VS 2P VS AI（双人对 AI）；AI VS AI VS AI（三 AI 观战）。</li>
-      <li><b>玩法</b>：选「回合模式」按回合上限和 60%/25 分条件结束；选「死斗模式」后首都必须在不同省份、夺取任意对手首都立即获胜、无回合上限。</li>
+      <li><b>玩法</b>：选「标准模式」保留全部防滚雪球上限；选「狂热模式」取消金币上限（25）和收入上限（12），改为<b>囤积税</b>（超过 25 金的部分每回合损耗 25%）；新增<b>征调</b>（每回合限 1 次，花 8 金换 +1 AP）；产销配对上限放宽到 6 组，第 4 组起每组只给 +1 金；城市产出上限从 6 放宽到 12。区域分、省域分、围攻等上限仍保留。</li>
       <li><b>AI 难度</b>：场上有 AI 时可选。难度低保持原单步启发式；难度中在行动阶段内搜索最多 5 步连招，并对前列终局模拟对手一个行动阶段；难度高使用 MCTS（UCT 选择 + 低难度 rollout）反复模拟，思考明显更慢。隐藏信息模式仍按已侦察/可知信息估计敌方工事。</li>
-      <li><b>首都</b>：任意可参与地区；回合模式各首都之间至少相隔 3 条邻接边；死斗模式只要求首都位于不同省份。勾选港澳台后台湾 22 县市与港澳可选；海南、舟山、三沙需开跨海渡口；三沙用右下角卡片选择，可作首都，先扩张三亚。</li>
+      <li><b>首都</b>：任意可参与地区；各首都之间至少相隔 3 条邻接边。勾选港澳台后台湾 22 县市与港澳可选；海南、舟山、三沙需开跨海渡口；三沙用右下角卡片选择，可作首都，先扩张三亚。</li>
       <li><b>渡口</b>：跨海 13 条（湛江–海口、宁波–舟山、上海–舟山、大连–烟台、上海–宁波、威海–大连、天津–大连、北海–海口、深圳–珠海、三亚–三沙、青岛–连云港、大连–连云港、青岛–上海）；港澳台 9 条（深圳–香港、福州–基隆、泉州–台中、高雄–澎湖、福州–连江、厦门–金门、香港–澳门、厦门–澎湖、泉州–金门）自动接入。</li>
     </ul>
 
