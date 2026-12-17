@@ -1515,7 +1515,7 @@
     apply(Number.isFinite(saved) && saved > 0 ? saved : (log.getBoundingClientRect().height || 260), false);
     const moveDrag = (e) => {
       if (!drag || e.pointerId !== drag.id) return;
-      apply(drag.h + e.clientY - drag.y, false);
+      apply(drag.h - (e.clientY - drag.y), false);
     };
     const endDrag = (e) => {
       if (!drag || (e && e.pointerId !== drag.id)) return;
@@ -1541,7 +1541,7 @@
     split.addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
       e.preventDefault();
-      apply(log.getBoundingClientRect().height + (e.key === 'ArrowDown' ? 20 : -20), true);
+      apply(log.getBoundingClientRect().height + (e.key === 'ArrowUp' ? 20 : -20), true);
     });
     window.addEventListener('resize', () => apply(log.getBoundingClientRect().height, false));
   }
