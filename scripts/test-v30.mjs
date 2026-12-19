@@ -74,13 +74,55 @@ const idOf = (short) => D.regions.find((r) => r.short === short).id;
   const dp2 = E.defensePower(s2, gy, 0);
   ok(dp2.persistent === true && dp2.isolatedPenalty === 1 && dp2.persistentPenalty === 1, '持续孤立时粮仓不再免除惩罚');
 
-  console.log('V3.0 resource channel unit tests passed: 10');
+  // 4) 稀土测试：包头已从钢铁调整为稀土，韶关已补入钢铁
+  ok(D.regions.find((r) => r.short === '包头').res === 'rare', '包头应为稀土产地');
+  ok(D.regions.find((r) => r.short === '韶关').res === 'steel', '韶关应为钢铁产地');
+  const s3 = E.newGame(g, { rules: E.makeRules('v30'), players: ['red', 'blue'], first: 'red' });
+  const xa = idOf('西安'), xy = idOf('咸阳'), ya = idOf('延安'), yl = idOf('榆林'), eeds = idOf('鄂尔多斯'), bt = idOf('包头');
+  const sl = idOf('商洛'), wn = idOf('渭南');
+  E.pickCapital(s3, 'red', xa);
+  E.pickCapital(s3, 'blue', sh);
+  // 让红方沿包西线连通包头
+  s3.owner[xy] = 'red'; s3.owner[ya] = 'red'; s3.owner[yl] = 'red'; s3.owner[eeds] = 'red'; s3.owner[bt] = 'red';
+  E.recomputeSupply(s3);
+  const r3 = E.resourceInfo(s3, 'red');
+  ok(r3.rare === 1, '包西线连通后包头稀土应点亮');
+  // 布置一个相邻于红方补给城（西安）的蓝方带工事城市，验证自动破雾
+  s3.owner[wn] = 'blue'; s3.level[wn] = 2;
+  const kn = E.knownLevel(s3, 'red', wn);
+  ok(kn.exact === true && kn.autoReveal === true && kn.level === 2, '稀土点亮后相邻敌城应自动显露防御等级');
+  // 验证精准破甲：优先抵消钢铁防御，且每回合限 1 次
+  const gd = idOf('韶关');
+  s3.owner[gd] = 'blue'; s3.level[gd] = 1;
+  s3.players.blue.capital = gd;
+  E.recomputeSupply(s3);
+  const defWithSteel = E.defensePower(s3, gd, 1);
+  ok(defWithSteel.steelDef === 1, '蓝方控制韶关且有工事时应有钢铁防御 +1');
+  const rpSteel = E.rarePierceFor(s3, 'red', gd, defWithSteel);
+  ok(rpSteel.amt === 1 && rpSteel.from === 'steel', '稀土破甲应优先抵消钢铁防御');
+  // 实际进攻一个相邻于西安的蓝方山地城（商洛）
+  s3.owner[sl] = 'blue'; s3.level[sl] = 1;
+  E.recomputeSupply(s3);
+  const pvBefore = E.preview(s3, 'red', sl, false);
+  ok(pvBefore.rarePierce === 1, '预览应显示稀土破甲 1');
+  s3.players.red.ap = 3; s3.players.red.gold = 20;
+  const atkRes = E.perform(s3, 'red', { type: 'attack', id: sl });
+  ok(atkRes.ok && atkRes.battle.rarePierce === 1, '进攻执行时应触发并消耗稀土破甲');
+  ok(s3.players.red.rarePierceRound === s3.round, '触发后本回合破甲应标记已使用');
+  ok(!E.resourceEffects(s3, 'red').rarePierceReady, '本回合再次检查破甲应为未就绪');
+  const pvAfter = E.preview(s3, 'red', sl, false);
+  ok(pvAfter.rarePierce === 0, '本回合已用完破甲后预览不再显示破甲');
+  // 下一回合自动恢复
+  s3.round = 2;
+  ok(E.resourceEffects(s3, 'red').rarePierceReady, '下一回合破甲应恢复就绪');
+
+  console.log('V3.0 resource channel unit tests passed: 20');
 }
 
 // 2) V2.9 vs V3.0 对照模拟
 const games = +(process.argv[2] || 20);
 function sim(preset) {
-  const agg = { first: 0, second: 0, draw: 0, rounds: 0, margin: 0, att: 0, attWin: 0, resE: 0, resS: 0, resG: 0 };
+  const agg = { first: 0, second: 0, draw: 0, rounds: 0, margin: 0, att: 0, attWin: 0, resE: 0, resS: 0, resG: 0, resR: 0, rp: 0 };
   for (let i = 0; i < games; i++) {
     const first = i % 2 ? 'blue' : 'red';
     const s = E.newGame(g, { rules: E.makeRules(preset), players: ['red', 'blue'], first });
@@ -103,11 +145,13 @@ function sim(preset) {
         if (ri.energy) agg.resE++;
         if (ri.steel) agg.resS++;
         if (ri.grain) agg.resG++;
+        if (ri.rare) agg.resR++;
+        agg.rp += s.stats[p].rarePierce || 0;
       }
     }
   }
   const n = games;
-  console.log(`[${preset}] ${n}局 | 先手胜 ${agg.first} 后手胜 ${agg.second} 平 ${agg.draw} | 均回合 ${(agg.rounds / n).toFixed(1)} 分差 ${(agg.margin / n).toFixed(1)} | 进攻/方 ${(agg.att / n / 2).toFixed(1)} (胜率 ${agg.att ? ((agg.attWin / agg.att) * 100).toFixed(0) : 0}%)` + (preset === 'v30' ? ` | 终局点亮率 ⚡${((agg.resE / n / 2) * 100).toFixed(0)}% ⚙${((agg.resS / n / 2) * 100).toFixed(0)}% 🌾${((agg.resG / n / 2) * 100).toFixed(0)}%` : ''));
+  console.log(`[${preset}] ${n}局 | 先手胜 ${agg.first} 后手胜 ${agg.second} 平 ${agg.draw} | 均回合 ${(agg.rounds / n).toFixed(1)} 分差 ${(agg.margin / n).toFixed(1)} | 进攻/方 ${(agg.att / n / 2).toFixed(1)} (胜率 ${agg.att ? ((agg.attWin / agg.att) * 100).toFixed(0) : 0}%)` + (preset === 'v30' ? ` | 终局点亮率 ⚡${((agg.resE / n / 2) * 100).toFixed(0)}% ⚙${((agg.resS / n / 2) * 100).toFixed(0)}% 🌾${((agg.resG / n / 2) * 100).toFixed(0)}% 💎${((agg.resR / n / 2) * 100).toFixed(0)}% | 破甲 ${(agg.rp / n).toFixed(1)}/局` : ''));
 }
 
 if (games > 0) {

@@ -14,8 +14,8 @@
   const TERRAIN_NAME = { plain: '平原', hill: '丘陵', mountain: '山地', plateau: '高原' };
   const DIR_NAME = { econ: '经济开发', transport: '交通建设', defense: '防御建设', balanced: '综合发展' };
   const TRAIT_NAME = { commercial: '商业中心', hub: '交通枢纽', political: '政治中心', regional: '区域中心', barrier: '天然屏障' };
-  const RES_NAME = { energy: '能源', steel: '钢铁', grain: '粮仓' };
-  const RES_ICON = { energy: '⚡', steel: '⚙', grain: '🌾' };
+  const RES_NAME = { energy: '能源', steel: '钢铁', grain: '粮仓', rare: '稀土' };
+  const RES_ICON = { energy: '⚡', steel: '⚙', grain: '🌾', rare: '💎' };
 
   // ------------------------------------------------------------------ 规则参数
   const BASE_RULES = {
@@ -65,7 +65,7 @@
     v24: { label: 'V2.4 铁路抢修（预览）', desc: '在 V2.3 基础上加入铁路战损：城市被攻占时，经过该城的铁路区段会中断；控制城市可花 1 AP + 2 金抢修，修复后恢复铁路支援。默认推荐 V2.6。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true }) },
     v26: { label: 'V2.6 铁路网络（预览）', desc: '在 V2.4 基础上加入轻量铁路工业网络：己方铁路站点连接到同一网络中的己方工业中心（有效 I≥3）时，工事/要塞/交通建设获得 -1 金折扣；与工业折扣取最高值，不叠加。区段中断会切断网络。当前默认推荐 V2.6。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true }) },
     v27: { label: 'V2.7 市场网络（预览）', desc: '在 V2.6 基础上加入只读市场接入识别：工业中心可通过连续己方铁路连接商业市场节点；当前只显示接入状态，不增加金币、AP 或战斗数值。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true, marketNetwork: true }) },
-    v30: { label: 'V3.0 资源通道（测试）', desc: '在 V2.9 基础上加入 3 种控制型战略资源（⚡能源 / ⚙钢铁 / 🌾粮仓），产地需通过完好铁路/海运通道连通首都才点亮：⚡能源使产销配对上限 +1 且工业化 -2 金；⚙钢铁使己方带工事/要塞城市防守 +1 且工事/要塞/抢修 -1 金；🌾粮仓使断补给首回合免孤立惩罚且扩张涨价放缓。同时攻防基础值调平为 4 vs 4 并取消后手首回合额外 AP，强调包围、围攻与断补给。', rules: Object.assign({}, V2_RULES, {
+    v30: { label: 'V3.0 资源通道（测试）', desc: '在 V2.9 基础上加入 4 种控制型战略资源（⚡能源 / ⚙钢铁 / 🌾粮仓 / 💎稀土），产地需通过完好铁路/海运通道连通首都才点亮：⚡能源使产销配对上限 +1 且工业化 -2 金；⚙钢铁使己方带工事/要塞城市防守 +1 且工事/要塞/抢修 -1 金；🌾粮仓使断补给首回合免孤立惩罚且扩张涨价放缓；💎稀土使相邻补给城的敌城自动显露防御等级，且每回合 1 次进攻无视 1 点钢铁或地形防御。同时攻防基础值调平为 4 vs 4 并取消后手首回合额外 AP，强调包围、围攻与断补给。', rules: Object.assign({}, V2_RULES, {
       ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true, marketNetwork: true,
       marketLink: true, marketPairCap: 3, marketPairGold: 2, marketPairScore: 1, marketMobilizePairs: 2,
       industryLoot: true, industryLootGold: 3, industryLootSteal: 2, industryLootCooldown: 5, industryLootDamage: 1,
@@ -218,7 +218,7 @@
   }
 
   // ------------------------------------------------------------------ 状态
-  function newPlayer() { return { capital: null, gold: 0, ap: 0, s2: 0, s3: 0, pendingCapital: false, seen: {}, controlled: [], income: 0, incomeTotal: 0, seaRefundRound: 0, mobilizedRound: 0, attackedRound: 0, marketMobRound: 0 }; }
+  function newPlayer() { return { capital: null, gold: 0, ap: 0, s2: 0, s3: 0, pendingCapital: false, seen: {}, controlled: [], income: 0, incomeTotal: 0, seaRefundRound: 0, mobilizedRound: 0, attackedRound: 0, marketMobRound: 0, rarePierceRound: 0 }; }
 
   function newGame(graph, options) {
     options = options || {};
@@ -242,7 +242,7 @@
   }
   function newStats(order) {
     const one = () => ({ expand: 0, attack: 0, attackWin: 0, build: 0, scout: 0, idle: 0, industry: 0, rail: 0, railDecisive: 0, railDamage: 0, railRepair: 0, railDiscount: 0,
-      industryCost: 0, industryDiscountSaved: 0, industrySiegeResisted: 0, industryThreshold3: 0, industryThreshold5: 0, mobilize: 0, mobilizedBlocked: 0, supplyCut: 0, isolatedCaptured: 0, isolationPenaltyDamage: 0, persistentIsolationRounds: 0, marketPairRounds: 0, marketMobUsed: 0, commerceBuilt: 0, industryLoot: 0, industryLootGold: 0 });
+      industryCost: 0, industryDiscountSaved: 0, industrySiegeResisted: 0, industryThreshold3: 0, industryThreshold5: 0, mobilize: 0, mobilizedBlocked: 0, supplyCut: 0, isolatedCaptured: 0, isolationPenaltyDamage: 0, persistentIsolationRounds: 0, marketPairRounds: 0, marketMobUsed: 0, commerceBuilt: 0, industryLoot: 0, industryLootGold: 0, rarePierce: 0 });
     const out = {}; for (const p of (order || ['red', 'blue'])) out[p] = one(); return out;
   }
 
@@ -331,9 +331,17 @@
   }
   function terrainBonus(s, id) { return s.rules.terrain[info(s, id).terrain] || 0; }
 
-  /** 玩家 viewer 对 id 的已知防御等级。自己的地区完全已知；敌方地区取决于侦察。 */
+  /** 玩家 viewer 对 id 的已知防御等级。自己的地区完全已知；敌方地区取决于侦察或💎稀土自动破雾。 */
+  function rareRevealAt(s, viewer, id) {
+    if (!s.rules.resources || !s.rules.city || !viewer || !s.players[viewer]) return false;
+    const o = s.owner[id];
+    if (!o || o === viewer) return false;
+    if (!resourceEffects(s, viewer).rareReveal) return false;
+    return (s.g.nb[id] || []).some((n) => s.owner[n] === viewer && s.supplied[n]);
+  }
   function knownLevel(s, viewer, id) {
     if (!viewer || s.owner[id] === viewer) return { level: s.level[id], exact: true, round: s.round };
+    if (rareRevealAt(s, viewer, id)) return { level: s.level[id], exact: true, round: s.round, known: true, autoReveal: true };
     const rec = s.players[viewer].seen[id];
     if (rec) return { level: rec.level, exact: rec.round >= s.round, stale: rec.round < s.round, round: rec.round, known: true };
     const guess = s.order.some((o) => o !== viewer && s.players[o].capital === id) ? (s.rules.city ? 1 : s.rules.capitalLevel) : 0;
@@ -434,9 +442,9 @@
     }
     return 'isolated';
   }
-  /** V3.0：战略资源铁水通道计算（能源/钢铁/粮仓，产地或其相邻己方城通过完好铁路/海运连通首都才点亮） */
+  /** V3.0：战略资源铁水通道计算（能源/钢铁/粮仓/稀土，产地或其相邻己方城通过完好铁路/海运连通首都才点亮） */
   function resourceInfo(s, p) {
-    const empty = { energy: 0, steel: 0, grain: 0, active: { energy: [], steel: [], grain: [] }, offline: { energy: [], steel: [], grain: [] }, connected: new Set() };
+    const empty = { energy: 0, steel: 0, grain: 0, rare: 0, active: { energy: [], steel: [], grain: [], rare: [] }, offline: { energy: [], steel: [], grain: [], rare: [] }, connected: new Set() };
     if (!s.rules.resources || !s.rules.city || !p || !s.players[p]) return empty;
     const ck = 'res:' + p + ':' + s.round + ':' + Object.keys(s.railDown || {}).length;
     if (s._cache && s._cache[ck]) return s._cache[ck];
@@ -489,19 +497,28 @@
   /** V3.0：按有效资源城市数量计算分级效果；4+ 维持最高档。 */
   function resourceEffects(s, p) {
     const ri = resourceInfo(s, p);
-    const e = ri.energy, st = ri.steel, gr = ri.grain;
+    const e = ri.energy, st = ri.steel, gr = ri.grain, ra = ri.rare;
     return {
-      energy: e, steel: st, grain: gr,
+      energy: e, steel: st, grain: gr, rare: ra,
       energyPairBonus: e >= 2 ? 2 : e >= 1 ? 1 : 0,
       energyIndustryDiscount: e >= 3 ? 3 : e >= 1 ? 2 : 0,
       steelDefense: st >= 1 ? 1 : 0,
       steelBuildDiscount: st >= 3 ? 2 : st >= 2 ? 1 : 0,
       grainExpandScale: gr >= 3 ? 16 : gr === 2 ? 15 : gr === 1 ? 14 : 12,
       grainShield: gr >= 1,
+      rareReveal: ra >= 1,
+      rarePierceReady: ra >= 1 && (s.players[p].rarePierceRound || 0) !== s.round,
       active: ri.active,
       offline: ri.offline,
       connected: ri.connected,
     };
+  }
+  function rarePierceFor(s, p, id, def) {
+    if (!s.rules.resources || !s.rules.city || !p || !s.players[p]) return { amt: 0, from: null };
+    if (!resourceEffects(s, p).rarePierceReady) return { amt: 0, from: null };
+    if ((def.steelDef || 0) > 0) return { amt: 1, from: 'steel' };
+    if ((def.terrain || 0) > 0) return { amt: 1, from: 'terrain' };
+    return { amt: 0, from: null };
   }
   /** V2.9：工业中心战时缴获冷却状态 */
   function industryLootReady(s, id) {
@@ -834,7 +851,9 @@
     const kn = useTrue ? { level: s.level[id], exact: true } : knownLevel(s, p, id);
     const a = attackPower(s, p, id);
     const d = defensePower(s, id, kn.level);
-    return { atk: a.total, def: d.total, atkSupport: a.support, atkNaval: a.naval || 0, atkRail: a.rail || 0, atkSiege: a.siege || 0, atkSiegeResisted: a.siegeResisted || 0, atkSupplySiege: a.supplySiegeBonus || 0, steelDef: d.steelDef || 0, defSupport: d.support, defNaval: d.naval || 0, defRail: d.rail || 0, defIsolated: !!d.isolated, defPersistent: !!d.persistent, defIsolationPenalty: d.isolatedPenalty || 0, defPersistentPenalty: d.persistentPenalty || 0, sea: !!a.sea, surround: a.surround || 0, siege: a.siege, terrain: d.terrain, barrier: d.barrier || 0, level: kn.level, exact: !!kn.exact, win: a.total > d.total };
+    const rp = rarePierceFor(s, p, id, d);
+    const finalDef = Math.max(0, d.total - rp.amt);
+    return { atk: a.total, def: finalDef, atkSupport: a.support, atkNaval: a.naval || 0, atkRail: a.rail || 0, atkSiege: a.siege || 0, atkSiegeResisted: a.siegeResisted || 0, atkSupplySiege: a.supplySiegeBonus || 0, steelDef: d.steelDef || 0, rarePierce: rp.amt, rarePierceFrom: rp.from, defSupport: d.support, defNaval: d.naval || 0, defRail: d.rail || 0, defIsolated: !!d.isolated, defPersistent: !!d.persistent, defIsolationPenalty: d.isolatedPenalty || 0, defPersistentPenalty: d.persistentPenalty || 0, sea: !!a.sea, surround: a.surround || 0, siege: a.siege, terrain: d.terrain, barrier: d.barrier || 0, level: kn.level, exact: !!kn.exact, autoReveal: !!kn.autoReveal, win: a.total > finalDef };
   }
 
   // ------------------------------------------------------------------ 首都选择
@@ -1087,21 +1106,25 @@
       const defender = s.owner[id];
       const atk = attackPower(s, p, id);
       const def = defensePower(s, id, s.level[id]);
+      const rp = rarePierceFor(s, p, id, def);
+      const finalDef = Math.max(0, def.total - rp.amt);
+      if (rp.amt) { s.players[p].rarePierceRound = s.round; st.rarePierce = (st.rarePierce || 0) + 1; }
       if (atk.rail || def.rail) st.rail++;
       if (def.isolatedPenalty || def.persistentPenalty) st.isolationPenaltyDamage += (def.isolatedPenalty || 0) + (def.persistentPenalty || 0);
       s.attackedRound[id] = s.round;
-      const win = atk.total > def.total;
-      const winNoRail = (atk.total - (atk.rail || 0)) > (def.total - (def.rail || 0));
+      const win = atk.total > finalDef;
+      const winNoRail = (atk.total - (atk.rail || 0)) > (finalDef - (def.rail || 0));
       const railDecisive = !!(atk.rail || def.rail) && (winNoRail !== win);
       if (railDecisive) st.railDecisive++;
       if (atk.siegeResisted) st.industrySiegeResisted++;
-      res.battle = { atk: atk.total, def: def.total, atkSupport: atk.support, atkRail: atk.rail || 0, atkNaval: atk.naval || 0, surround: atk.surround || 0, siege: atk.siege, supplySiege: atk.supplySiegeBonus || 0, siegeResisted: atk.siegeResisted || 0, defSupport: def.support, defRail: def.rail || 0, defNaval: def.naval || 0, terrain: def.terrain, level: def.level, isolated: !!def.isolated, persistent: !!def.persistent, isolationPenalty: def.isolatedPenalty || 0, persistentPenalty: def.persistentPenalty || 0, win, railDecisive };
+      res.battle = { atk: atk.total, def: finalDef, atkSupport: atk.support, atkRail: atk.rail || 0, atkNaval: atk.naval || 0, surround: atk.surround || 0, siege: atk.siege, supplySiege: atk.supplySiegeBonus || 0, siegeResisted: atk.siegeResisted || 0, rarePierce: rp.amt, rarePierceFrom: rp.from, defSupport: def.support, defRail: def.rail || 0, defNaval: def.naval || 0, terrain: def.terrain, level: def.level, isolated: !!def.isolated, persistent: !!def.persistent, isolationPenalty: def.isolatedPenalty || 0, persistentPenalty: def.persistentPenalty || 0, win, railDecisive };
       s.players[p].seen[id] = { level: s.level[id], round: s.round };
+      const rpTxt = rp.amt ? ` - 💎稀土破甲 ${rp.amt}（${rp.from === 'steel' ? '钢铁' : '地形'}）` : '';
       const detail = s.rules.city
         ? (s.rules.cityDefenseLayers
-          ? `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.rail ? '（含铁路 '+atk.rail+'）' : ''}${atk.naval ? '（含海运 '+atk.naval+'）' : ''}${atk.surround ? '+包围' + atk.surround : ''}${atk.baseSiege ? '+围攻' + atk.baseSiege : ''}${atk.supplySiegeBonus ? '+孤立围攻' + atk.supplySiegeBonus : ''}${atk.siegeResisted ? '（工业抵抗 '+atk.siegeResisted+'）' : ''}） vs 防御 ${def.total}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level} + 支援 ${def.support}${def.mobilized ? ' + 动员 ' + def.mobilized : ''}${def.isolatedPenalty ? ' - 补给中断 ' + def.isolatedPenalty : ''}${def.persistentPenalty ? ' - 持续孤立 ' + def.persistentPenalty : ''}）`
-          : `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.rail ? '（含铁路 '+atk.rail+'）' : ''}${atk.naval ? '（含海运 '+atk.naval+'）' : ''}${atk.surround ? '+包围' + atk.surround : ''}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${def.total}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level} + 支援 ${def.support}${def.rail ? '（含铁路 '+def.rail+'）' : ''}${def.naval ? '（含海运 '+def.naval+'）' : ''}${s.rules.cityDefBonusCap < 6 ? '，加成上限 +' + s.rules.cityDefBonusCap : ''}）`)
-        : `攻击 ${atk.total}（基础${s.rules.baseAtk}+支援${atk.support}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${def.total}（基础${s.rules.baseDef}+等级${def.level}+地形${def.terrain}+支援${def.support}）`;
+          ? `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.rail ? '（含铁路 '+atk.rail+'）' : ''}${atk.naval ? '（含海运 '+atk.naval+'）' : ''}${atk.surround ? '+包围' + atk.surround : ''}${atk.baseSiege ? '+围攻' + atk.baseSiege : ''}${atk.supplySiegeBonus ? '+孤立围攻' + atk.supplySiegeBonus : ''}${atk.siegeResisted ? '（工业抵抗 '+atk.siegeResisted+'）' : ''}） vs 防御 ${finalDef}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level}${def.steelDef ? ' + ⚙钢铁 ' + def.steelDef : ''} + 支援 ${def.support}${def.mobilized ? ' + 动员 ' + def.mobilized : ''}${def.isolatedPenalty ? ' - 补给中断 ' + def.isolatedPenalty : ''}${def.persistentPenalty ? ' - 持续孤立 ' + def.persistentPenalty : ''}${rpTxt}）`
+          : `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.rail ? '（含铁路 '+atk.rail+'）' : ''}${atk.naval ? '（含海运 '+atk.naval+'）' : ''}${atk.surround ? '+包围' + atk.surround : ''}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${finalDef}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level}${def.steelDef ? ' + ⚙钢铁 ' + def.steelDef : ''} + 支援 ${def.support}${def.rail ? '（含铁路 '+def.rail+'）' : ''}${def.naval ? '（含海运 '+def.naval+'）' : ''}${s.rules.cityDefBonusCap < 6 ? '，加成上限 +' + s.rules.cityDefBonusCap : ''}${rpTxt}）`)
+        : `攻击 ${atk.total}（基础${s.rules.baseAtk}+支援${atk.support}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${finalDef}（基础${s.rules.baseDef}+等级${def.level}+地形${def.terrain}+支援${def.support}）`;
       if (win) {
         st.attackWin++;
         if (def.isolated) st.isolatedCaptured++;
@@ -1323,7 +1346,7 @@
 
   return {
     OPP, PNAME, TERRAIN_NAME, DIR_NAME, TRAIT_NAME, RES_NAME, RES_ICON, BASE_RULES, FRENZY_RULES, PRESETS, makeRules, buildGraph, newGame, clone, distance,
-    costOf, canRally, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, marketAccess, isMarketNode, isMarketHubNode, industryLootReady, resourceInfo, resourceEffects, marketLinkInfo, railSupport, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
+    costOf, canRally, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, marketAccess, isMarketNode, isMarketHubNode, industryLootReady, resourceInfo, resourceEffects, rareRevealAt, rarePierceFor, marketLinkInfo, railSupport, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, isPersistentIsolation, supplyInfo, railExpandSource, railExpandSave, settle,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,

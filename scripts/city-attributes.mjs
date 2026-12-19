@@ -60,7 +60,7 @@ export function assignAttributes(regions) {
     r.capacity = T.CAPACITY[r.tier];
     r.port = T.PORT_LEVEL[r.short] || 0;
     r.attr.I = T.INDUSTRY[r.short] ?? (T.INDUSTRY_DEFAULT_BY_TIER[r.tier] ?? 0);
-    r.res = ['energy', 'steel', 'grain'].find((k) => has(T.RESOURCES[k], r.short)) || null;
+    r.res = ['energy', 'steel', 'grain', 'rare'].find((k) => has(T.RESOURCES[k], r.short)) || null;
   }
   // 地图连接度（隐藏属性，仅供展示与 AI 参考）
   for (const r of regions) r.deg = r.nb.length;

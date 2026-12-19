@@ -119,7 +119,7 @@ body.side-resizing{user-select:none;cursor:row-resize}
 .mk-port2{fill:#00b4ff;font-family:"Segoe UI Symbol","Noto Sans Symbols",sans-serif;font-variant-emoji:text;font-weight:700}
 .mk-coast{fill:#9fd3ff}
 .mk-zone{fill:#c792ea}
-.mk-res-energy{fill:#ffd54f}.mk-res-steel{fill:#7cc4ff}.mk-res-grain{fill:#6ee79a}
+.mk-res-energy{fill:#ffd54f}.mk-res-steel{fill:#7cc4ff}.mk-res-grain{fill:#6ee79a}.mk-res-rare{fill:#d69eff}
 
 .banner{position:absolute;top:12px;left:50%;transform:translateX(-50%);padding:8px 20px;border-radius:999px;background:#0d1520ee;border:1px solid var(--gold);color:var(--gold);font-weight:600;z-index:5;box-shadow:0 4px 18px #0008;max-width:calc(100% - 120px);text-align:center;line-height:1.35}
 .tip{position:absolute;pointer-events:none;background:#0d1520f2;border:1px solid var(--line);border-radius:8px;padding:6px 10px;z-index:7;font-size:12.5px;min-width:130px}
@@ -154,6 +154,7 @@ body.side-resizing{user-select:none;cursor:row-resize}
 .res-pill.on.energy{border-color:#f2c14e;background:#f2c14e22;color:#ffe28a}
 .res-pill.on.steel{border-color:#6ec6ff;background:#6ec6ff22;color:#a8dcff}
 .res-pill.on.grain{border-color:#57d68d;background:#57d68d22;color:#9df2be}
+.res-pill.on.rare{border-color:#c084fc;background:#c084fc22;color:#e5c6ff}
 .pips{display:inline-flex;gap:3px;vertical-align:middle}
 .pip{width:11px;height:11px;border-radius:50%;background:#ffffff1c;border:1px solid #fff4}
 .pip.on{background:var(--gold);border-color:var(--gold);box-shadow:0 0 6px #f2c14e88}

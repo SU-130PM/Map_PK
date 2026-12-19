@@ -362,7 +362,7 @@
     }
     // V3.0 战略资源点亮评估
     if (s.rules.resources) {
-      const litCount = (ri) => (ri.energy > 0 ? 1 : 0) + (ri.steel > 0 ? 1 : 0) + (ri.grain > 0 ? 1 : 0);
+      const litCount = (ri) => (ri.energy > 0 ? 1 : 0) + (ri.steel > 0 ? 1 : 0) + (ri.grain > 0 ? 1 : 0) + (ri.rare > 0 ? 1 : 0);
       const myRi = E.resourceInfo(s, p);
       let enemyLit = 0;
       for (const o of rivals(s, p)) enemyLit = Math.max(enemyLit, litCount(E.resourceInfo(s, o)));
