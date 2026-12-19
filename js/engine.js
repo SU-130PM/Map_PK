@@ -80,7 +80,7 @@
       industryBaseCost: 6, railRepairCost: { ap: 1, gold: 3 }, mobilizeCost: 4,
       cityCost: { attack: { ap: 2, gold: 4 }, fort: { ap: 1, gold: 4 }, fortress: { ap: 2, gold: 8 }, commerce: { ap: 2, gold: 6 }, transport: { ap: 2, gold: 5 }, develop: { ap: 1, gold: 2 } },
     }) },
-    v31: { label: 'V3.1 结算收紧（测试）', desc: 'V3.1 结算试验：省份得分上限 3→2，区域分总上限 4→3，产销网络至少 2 组配对才提供 +1 战略分；当前领土分、首占分、政治中心、首都攻陷和资源规则保持 V3.0。', rules: Object.assign({}, V2_RULES, {
+    v31: { label: 'V3.1 结算收紧（测试）', desc: 'V3.1 结算试验：省份得分上限 3→2，区域分总上限 4→3，产销网络至少 2 组配对才提供 +1 战略分；领土分、首占分、政治中心、首都攻陷及全部 4 种战略资源（⚡能源 / ⚙钢铁 / 🌾粮仓 / 💎稀土）保持 V3.0。', rules: Object.assign({}, V2_RULES, {
       ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true, marketNetwork: true,
       marketLink: true, marketPairCap: 3, marketPairGold: 2, marketPairScore: 1, marketPairScoreMin: 2, marketMobilizePairs: 2,
       industryLoot: true, industryLootGold: 3, industryLootSteal: 2, industryLootCooldown: 5, industryLootDamage: 1,
