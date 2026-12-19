@@ -116,9 +116,25 @@
       }
       v *= st.exp;
       if (s.rules.railExpand && E.railExpandSource(s, p, id)) v += 0.30;
-      if (s.rules.resources && r.res) {
+      if (s.rules.resources) {
         const ri = E.resourceInfo(s, p);
-        v += ri[r.res] === 0 ? 1.25 : 0.25;
+        if (r.res) {
+          const cnt = ri[r.res] || 0;
+          if (r.res === 'rare') v += cnt === 0 ? 2.4 : cnt === 1 ? 1.65 : cnt === 2 ? 1.15 : 0.3;
+          else v += cnt === 0 ? 1.55 : cnt === 1 ? 0.65 : cnt === 2 ? 0.4 : 0.15;
+        } else {
+          // 通道牵引：向未占领的资源产地推进（尤其稀土走廊）
+          let pull = 0;
+          for (const n of (s.g.nb[id] || [])) {
+            const nr = E.info(s, n);
+            if (!nr.res || s.owner[n] === p) continue;
+            const ncnt = ri[nr.res] || 0;
+            const onRail = (s.g.rail[id] || []).includes(n) ? 1.25 : 1.0;
+            if (nr.res === 'rare' && ncnt < 3) pull = Math.max(pull, (ncnt === 0 ? 0.9 : 0.55) * onRail);
+            else if (ncnt === 0) pull = Math.max(pull, 0.45 * onRail);
+          }
+          v += pull;
+        }
       }
       if (nearIsolated(id)) v += 0.60;
       out.push({ a: { type: 'expand', id }, cost: 1, v });
@@ -175,8 +191,11 @@
       if (nearIsolated(id)) v += 0.40;
       if (lootReady) v += 1.05 + Math.min(2, s.players[o].gold) * 0.3;
       if (s.rules.resources && r.res && myRi) {
-        v += myRi[r.res] === 0 ? 1.25 : 0.4;
+        const cnt = myRi[r.res] || 0;
+        if (r.res === 'rare') v += cnt === 0 ? 2.2 : cnt === 1 ? 1.45 : cnt === 2 ? 0.95 : 0.3;
+        else v += cnt === 0 ? 1.45 : cnt === 1 ? 0.6 : 0.35;
       }
+      if (pv.rarePierce) v += 0.35 * pv.rarePierce;
       out.push({ a: { type: 'attack', id }, cost: s.rules.attackFree ? 0.6 : 2, v: (v - 0.2) * st.atk });
     }
     // 建设
@@ -360,13 +379,19 @@
       for (const o of rivals(s, p)) enemyPairs = Math.max(enemyPairs, E.marketLinkInfo(s, o).pairs);
       v += (myMl.pairs - enemyPairs) * 3.8 + (myMl.mobilizedReady ? 1.0 : 0);
     }
-    // V3.0 战略资源点亮评估
+    // V3.0 战略资源点亮评估（按档位计分，稀土 1/2/3+ 座有明确梯度）
     if (s.rules.resources) {
-      const litCount = (ri) => (ri.energy > 0 ? 1 : 0) + (ri.steel > 0 ? 1 : 0) + (ri.grain > 0 ? 1 : 0) + (ri.rare > 0 ? 1 : 0);
+      const resScore = (ri) => {
+        const e = ri.energy || 0, st = ri.steel || 0, gr = ri.grain || 0, ra = ri.rare || 0;
+        return (e >= 3 ? 6.5 : e === 2 ? 5.5 : e === 1 ? 4.0 : 0)
+          + (st >= 3 ? 6.5 : st === 2 ? 5.5 : st === 1 ? 4.0 : 0)
+          + (gr >= 3 ? 6.0 : gr === 2 ? 5.0 : gr === 1 ? 3.8 : 0)
+          + (ra >= 3 ? 9.5 : ra === 2 ? 7.5 : ra === 1 ? 4.5 : 0);
+      };
       const myRi = E.resourceInfo(s, p);
-      let enemyLit = 0;
-      for (const o of rivals(s, p)) enemyLit = Math.max(enemyLit, litCount(E.resourceInfo(s, o)));
-      v += (litCount(myRi) - enemyLit) * 4.5;
+      let enemyBest = 0;
+      for (const o of rivals(s, p)) enemyBest = Math.max(enemyBest, resScore(E.resourceInfo(s, o)));
+      v += resScore(myRi) - enemyBest;
     }
     // 围攻态势评估：中/高难度搜索能识别“本回合挂围攻 → 下回合破防”的价值
     if (s.rules.siege && s.siege) {

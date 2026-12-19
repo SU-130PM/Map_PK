@@ -116,7 +116,34 @@ const idOf = (short) => D.regions.find((r) => r.short === short).id;
   s3.round = 2;
   ok(E.resourceEffects(s3, 'red').rarePierceReady, '下一回合破甲应恢复就绪');
 
-  console.log('V3.0 resource channel unit tests passed: 20');
+  // 5) 多座稀土分级：2 座破甲升至 2 点（可破工事），3 座 2 跳破雾 + 每回合结算 +1 战略分
+  const lz = idOf('兰州'), by = idOf('白银'), ww = idOf('武威'), jc = idOf('金昌');
+  const pl2 = idOf('平凉'), zw = idOf('中卫'), qy = idOf('庆阳'), ty = idOf('天水');
+  // 用包兰线：包头 -> 巴彦淖尔 -> 鄂尔多斯 -> 乌海 -> 石嘴山 -> 银川 -> 吴忠 -> 中卫 -> 白银 -> 兰州 -> 武威 -> 金昌
+  for (const nm of ['巴彦淖尔', '乌海', '石嘴山', '银川', '吴忠', '中卫', '白银', '兰州', '武威', '金昌']) {
+    s3.owner[idOf(nm)] = 'red';
+  }
+  E.recomputeSupply(s3);
+  const r3b = E.resourceInfo(s3, 'red');
+  ok(r3b.rare === 3, '包兰+兰新连通后包头/白银/金昌 3 座稀土应点亮（实际 ' + r3b.rare + '）');
+  const re3 = E.resourceEffects(s3, 'red');
+  ok(re3.rarePiercePower === 2 && re3.rareRevealRange === 2 && re3.rareScoreBonus === 1, '3 座稀土应为 2 点破甲、2 跳破雾、+1 战略分');
+  // 商洛 (sl) 地形防御 + 工事 1 => 2 座以上可一次性破 2 点
+  const defSl = E.defensePower(s3, sl, 1);
+  const rp2 = E.rarePierceFor(s3, 'red', sl, defSl);
+  ok(rp2.amt === 2, '3 座稀土攻击地形+工事城应一次性破甲 2 点（实际 ' + rp2.amt + '）');
+  // 验证 2 跳破雾：距离红方补给城 2 跳的蓝方城市应自动显露
+  const twoHop = g.ids.find((cid) => !s3.owner[cid] && !g.nb[cid].some((n) => s3.owner[n] === 'red' && s3.supplied[n]) && g.nb[cid].some((n) => g.nb[n].some((n2) => s3.owner[n2] === 'red' && s3.supplied[n2])));
+  ok(!!twoHop, '应能找到距离红方 2 跳的测试城');
+  s3.owner[twoHop] = 'blue'; s3.level[twoHop] = 2;
+  const kn2 = E.knownLevel(s3, 'red', twoHop);
+  ok(kn2.exact === true && kn2.autoReveal === true && kn2.level === 2, '3 座稀土应 2 跳自动显露敌城防御等级');
+  // 验证 settle() 给予 +1 战略分
+  const s3Before = s3.players.red.s3;
+  E.settle(s3);
+  ok(s3.players.red.s3 >= s3Before + 1, '3 座稀土在回合结算时应给予至少 +1 战略分');
+
+  console.log('V3.0 resource channel unit tests passed: 26');
 }
 
 // 2) V2.9 vs V3.0 对照模拟

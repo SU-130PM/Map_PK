@@ -65,7 +65,7 @@
     v24: { label: 'V2.4 铁路抢修（预览）', desc: '在 V2.3 基础上加入铁路战损：城市被攻占时，经过该城的铁路区段会中断；控制城市可花 1 AP + 2 金抢修，修复后恢复铁路支援。默认推荐 V2.6。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true }) },
     v26: { label: 'V2.6 铁路网络（预览）', desc: '在 V2.4 基础上加入轻量铁路工业网络：己方铁路站点连接到同一网络中的己方工业中心（有效 I≥3）时，工事/要塞/交通建设获得 -1 金折扣；与工业折扣取最高值，不叠加。区段中断会切断网络。当前默认推荐 V2.6。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true }) },
     v27: { label: 'V2.7 市场网络（预览）', desc: '在 V2.6 基础上加入只读市场接入识别：工业中心可通过连续己方铁路连接商业市场节点；当前只显示接入状态，不增加金币、AP 或战斗数值。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true, marketNetwork: true }) },
-    v30: { label: 'V3.0 资源通道（测试）', desc: '在 V2.9 基础上加入 4 种控制型战略资源（⚡能源 / ⚙钢铁 / 🌾粮仓 / 💎稀土），产地需通过完好铁路/海运通道连通首都才点亮：⚡能源使产销配对上限 +1 且工业化 -2 金；⚙钢铁使己方带工事/要塞城市防守 +1 且工事/要塞/抢修 -1 金；🌾粮仓使断补给首回合免孤立惩罚且扩张涨价放缓；💎稀土使相邻补给城的敌城自动显露防御等级，且每回合 1 次进攻无视 1 点钢铁或地形防御。同时攻防基础值调平为 4 vs 4 并取消后手首回合额外 AP，强调包围、围攻与断补给。', rules: Object.assign({}, V2_RULES, {
+    v30: { label: 'V3.0 资源通道（测试）', desc: '在 V2.9 基础上加入 4 种控制型战略资源（⚡能源 / ⚙钢铁 / 🌾粮仓 / 💎稀土），产地需通过完好铁路/海运通道连通首都才点亮：⚡能源使产销配对上限 +1 且工业化 -2 金；⚙钢铁使己方带工事/要塞城市防守 +1 且工事/要塞/抢修 -1 金；🌾粮仓使断补给首回合免孤立惩罚且扩张涨价放缓；💎稀土（1/2/3+ 座分级）：1 座相邻补给城敌城破雾+破甲 1 点（钢铁/地形），2 座破甲升至 2 点（扩展至屏障/工事），3 座以上扩为 2 跳破雾且每回合额外 +1 战略分。同时攻防基础值调平为 4 vs 4 并取消后手首回合额外 AP。', rules: Object.assign({}, V2_RULES, {
       ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true, marketNetwork: true,
       marketLink: true, marketPairCap: 3, marketPairGold: 2, marketPairScore: 1, marketMobilizePairs: 2,
       industryLoot: true, industryLootGold: 3, industryLootSteal: 2, industryLootCooldown: 5, industryLootDamage: 1,
@@ -331,13 +331,20 @@
   }
   function terrainBonus(s, id) { return s.rules.terrain[info(s, id).terrain] || 0; }
 
-  /** 玩家 viewer 对 id 的已知防御等级。自己的地区完全已知；敌方地区取决于侦察或💎稀土自动破雾。 */
+  /** 玩家 viewer 对 id 的已知防御等级。自己的地区完全已知；敌方地区取决于侦察或💎稀土自动破雾（1-2 座 1 跳，3+ 座 2 跳）。 */
   function rareRevealAt(s, viewer, id) {
     if (!s.rules.resources || !s.rules.city || !viewer || !s.players[viewer]) return false;
     const o = s.owner[id];
     if (!o || o === viewer) return false;
-    if (!resourceEffects(s, viewer).rareReveal) return false;
-    return (s.g.nb[id] || []).some((n) => s.owner[n] === viewer && s.supplied[n]);
+    const range = resourceEffects(s, viewer).rareRevealRange;
+    if (!range) return false;
+    for (const n1 of (s.g.nb[id] || [])) {
+      if (s.owner[n1] === viewer && s.supplied[n1]) return true;
+      if (range >= 2) {
+        for (const n2 of (s.g.nb[n1] || [])) if (s.owner[n2] === viewer && s.supplied[n2]) return true;
+      }
+    }
+    return false;
   }
   function knownLevel(s, viewer, id) {
     if (!viewer || s.owner[id] === viewer) return { level: s.level[id], exact: true, round: s.round };
@@ -507,6 +514,9 @@
       grainExpandScale: gr >= 3 ? 16 : gr === 2 ? 15 : gr === 1 ? 14 : 12,
       grainShield: gr >= 1,
       rareReveal: ra >= 1,
+      rareRevealRange: ra >= 3 ? 2 : ra >= 1 ? 1 : 0,
+      rarePiercePower: ra >= 2 ? 2 : ra >= 1 ? 1 : 0,
+      rareScoreBonus: ra >= 3 ? 1 : 0,
       rarePierceReady: ra >= 1 && (s.players[p].rarePierceRound || 0) !== s.round,
       active: ri.active,
       offline: ri.offline,
@@ -514,11 +524,29 @@
     };
   }
   function rarePierceFor(s, p, id, def) {
-    if (!s.rules.resources || !s.rules.city || !p || !s.players[p]) return { amt: 0, from: null };
-    if (!resourceEffects(s, p).rarePierceReady) return { amt: 0, from: null };
-    if ((def.steelDef || 0) > 0) return { amt: 1, from: 'steel' };
-    if ((def.terrain || 0) > 0) return { amt: 1, from: 'terrain' };
-    return { amt: 0, from: null };
+    const empty = { amt: 0, from: null, parts: [] };
+    if (!s.rules.resources || !s.rules.city || !p || !s.players[p]) return empty;
+    const re = resourceEffects(s, p);
+    if (!re.rarePierceReady || !re.rarePiercePower) return empty;
+    let rem = re.rarePiercePower;
+    const parts = [];
+    const allowFort = re.rarePiercePower >= 2;
+    const steel = Math.min(rem, def.steelDef || 0);
+    if (steel > 0) { rem -= steel; parts.push(`钢铁${steel}`); }
+    const terr = Math.min(rem, def.terrain || 0);
+    if (terr > 0) { rem -= terr; parts.push(`地形${terr}`); }
+    if (allowFort && rem > 0) {
+      const bar = Math.min(rem, def.barrier || 0);
+      if (bar > 0) { rem -= bar; parts.push(`屏障${bar}`); }
+    }
+    if (allowFort && rem > 0) {
+      const lvl = Math.min(rem, def.level || 0);
+      if (lvl > 0) { rem -= lvl; parts.push(`工事${lvl}`); }
+    }
+    const amt = re.rarePiercePower - rem;
+    if (!amt) return empty;
+    const from = steel > 0 ? 'steel' : terr > 0 ? 'terrain' : parts[0].startsWith('屏障') ? 'barrier' : 'level';
+    return { amt, from, parts };
   }
   /** V2.9：工业中心战时缴获冷却状态 */
   function industryLootReady(s, id) {
@@ -853,7 +881,7 @@
     const d = defensePower(s, id, kn.level);
     const rp = rarePierceFor(s, p, id, d);
     const finalDef = Math.max(0, d.total - rp.amt);
-    return { atk: a.total, def: finalDef, atkSupport: a.support, atkNaval: a.naval || 0, atkRail: a.rail || 0, atkSiege: a.siege || 0, atkSiegeResisted: a.siegeResisted || 0, atkSupplySiege: a.supplySiegeBonus || 0, steelDef: d.steelDef || 0, rarePierce: rp.amt, rarePierceFrom: rp.from, defSupport: d.support, defNaval: d.naval || 0, defRail: d.rail || 0, defIsolated: !!d.isolated, defPersistent: !!d.persistent, defIsolationPenalty: d.isolatedPenalty || 0, defPersistentPenalty: d.persistentPenalty || 0, sea: !!a.sea, surround: a.surround || 0, siege: a.siege, terrain: d.terrain, barrier: d.barrier || 0, level: kn.level, exact: !!kn.exact, autoReveal: !!kn.autoReveal, win: a.total > finalDef };
+    return { atk: a.total, def: finalDef, atkSupport: a.support, atkNaval: a.naval || 0, atkRail: a.rail || 0, atkSiege: a.siege || 0, atkSiegeResisted: a.siegeResisted || 0, atkSupplySiege: a.supplySiegeBonus || 0, steelDef: d.steelDef || 0, rarePierce: rp.amt, rarePierceFrom: rp.from, rarePierceParts: rp.parts || [], defSupport: d.support, defNaval: d.naval || 0, defRail: d.rail || 0, defIsolated: !!d.isolated, defPersistent: !!d.persistent, defIsolationPenalty: d.isolatedPenalty || 0, defPersistentPenalty: d.persistentPenalty || 0, sea: !!a.sea, surround: a.surround || 0, siege: a.siege, terrain: d.terrain, barrier: d.barrier || 0, level: kn.level, exact: !!kn.exact, autoReveal: !!kn.autoReveal, win: a.total > finalDef };
   }
 
   // ------------------------------------------------------------------ 首都选择
@@ -1117,9 +1145,9 @@
       const railDecisive = !!(atk.rail || def.rail) && (winNoRail !== win);
       if (railDecisive) st.railDecisive++;
       if (atk.siegeResisted) st.industrySiegeResisted++;
-      res.battle = { atk: atk.total, def: finalDef, atkSupport: atk.support, atkRail: atk.rail || 0, atkNaval: atk.naval || 0, surround: atk.surround || 0, siege: atk.siege, supplySiege: atk.supplySiegeBonus || 0, siegeResisted: atk.siegeResisted || 0, rarePierce: rp.amt, rarePierceFrom: rp.from, defSupport: def.support, defRail: def.rail || 0, defNaval: def.naval || 0, terrain: def.terrain, level: def.level, isolated: !!def.isolated, persistent: !!def.persistent, isolationPenalty: def.isolatedPenalty || 0, persistentPenalty: def.persistentPenalty || 0, win, railDecisive };
+      res.battle = { atk: atk.total, def: finalDef, atkSupport: atk.support, atkRail: atk.rail || 0, atkNaval: atk.naval || 0, surround: atk.surround || 0, siege: atk.siege, supplySiege: atk.supplySiegeBonus || 0, siegeResisted: atk.siegeResisted || 0, rarePierce: rp.amt, rarePierceFrom: rp.from, rarePierceParts: rp.parts || [], defSupport: def.support, defRail: def.rail || 0, defNaval: def.naval || 0, terrain: def.terrain, level: def.level, isolated: !!def.isolated, persistent: !!def.persistent, isolationPenalty: def.isolatedPenalty || 0, persistentPenalty: def.persistentPenalty || 0, win, railDecisive };
       s.players[p].seen[id] = { level: s.level[id], round: s.round };
-      const rpTxt = rp.amt ? ` - 💎稀土破甲 ${rp.amt}（${rp.from === 'steel' ? '钢铁' : '地形'}）` : '';
+      const rpTxt = rp.amt ? ` - 💎稀土破甲 ${rp.amt}（${rp.parts.join('、')}）` : '';
       const detail = s.rules.city
         ? (s.rules.cityDefenseLayers
           ? `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.rail ? '（含铁路 '+atk.rail+'）' : ''}${atk.naval ? '（含海运 '+atk.naval+'）' : ''}${atk.surround ? '+包围' + atk.surround : ''}${atk.baseSiege ? '+围攻' + atk.baseSiege : ''}${atk.supplySiegeBonus ? '+孤立围攻' + atk.supplySiegeBonus : ''}${atk.siegeResisted ? '（工业抵抗 '+atk.siegeResisted+'）' : ''}） vs 防御 ${finalDef}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level}${def.steelDef ? ' + ⚙钢铁 ' + def.steelDef : ''} + 支援 ${def.support}${def.mobilized ? ' + 动员 ' + def.mobilized : ''}${def.isolatedPenalty ? ' - 补给中断 ' + def.isolatedPenalty : ''}${def.persistentPenalty ? ' - 持续孤立 ' + def.persistentPenalty : ''}${rpTxt}）`
@@ -1282,6 +1310,10 @@
           const ml = marketLinkInfo(s, p);
           s.stats[p].marketPairRounds += ml.pairs;
           if (ml.score) pl.s3 += ml.score;
+        }
+        if (s.rules.resources) {
+          const re = resourceEffects(s, p);
+          if (re.rareScoreBonus) pl.s3 += re.rareScoreBonus;
         }
         continue;
       }

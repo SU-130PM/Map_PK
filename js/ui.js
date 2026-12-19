@@ -515,7 +515,7 @@
         ['energy', `产销配对上限 +${re.energyPairBonus}，工业化 −${re.energyIndustryDiscount} 金`],
         ['steel', `带工事/要塞城市防守 +${re.steelDefense}，工事/要塞/抢修 −${re.steelBuildDiscount} 金`],
         ['grain', `扩张涨价步长 ${re.grainExpandScale}${re.grainShield ? '，断补给首回合免孤立惩罚' : ''}`],
-        ['rare', `相邻补给城的敌城自动显露防御，且每回合 1 次进攻无视 1 点钢铁/地形防御${re.rare ? (re.rarePierceReady ? '（破甲就绪）' : '（本回合已用）') : ''}`],
+        ['rare', re.rare ? `破雾 ${re.rareRevealRange} 跳，破甲 ${re.rarePiercePower} 点${re.rareScoreBonus ? '，每回合 +1 战略分' : ''}（${re.rarePierceReady ? '破甲就绪' : '本回合已用'}）` : '1 座破雾 1 跳+破甲 1 点（钢铁/地形）；2 座破甲 2 点（可破屏障/工事）；3 座+扩为 2 跳破雾且每回合 +1 战略分'],
       ].map(([k, desc]) => {
         const cnt = ri[k];
         const names = ri.active[k].map((id) => RMAP[id].short).join('、');
@@ -756,7 +756,7 @@
       const pv = E.preview(G, p, id, openInfo());
       const ls = E.industryLootReady(G, id);
       const lootHint = ls ? (ls.ready ? `｜攻占可缴获 +${G.rules.industryLootGold} 金（扣敌最多 ${G.rules.industryLootSteal} 金）` : `｜缴获冷却中（剩 ${ls.cooldownLeft} 回合）`) : '';
-      d = (G.rules.city ? `攻击 ${pv.atk}（基础 ${G.rules.cityAtkBase} + 交通支援 ${pv.atkSupport}${pv.atkRail ? '（含铁路 ' + pv.atkRail + '）' : ''}${pv.atkNaval ? '（含海运 ' + pv.atkNaval + '）' : ''}${pv.surround ? '+包围' + pv.surround : ''}${pv.siege ? '+围攻' + pv.siege : ''}） vs 防御 ${pv.def}（基础 ${G.rules.cityDefBase} + 天然 ${pv.terrain}${pv.barrier ? ' + 屏障 ' + pv.barrier : ''} + 工事 ${pv.level}${pv.steelDef ? ' + ⚙钢铁 ' + pv.steelDef : ''} + 支援 ${pv.defSupport}${pv.defRail ? '（含铁路 ' + pv.defRail + '）' : ''}${pv.defNaval ? '（含海运 ' + pv.defNaval + '）' : ''}${pv.rarePierce ? ' - 💎稀土破甲 ' + pv.rarePierce + '（' + (pv.rarePierceFrom === 'steel' ? '钢铁' : '地形') + '）' : ''}${G.rules.cityDefBonusCap < 6 ? '，加成上限 +' + G.rules.cityDefBonusCap : ''}）${pv.autoReveal ? '（💎稀土透视）' : pv.exact ? '' : '（估算）'} → ${pv.win ? '预计成功' : '预计失败'}` : `攻击 ${pv.atk}（支援 ${pv.atkSupport}${pv.siege ? '+围攻' : ''}） vs 防御 ${pv.def}${pv.exact ? '' : '（估算，等级按已知情报）'} → ${pv.win ? '预计成功' : '预计失败'}`) + lootHint;
+      d = (G.rules.city ? `攻击 ${pv.atk}（基础 ${G.rules.cityAtkBase} + 交通支援 ${pv.atkSupport}${pv.atkRail ? '（含铁路 ' + pv.atkRail + '）' : ''}${pv.atkNaval ? '（含海运 ' + pv.atkNaval + '）' : ''}${pv.surround ? '+包围' + pv.surround : ''}${pv.siege ? '+围攻' + pv.siege : ''}） vs 防御 ${pv.def}（基础 ${G.rules.cityDefBase} + 天然 ${pv.terrain}${pv.barrier ? ' + 屏障 ' + pv.barrier : ''} + 工事 ${pv.level}${pv.steelDef ? ' + ⚙钢铁 ' + pv.steelDef : ''} + 支援 ${pv.defSupport}${pv.defRail ? '（含铁路 ' + pv.defRail + '）' : ''}${pv.defNaval ? '（含海运 ' + pv.defNaval + '）' : ''}${pv.rarePierce ? ' - 💎稀土破甲 ' + pv.rarePierce + '（' + (pv.rarePierceParts && pv.rarePierceParts.length ? pv.rarePierceParts.join('、') : (pv.rarePierceFrom === 'steel' ? '钢铁' : '地形')) + '）' : ''}${G.rules.cityDefBonusCap < 6 ? '，加成上限 +' + G.rules.cityDefBonusCap : ''}）${pv.autoReveal ? '（💎稀土透视）' : pv.exact ? '' : '（估算）'} → ${pv.win ? '预计成功' : '预计失败'}` : `攻击 ${pv.atk}（支援 ${pv.atkSupport}${pv.siege ? '+围攻' : ''}） vs 防御 ${pv.def}${pv.exact ? '' : '（估算，等级按已知情报）'} → ${pv.win ? '预计成功' : '预计失败'}`) + lootHint;
       cls = pv.win ? 'good' : '';
     }
     const label = type === 'transport' && G.rules.rail ? '铁路站点/枢纽' : ACT_NAME[type];
@@ -1445,7 +1445,7 @@
       <li><b>⚡ 能源</b>（大同/鄂尔多斯/榆林/大庆/克拉玛依/东营/六盘水/淮南/哈密/酒泉）：1 座时产销配对上限 <b>+1</b>、工业化 <b>−2 金</b>；2 座 <b>+2 / −2</b>；3 座 <b>+2 / −3</b>；4 座以上维持最高档。</li>
       <li><b>⚙ 钢铁</b>（鞍山/唐山/韶关/攀枝花/黄石/马鞍山/邯郸/本溪）：1 座时带工事/要塞城市<b>防守 +1</b>；2 座再获得工事/要塞/抢修 <b>−1 金</b>；3 座以上 <b>−2 金</b>；4 座以上维持最高档。</li>
       <li><b>🌾 粮仓</b>（佳木斯/齐齐哈尔/周口/南阳/常德/九江/成都/潍坊/银川）：1 座扩张涨价步长 <b>14</b>、断补给首回合免孤立惩罚；2 座步长 <b>15</b>；3 座以上步长 <b>16</b>；4 座以上维持最高档。持续孤立额外缓冲暂不加入。</li>
-      <li><b>💎 稀土</b>（包头/金昌/白银/海西/巴州/阿勒泰/赣州/凉山/郴州）：1 座以上即点亮，己方正常补给城<b>相邻的敌城自动显露防御等级</b>（免侦察）；且每完整回合<b>限 1 次</b>，进攻时可<b>无视 1 点⚙钢铁防御或天然地形防御</b>（优先抵消钢铁）。</li>
+      <li><b>💎 稀土</b>（包头/金昌/白银/海西/巴州/阿勒泰/赣州/凉山/郴州）：1 座时相邻补给城的敌城<b>1 跳破雾</b>（自动显露防御等级）且进攻<b>破甲 1 点</b>（优先抵消⚙钢铁防，其次地形防）；2 座时破甲升至 <b>2 点</b>（扩展至屏障与工事）；3 座以上扩为 <b>2 跳破雾</b>且每回合结算额外 <b>+1 战略分</b>（4 座以上维持最高档）。</li>
       <li><b>攻防调平</b>：V3.0 将攻击与防御基础值调平为 <b>4 vs 4</b>，并取消后手首回合额外 AP，使正面单挑守方占优，进攻需靠包围、围攻或断补给破防。</li>
     </ul>
 
