@@ -28,6 +28,10 @@
         <pattern id="hatch-red" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f0a3a5"/><rect width="2.6" height="6" fill="#b3262c"/></pattern>
         <pattern id="hatch-blue" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#a9c6ff"/><rect width="2.6" height="6" fill="#1f56b8"/></pattern>
         <pattern id="hatch-green" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#9be7bd"/><rect width="2.6" height="6" fill="#047a33"/></pattern>
+        <pattern id="hatch-gold" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f7e2a4"/><rect width="2.6" height="6" fill="#9c7915"/></pattern>
+        <pattern id="hatch-brown" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#cfa689"/><rect width="2.6" height="6" fill="#623418"/></pattern>
+        <pattern id="hatch-purple" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#ef99ff"/><rect width="2.6" height="6" fill="#88009e"/></pattern>
+        <pattern id="hatch-cyan" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#9efcf4"/><rect width="2.6" height="6" fill="#008f83"/></pattern>
         <pattern id="hatch-off" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#aeb4ba"/><rect width="1.2" height="6" fill="#8b9299"/></pattern>
       </defs>
       <g id="viewport">
@@ -100,6 +104,14 @@
           <option value="pve3">1PVSAIVSAI</option>
           <option value="pvp3-2h">1PVS2PVSAI</option>
           <option value="eve3">AIVSAIVSAI</option>
+          <option value="pve4">1PVSAIVSAIVSAI</option>
+          <option value="eve4">AIVSAIVSAIVSAI</option>
+          <option value="pve5">1PVSAIVSAIVSAIVSAI</option>
+          <option value="eve5">AIVSAIVSAIVSAIVSAI</option>
+          <option value="pve6">1PVSAIVSAIVSAIVSAIVSAI</option>
+          <option value="eve6">AIVSAIVSAIVSAIVSAIVSAI</option>
+          <option value="pve7">1PVSAIVSAIVSAIVSAIVSAIVSAI</option>
+          <option value="eve7">AIVSAIVSAIVSAIVSAIVSAIVSAI</option>
         </select>
         <div id="modeDesc" class="hint"></div>
       </label>
@@ -120,7 +132,7 @@
         <div class="hint">只影响回合上限；60% 领土、领先 25 分保持 3 回合仍会提前结束。</div>
       </label>
       <label>先后手
-        <select id="optFirst"><option value="random">随机</option><option value="red">红方先手</option><option value="blue">蓝方先手</option><option value="green">绿方先手</option></select>
+        <select id="optFirst"><option value="random">随机</option><option value="red">红方先手</option><option value="blue">蓝方先手</option><option value="green">绿方先手</option><option value="gold">黄方先手</option><option value="brown">棕方先手</option><option value="purple">紫方先手</option><option value="cyan">青方先手</option></select>
       </label>
       <label class="check"><input type="checkbox" id="optSea" checked> 开启跨海渡口（跨海 13 条：湛江–海口、宁波/上海–舟山、大连–烟台、上海–宁波、威海/天津–大连、北海–海口、深圳–珠海、三亚–三沙、青岛–连云港、大连–连云港、青岛–上海）</label>
       <label class="check"><input type="checkbox" id="optSar" checked> 纳入港澳台（香港、澳门、台湾 22 县市；自动接入 9 条港澳台渡口）</label>

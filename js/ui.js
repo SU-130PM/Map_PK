@@ -13,6 +13,11 @@
     deadline: null, room: null, active: false, intentionalClose: false,
     reconnectTimer: null, pingTimer: null, rtt: null, status: '', saved: null, graphKey: '',
   };
+  const ALL_PLAYERS = ['red', 'blue', 'green', 'gold', 'brown', 'purple', 'cyan'];
+  const MODE_COUNT = { pvp3: 3, pve3: 3, 'pvp3-2h': 3, eve3: 3, pve4: 4, eve4: 4, pve5: 5, eve5: 5, pve6: 6, eve6: 6, pve7: 7, eve7: 7 };
+  const modePlayers = (mode) => ALL_PLAYERS.slice(0, MODE_COUNT[mode] || 2);
+  const isEveMode = (mode) => mode === 'eve' || /^eve[3-7]$/.test(mode || '');
+  const isAiMode = (mode) => mode === 'pve-red' || mode === 'pvp3-2h' || /^pve[3-7]$/.test(mode || '') || isEveMode(mode);
   /** 1P VS 2P / 3P / 在线模式：信息全公开 */
   const openInfo = () => !!cfg && (cfg.mode === 'pvp-open' || cfg.mode === 'pvp3' || cfg.mode === 'pvp3-2h' || cfg.mode === 'online');
   let view = { k: 1, x: 0, y: 0 };
@@ -155,7 +160,7 @@
   // ------------------------------------------------------------------ 视角 / 信息可见性
   function viewer() {
     if (!G) return null;
-    if (G.phase === 'over' || cfg.mode === 'eve' || cfg.mode === 'eve3' || openInfo()) return null;    return 'red';
+    if (G.phase === 'over' || isEveMode(cfg.mode) || openInfo()) return null;    return 'red';
   }
   const humanTurn = () => G && (G.phase === 'pick' || G.phase === 'playing') && ctrl[G.current] === 'human' && (!online.active || G.current === online.you);
   function ownerLabel(id) { const o = G && G.owner[id]; return o ? onlineLabel(o) + (G.players[o].capital === id ? '首都' : '') : '中立'; }
@@ -238,7 +243,7 @@
       card.classList.toggle('active', sel === sid);
       const o = G && G.owner[sid];
       const cap = !!(o && G.players[o].capital === sid);
-      card.classList.toggle('o-red', o === 'red'); card.classList.toggle('o-blue', o === 'blue'); card.classList.toggle('o-green', o === 'green');
+      for (const pl of ALL_PLAYERS) card.classList.toggle('o-' + pl, o === pl);
       card.classList.toggle('capital', cap);
       const ownerEl = $('#sanshaOwner');
       if (ownerEl) { ownerEl.textContent = o ? onlineNick(o) + (cap ? ' ★' : '') : '中立'; ownerEl.className = 'sansha-owner' + (o ? ' ' + o : ''); }
@@ -490,7 +495,7 @@
     const tb = $('#turnBox');
     if (G.phase === 'over') { tb.className = 'turnbox'; tb.textContent = '对局结束'; return; }
     tb.className = 'turnbox ' + G.current;
-    const role = G.current === G.first ? '先手' : (G.order.length > 2 ? (G.current === G.last ? '末位' : '中间') : '后手');
+    const role = G.current === G.first ? '先手' : (G.order.length > 2 ? (G.current === G.last ? '末位' : `第${G.order.indexOf(G.current) + 1}位`) : '后手');
     tb.textContent = `${onlineNick(G.current)}${`（${role}）`}${ctrl[G.current] === 'ai' ? ' · AI' : ''}`;
   }
   function pips(n, total, bonusFrom) {
@@ -506,7 +511,7 @@
       const cap = pl.capital ? RMAP[pl.capital].short : '—';
       const active = G.phase !== 'over' && G.current === p;
       const apTotal = Math.max(G.rules.ap, pl.ap);
-      const role = G.first === p ? '先手' : (G.order.length > 2 ? (G.last === p ? '末位' : '中间') : '后手');
+      const role = G.first === p ? '先手' : (G.order.length > 2 ? (G.last === p ? '末位' : `第${G.order.indexOf(p) + 1}位`) : '后手');
       const ci = G.rules.city && G.phase !== 'pick' ? E.cityIncome(G, p) : null;
       const ml = G.rules.marketLink && G.phase !== 'pick' ? E.marketLinkInfo(G, p) : null;
       const ri = G.rules.resources && G.phase !== 'pick' ? E.resourceInfo(G, p) : null;
@@ -866,11 +871,11 @@
     }
     if (G.phase !== 'playing') return;
     if (G.mustChoose === p) { const id = AIx.relocateCapital(G, p); E.chooseCapital(G, p, id); render(); return tick(); }
-    const a = AIx.chooseAction(G, p, undefined, cfg.aiDifficulty || 'low', openInfo() || cfg.mode === 'eve' || cfg.mode === 'eve3');
+    const a = AIx.chooseAction(G, p, undefined, cfg.aiDifficulty || 'low', openInfo() || isEveMode(cfg.mode));
     if (a.type === 'end') { finishPhase(p); return; }
     const r = E.perform(G, p, a);
     if (!r.ok) { finishPhase(p); return; }
-    if (cfg.mode === 'eve' || cfg.mode === 'eve3' || viewerSeesAction(p, a)) reportResult(p, r);
+    if (isEveMode(cfg.mode) || viewerSeesAction(p, a)) reportResult(p, r);
     render();
     if (G.phase === 'over') return showGameOver();
     if (r.autoEnd) { aiTimer = setTimeout(() => finishPhase(p), 650); return; }
@@ -946,7 +951,7 @@
   // ------------------------------------------------------------------ 本地自动存档 / 恢复
   const SAVE_KEY = 'shanyu.local.save.v1';
   function saveLocalGame() {
-    if (!G || !cfg || online.active || cfg.mode === 'eve' || cfg.mode === 'eve3') return;
+    if (!G || !cfg || online.active || isEveMode(cfg.mode)) return;
     if (G.phase === 'over') { clearLocalGame(); return; }
     try {
       const snap = Object.assign({}, G);
@@ -1002,6 +1007,14 @@
     'pve3': '你执红方，对抗蓝、绿两个 AI；敌方防御等级隐藏，需要侦察。',
     'pvp3-2h': '红、蓝两名玩家与绿方 AI 进行三方混战；信息全公开，侦察不可用。',
     'eve3': '红、蓝、绿三个 AI 自动混战，适合观战或平衡测试。',
+    'pve4': '你执红方，对抗蓝、绿、黄三个 AI（第 4 方 #EBC14E）；敌方防御等级隐藏，需要侦察。',
+    'eve4': '红、蓝、绿、黄四个 AI 自动混战，适合观战或平衡测试。',
+    'pve5': '你执红方，对抗蓝、绿、黄、棕四个 AI（第 5 方 #96562D）；敌方防御等级隐藏，需要侦察。',
+    'eve5': '红、蓝、绿、黄、棕五个 AI 自动混战，适合观战或平衡测试。',
+    'pve6': '你执红方，对抗蓝、绿、黄、棕、紫五个 AI（第 6 方 #dc00ff）；敌方防御等级隐藏，需要侦察。',
+    'eve6': '红、蓝、绿、黄、棕、紫六个 AI 自动混战，适合观战或平衡测试。',
+    'pve7': '你执红方，对抗蓝、绿、黄、棕、紫、青六个 AI（第 7 方 #00ffe9）；敌方防御等级隐藏，需要侦察。',
+    'eve7': '红、蓝、绿、黄、棕、紫、青七个 AI 自动混战，适合观战或平衡测试。',
     'eve': '两位 AI 自动对战，双方信息全公开，适合观战或测试。',
   };
   function updateDifficultyHint() {
@@ -1020,28 +1033,28 @@
     const mode = $('#optMode').value;
     $('#modeDesc').textContent = MODE_DESC[mode] || '';
     updateMatchHint();
-    const three = ['pvp3', 'pve3', 'pvp3-2h', 'eve3'].includes(mode);
-    const aiMode = ['pve-red', 'pve3', 'pvp3-2h', 'eve3', 'eve'].includes(mode);
+    const players = modePlayers(mode);
+    const aiMode = isAiMode(mode);
     $('#aiDifficultyWrap').classList.toggle('hidden', !aiMode);
     updateDifficultyHint();
     const first = $('#optFirst');
-    for (const o of first.options) o.hidden = !three && o.value === 'green';
-    const gOpt = $('#optFirst option[value="green"]');
-    if (gOpt) gOpt.disabled = !three;
-    if (!three && $('#optFirst').value === 'green') $('#optFirst').value = 'random';
+    for (const o of first.options) {
+      if (o.value === 'random') continue;
+      const allow = players.includes(o.value);
+      o.hidden = !allow;
+      o.disabled = !allow;
+    }
+    if (first.value !== 'random' && !players.includes(first.value)) first.value = 'random';
   }
   function startGame() {
     clearTimeout(aiTimer);
     cfg = { mode: $('#optMode').value, matchType: $('#optMatchType').value, preset: $('#optPreset').value, rounds: +$('#optRounds').value, first: $('#optFirst').value, sea: $('#optSea').checked, sar: $('#optSar').checked, aiDifficulty: $('#optAiDifficulty').value };
-    const three = ['pvp3', 'pve3', 'pvp3-2h', 'eve3'].includes(cfg.mode);
-    const players = three ? ['red', 'blue', 'green'] : ['red', 'blue'];
-    if (cfg.mode === 'pvp3') ctrl = { red: 'human', blue: 'human', green: 'human' };
-    else if (cfg.mode === 'pvp3-2h') ctrl = { red: 'human', blue: 'human', green: 'ai' };
-    else if (cfg.mode === 'pve3') ctrl = { red: 'human', blue: 'ai', green: 'ai' };
-    else if (cfg.mode === 'eve3') ctrl = { red: 'ai', blue: 'ai', green: 'ai' };
-    else if (cfg.mode === 'pvp-open') ctrl = { red: 'human', blue: 'human' };
-    else if (cfg.mode === 'eve') ctrl = { red: 'ai', blue: 'ai' };
-    else ctrl = { red: 'human', blue: 'ai' };
+    const players = modePlayers(cfg.mode);
+    ctrl = {};
+    for (const pl of players) ctrl[pl] = 'ai';
+    if (cfg.mode === 'pvp-open' || cfg.mode === 'pvp3') for (const pl of players) ctrl[pl] = 'human';
+    else if (cfg.mode === 'pvp3-2h') { ctrl.red = 'human'; ctrl.blue = 'human'; }
+    else if (cfg.mode === 'pve-red' || /^pve[3-7]$/.test(cfg.mode)) ctrl.red = 'human';
     graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
     const rules = E.makeRules(cfg.preset);
     if (cfg.matchType === 'frenzy') Object.assign(rules, E.FRENZY_RULES);
@@ -1204,8 +1217,8 @@
   function onlineLabel(p) { return online.active ? escapeHtml(onlineNick(p)) : PN[p]; }
   function onlineLogText(text) {
     if (!online.active) return text;
-    const names = { 红方: onlineNick('red'), 蓝方: onlineNick('blue'), 绿方: onlineNick('green') };
-    return String(text).replace(/红方|蓝方|绿方/g, (m) => names[m] || m);
+    const names = { 红方: onlineNick('red'), 蓝方: onlineNick('blue'), 绿方: onlineNick('green'), 黄方: onlineNick('gold'), 棕方: onlineNick('brown'), 紫方: onlineNick('purple'), 青方: onlineNick('cyan') };
+    return String(text).replace(/红方|蓝方|绿方|黄方|棕方|紫方|青方/g, (m) => names[m] || m);
   }
   function fillOnlinePresets() {
     const sel = $('#onlinePreset'); if (!sel) return;
