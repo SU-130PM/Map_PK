@@ -888,8 +888,25 @@
     clearLocalGame();
     const w = G.winner;
     $('#goTitle').innerHTML = w === 'draw' ? '平局' : `<span class="win-${w}">${onlineLabel(w)}获胜</span>`;
-    const rows = G.order.map((p) => { const s = E.scoreParts(G, p); return `<tr><td class="win-${p}">${onlineLabel(p)}</td><td>${s.s1}</td><td>${s.s2}</td><td>${s.s3}</td><td><b>${s.total}</b></td><td>${G.players[p].gold}</td></tr>`; }).join('');
-    $('#goBody').innerHTML = `<p class="hint">${escapeHtml(onlineLogText(G.reason))}</p><table class="go-table"><tr><th></th><th>领土</th><th>区域</th><th>战略</th><th>总分</th><th>金币</th></tr>${rows}</table>`;
+    const ranked = Object.keys(G.players).map((p) => ({
+      p,
+      s: E.scoreParts(G, p),
+      prov: (G.players[p].controlled || []).length,
+      gold: G.players[p].gold || 0,
+      out: !!G.players[p].out,
+    })).sort((a, b) => (a.out - b.out)
+      || (b.s.total - a.s.total)
+      || (b.s.s1 - a.s.s1)
+      || (b.prov - a.prov)
+      || (b.gold - a.gold));
+    let lastKey = '', rank = 0;
+    const rows = ranked.map((x, i) => {
+      const key = `${x.out}|${x.s.total}|${x.s.s1}|${x.prov}|${x.gold}`;
+      if (key !== lastKey) { rank = i + 1; lastKey = key; }
+      const name = onlineLabel(x.p) + (x.out ? '（出局）' : '');
+      return `<tr><td><b>#${rank}</b></td><td class="win-${x.p}">${name}</td><td>${x.s.s1}</td><td>${x.s.s2}</td><td>${x.s.s3}</td><td><b>${x.s.total}</b></td><td>${x.gold}</td></tr>`;
+    }).join('');
+    $('#goBody').innerHTML = `<p class="hint">${escapeHtml(onlineLogText(G.reason))}</p><table class="go-table"><tr><th>排名</th><th>阵营</th><th>领土</th><th>区域</th><th>战略</th><th>总分</th><th>金币</th></tr>${rows}</table>`;
     $('#gameover').classList.remove('hidden');
     render();
   }
