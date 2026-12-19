@@ -45,7 +45,7 @@
     cityDefenseLayers: false, fortUpgrade: false, mobilize: false, industrySiege: false,
     industryBaseCost: 5, railRepairCost: { ap: 1, gold: 2 }, mobilizeCost: 4,
     isolatedDefensePenalty: 0, isolationKeepsFort: false, persistentIsolation: false,
-    isolatedPersistentPenalty: 0, supplySiege: false, siegeBonusCap: 3,
+    isolatedPersistentPenalty: 0, isolationLatePenalty: 0, isolationLateFrom: 5, isolationCollapseRounds: 0, supplySiege: false, siegeBonusCap: 3,
     attackFree: false, attackOnce: false,
     frenzy: false, frenzyTaxFree: 25, frenzyTaxRate: 0.25, marketPairSoftFrom: 0, marketPairSoftGold: 1,
     frenzyRally: false, frenzyRallyBase: 8,
@@ -74,7 +74,7 @@
       citySurround: true, citySurroundMin: 3, citySurroundBonus: 1,
       attackFree: true, attackOnce: true,
       railExpand: true, railExpandDiscount: 2,
-      isolatedDefensePenalty: 1, isolationKeepsFort: true, persistentIsolation: true, isolatedPersistentPenalty: 1,
+      isolatedDefensePenalty: 1, isolationKeepsFort: true, persistentIsolation: true, isolatedPersistentPenalty: 1, isolationLatePenalty: 1, isolationLateFrom: 5, isolationCollapseRounds: 10,
       supplySiege: true, siegeBonusCap: 3,
       cityOutputCap: 6, cityIncomeCap: 12, goldCap: 25, startGold: 6,
       industryBaseCost: 6, railRepairCost: { ap: 1, gold: 3 }, mobilizeCost: 4,
@@ -89,7 +89,7 @@
       citySurround: true, citySurroundMin: 3, citySurroundBonus: 1,
       attackFree: true, attackOnce: true,
       railExpand: true, railExpandDiscount: 2,
-      isolatedDefensePenalty: 1, isolationKeepsFort: true, persistentIsolation: true, isolatedPersistentPenalty: 1,
+      isolatedDefensePenalty: 1, isolationKeepsFort: true, persistentIsolation: true, isolatedPersistentPenalty: 1, isolationLatePenalty: 1, isolationLateFrom: 5, isolationCollapseRounds: 10,
       supplySiege: true, siegeBonusCap: 3,
       provinceScoreCap: 2, regionScoreCap: 3,
       cityOutputCap: 6, cityIncomeCap: 12, goldCap: 25, startGold: 6,
@@ -104,7 +104,7 @@
       citySurround: true, citySurroundMin: 3, citySurroundBonus: 1,
       attackFree: true, attackOnce: true,
       railExpand: true, railExpandDiscount: 2,
-      isolatedDefensePenalty: 1, isolationKeepsFort: true, persistentIsolation: true, isolatedPersistentPenalty: 1,
+      isolatedDefensePenalty: 1, isolationKeepsFort: true, persistentIsolation: true, isolatedPersistentPenalty: 1, isolationLatePenalty: 1, isolationLateFrom: 5, isolationCollapseRounds: 10,
       supplySiege: true, siegeBonusCap: 3,
       cityOutputCap: 6, cityIncomeCap: 12, goldCap: 25, startGold: 6,
       industryBaseCost: 6, railRepairCost: { ap: 1, gold: 3 }, mobilizeCost: 4,
@@ -116,7 +116,7 @@
       citySurround: true, citySurroundMin: 3, citySurroundBonus: 1,
       attackFree: true, attackOnce: true,
       railExpand: true, railExpandDiscount: 2,
-      isolatedDefensePenalty: 1, isolationKeepsFort: true, persistentIsolation: true, isolatedPersistentPenalty: 1,
+      isolatedDefensePenalty: 1, isolationKeepsFort: true, persistentIsolation: true, isolatedPersistentPenalty: 1, isolationLatePenalty: 1, isolationLateFrom: 5, isolationCollapseRounds: 10,
       supplySiege: true, siegeBonusCap: 3,
       cityIncomeCap: 12, goldCap: 25, startGold: 6,
       industryBaseCost: 6, railRepairCost: { ap: 1, gold: 3 }, mobilizeCost: 4,
@@ -128,7 +128,7 @@
       citySurround: true, citySurroundMin: 3, citySurroundBonus: 1,
       attackFree: true, attackOnce: true,
       railExpand: true, railExpandDiscount: 2,
-      isolatedDefensePenalty: 1, isolationKeepsFort: true, persistentIsolation: true, isolatedPersistentPenalty: 1,
+      isolatedDefensePenalty: 1, isolationKeepsFort: true, persistentIsolation: true, isolatedPersistentPenalty: 1, isolationLatePenalty: 1, isolationLateFrom: 5, isolationCollapseRounds: 10,
       supplySiege: true, siegeBonusCap: 3,
       cityIncomeCap: 12, goldCap: 25, startGold: 6,
       industryBaseCost: 6, railRepairCost: { ap: 1, gold: 3 }, mobilizeCost: 4,
@@ -142,7 +142,7 @@
       railExpand: true, railExpandDiscount: 2,
       cityIncomeCap: 12, goldCap: 25, startGold: 6,
       industryBaseCost: 6, railRepairCost: { ap: 1, gold: 3 }, mobilizeCost: 4,
-      isolatedDefensePenalty: 1, isolationKeepsFort: true, persistentIsolation: true, isolatedPersistentPenalty: 1,
+      isolatedDefensePenalty: 1, isolationKeepsFort: true, persistentIsolation: true, isolatedPersistentPenalty: 1, isolationLatePenalty: 1, isolationLateFrom: 5, isolationCollapseRounds: 10,
       supplySiege: true, siegeBonusCap: 3,
       cityCost: { attack: { ap: 2, gold: 4 }, fort: { ap: 1, gold: 4 }, fortress: { ap: 2, gold: 8 }, commerce: { ap: 2, gold: 6 }, transport: { ap: 2, gold: 5 }, develop: { ap: 1, gold: 2 } },
     }) },
@@ -308,17 +308,26 @@
     const rec = s.isolatedSince && s.isolatedSince[id];
     return !!(rec && s.owner[id] === rec.player && !s.supplied[id] && s.round > rec.round);
   }
+  function isolationRounds(s, id) {
+    const rec = s.isolatedSince && s.isolatedSince[id];
+    if (!rec || s.owner[id] !== rec.player || s.supplied[id]) return 0;
+    return s.round - rec.round + 1;
+  }
   function supplyInfo(s, id) {
     const o = s.owner[id];
     const rec = s.isolatedSince && s.isolatedSince[id];
+    const rounds = isolationRounds(s, id);
     const seaNeighbor = !!(o && s.g.sea[id] && s.g.sea[id].some((n) => s.owner[n] === o && s.supplied[n]));
+    const latePenalty = !s.supplied[id] && rounds >= (s.rules.isolationLateFrom || 5) && s.rules.isolationLatePenalty ? s.rules.isolationLatePenalty : 0;
     return {
       owner: o,
       supplied: !!s.supplied[id],
       sinceRound: rec ? rec.round : null,
+      rounds,
       persistent: isPersistentIsolation(s, id),
       isolatedPenalty: !s.supplied[id] && s.rules.isolatedDefensePenalty ? s.rules.isolatedDefensePenalty : 0,
       persistentPenalty: isPersistentIsolation(s, id) && s.rules.isolatedPersistentPenalty ? s.rules.isolatedPersistentPenalty : 0,
+      latePenalty,
       seaNeighbor,
       capital: o ? s.players[o].capital : null,
     };
@@ -829,18 +838,20 @@
       const grainShield = !!(isolated && !persistent && s.rules.resources && o && resourceEffects(s, o).grainShield);
       const isoPenalty = isolated && s.rules.isolatedDefensePenalty && !grainShield ? s.rules.isolatedDefensePenalty : 0;
       const persistPenalty = persistent && s.rules.isolatedPersistentPenalty ? s.rules.isolatedPersistentPenalty : 0;
+      const isoRounds = isolationRounds(s, id);
+      const latePenalty = isolated && s.rules.isolationLatePenalty && isoRounds >= (s.rules.isolationLateFrom || 5) ? s.rules.isolationLatePenalty : 0;
       const db = o && !s.supplied[id] && !s.rules.isolationKeepsFort ? Math.max(0, level - 1) : level;
       const dt = naturalDef(s, id);
       const barrier = o && s.supplied[id] && hasTrait(s, id, 'barrier') ? 1 : 0;
       const steelDef = s.rules.resources && o && s.supplied[id] && db > 0 ? resourceEffects(s, o).steelDefense : 0;
       if (s.rules.cityDefenseLayers) {
         const mob = o && s.mobilized[id] && s.mobilized[id].player === o && s.mobilized[id].round === s.round ? 1 : 0;
-        const total = Math.max(0, s.rules.cityDefBase + dt + barrier + db + steelDef + sup + mob - isoPenalty - persistPenalty);
-        return { total, level: db, terrain: dt, barrier, steelDef, support: sup, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, bonus: total - s.rules.cityDefBase, mobilized: mob, isolated, persistent, isolatedPenalty: isoPenalty, persistentPenalty: persistPenalty };
+        const total = Math.max(0, s.rules.cityDefBase + dt + barrier + db + steelDef + sup + mob - isoPenalty - persistPenalty - latePenalty);
+        return { total, level: db, terrain: dt, barrier, steelDef, support: sup, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, bonus: total - s.rules.cityDefBase, mobilized: mob, isolated, persistent, isolatedRounds: isoRounds, isolatedPenalty: isoPenalty, persistentPenalty: persistPenalty, latePenalty };
       }
       const bonus = Math.max(0, Math.min(s.rules.cityDefBonusCap, dt + barrier + db + steelDef + sup));
-      const total = Math.max(0, s.rules.cityDefBase + bonus - isoPenalty - persistPenalty);
-      return { total, level: db, terrain: dt, barrier, steelDef, support: sup, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, bonus, isolated, persistent, isolatedPenalty: isoPenalty, persistentPenalty: persistPenalty };
+      const total = Math.max(0, s.rules.cityDefBase + bonus - isoPenalty - persistPenalty - latePenalty);
+      return { total, level: db, terrain: dt, barrier, steelDef, support: sup, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, bonus, isolated, persistent, isolatedRounds: isoRounds, isolatedPenalty: isoPenalty, persistentPenalty: persistPenalty, latePenalty };
     }
     const o = s.owner[id];
     const sup = o && s.supplied[id] ? supportCount(s, id, o) : 0;
@@ -881,7 +892,7 @@
     const d = defensePower(s, id, kn.level);
     const rp = rarePierceFor(s, p, id, d);
     const finalDef = Math.max(0, d.total - rp.amt);
-    return { atk: a.total, def: finalDef, atkSupport: a.support, atkNaval: a.naval || 0, atkRail: a.rail || 0, atkSiege: a.siege || 0, atkSiegeResisted: a.siegeResisted || 0, atkSupplySiege: a.supplySiegeBonus || 0, steelDef: d.steelDef || 0, rarePierce: rp.amt, rarePierceFrom: rp.from, rarePierceParts: rp.parts || [], defSupport: d.support, defNaval: d.naval || 0, defRail: d.rail || 0, defIsolated: !!d.isolated, defPersistent: !!d.persistent, defIsolationPenalty: d.isolatedPenalty || 0, defPersistentPenalty: d.persistentPenalty || 0, sea: !!a.sea, surround: a.surround || 0, siege: a.siege, terrain: d.terrain, barrier: d.barrier || 0, level: kn.level, exact: !!kn.exact, autoReveal: !!kn.autoReveal, win: a.total > finalDef };
+    return { atk: a.total, def: finalDef, atkSupport: a.support, atkNaval: a.naval || 0, atkRail: a.rail || 0, atkSiege: a.siege || 0, atkSiegeResisted: a.siegeResisted || 0, atkSupplySiege: a.supplySiegeBonus || 0, steelDef: d.steelDef || 0, rarePierce: rp.amt, rarePierceFrom: rp.from, rarePierceParts: rp.parts || [], defSupport: d.support, defNaval: d.naval || 0, defRail: d.rail || 0, defIsolated: !!d.isolated, defPersistent: !!d.persistent, defIsolationRounds: d.isolatedRounds || 0, defIsolationPenalty: d.isolatedPenalty || 0, defPersistentPenalty: d.persistentPenalty || 0, defLatePenalty: d.latePenalty || 0, sea: !!a.sea, surround: a.surround || 0, siege: a.siege, terrain: d.terrain, barrier: d.barrier || 0, level: kn.level, exact: !!kn.exact, autoReveal: !!kn.autoReveal, win: a.total > finalDef };
   }
 
   // ------------------------------------------------------------------ 首都选择
@@ -1145,12 +1156,12 @@
       const railDecisive = !!(atk.rail || def.rail) && (winNoRail !== win);
       if (railDecisive) st.railDecisive++;
       if (atk.siegeResisted) st.industrySiegeResisted++;
-      res.battle = { atk: atk.total, def: finalDef, atkSupport: atk.support, atkRail: atk.rail || 0, atkNaval: atk.naval || 0, surround: atk.surround || 0, siege: atk.siege, supplySiege: atk.supplySiegeBonus || 0, siegeResisted: atk.siegeResisted || 0, rarePierce: rp.amt, rarePierceFrom: rp.from, rarePierceParts: rp.parts || [], defSupport: def.support, defRail: def.rail || 0, defNaval: def.naval || 0, terrain: def.terrain, level: def.level, isolated: !!def.isolated, persistent: !!def.persistent, isolationPenalty: def.isolatedPenalty || 0, persistentPenalty: def.persistentPenalty || 0, win, railDecisive };
+      res.battle = { atk: atk.total, def: finalDef, atkSupport: atk.support, atkRail: atk.rail || 0, atkNaval: atk.naval || 0, surround: atk.surround || 0, siege: atk.siege, supplySiege: atk.supplySiegeBonus || 0, siegeResisted: atk.siegeResisted || 0, rarePierce: rp.amt, rarePierceFrom: rp.from, rarePierceParts: rp.parts || [], defSupport: def.support, defRail: def.rail || 0, defNaval: def.naval || 0, terrain: def.terrain, level: def.level, isolated: !!def.isolated, persistent: !!def.persistent, isolationRounds: def.isolatedRounds || 0, isolationPenalty: def.isolatedPenalty || 0, persistentPenalty: def.persistentPenalty || 0, latePenalty: def.latePenalty || 0, win, railDecisive };
       s.players[p].seen[id] = { level: s.level[id], round: s.round };
       const rpTxt = rp.amt ? ` - 💎稀土破甲 ${rp.amt}（${rp.parts.join('、')}）` : '';
       const detail = s.rules.city
         ? (s.rules.cityDefenseLayers
-          ? `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.rail ? '（含铁路 '+atk.rail+'）' : ''}${atk.naval ? '（含海运 '+atk.naval+'）' : ''}${atk.surround ? '+包围' + atk.surround : ''}${atk.baseSiege ? '+围攻' + atk.baseSiege : ''}${atk.supplySiegeBonus ? '+孤立围攻' + atk.supplySiegeBonus : ''}${atk.siegeResisted ? '（工业抵抗 '+atk.siegeResisted+'）' : ''}） vs 防御 ${finalDef}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level}${def.steelDef ? ' + ⚙钢铁 ' + def.steelDef : ''} + 支援 ${def.support}${def.mobilized ? ' + 动员 ' + def.mobilized : ''}${def.isolatedPenalty ? ' - 补给中断 ' + def.isolatedPenalty : ''}${def.persistentPenalty ? ' - 持续孤立 ' + def.persistentPenalty : ''}${rpTxt}）`
+          ? `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.rail ? '（含铁路 '+atk.rail+'）' : ''}${atk.naval ? '（含海运 '+atk.naval+'）' : ''}${atk.surround ? '+包围' + atk.surround : ''}${atk.baseSiege ? '+围攻' + atk.baseSiege : ''}${atk.supplySiegeBonus ? '+孤立围攻' + atk.supplySiegeBonus : ''}${atk.siegeResisted ? '（工业抵抗 '+atk.siegeResisted+'）' : ''}） vs 防御 ${finalDef}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level}${def.steelDef ? ' + ⚙钢铁 ' + def.steelDef : ''} + 支援 ${def.support}${def.mobilized ? ' + 动员 ' + def.mobilized : ''}${def.isolatedPenalty ? ' - 补给中断 ' + def.isolatedPenalty : ''}${def.persistentPenalty ? ' - 持续孤立 ' + def.persistentPenalty : ''}${def.latePenalty ? ' - 长期孤立 ' + def.latePenalty : ''}${rpTxt}）`
           : `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.rail ? '（含铁路 '+atk.rail+'）' : ''}${atk.naval ? '（含海运 '+atk.naval+'）' : ''}${atk.surround ? '+包围' + atk.surround : ''}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${finalDef}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level}${def.steelDef ? ' + ⚙钢铁 ' + def.steelDef : ''} + 支援 ${def.support}${def.rail ? '（含铁路 '+def.rail+'）' : ''}${def.naval ? '（含海运 '+def.naval+'）' : ''}${s.rules.cityDefBonusCap < 6 ? '，加成上限 +' + s.rules.cityDefBonusCap : ''}${rpTxt}）`)
         : `攻击 ${atk.total}（基础${s.rules.baseAtk}+支援${atk.support}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${finalDef}（基础${s.rules.baseDef}+等级${def.level}+地形${def.terrain}+支援${def.support}）`;
       if (win) {
@@ -1324,8 +1335,9 @@
       pl.gold = Math.min(s.rules.goldCap, pl.gold + income);
       pl.s2 += pl.controlled.length * s.rules.provinceScore;
     }
+    resolveIsolationCollapse(s);
     addLog(s, `第 ${s.round} 回合结算：` + s.order.map((p) => `${PNAME[p]} +${s.players[p].income} 金币（控制 ${s.players[p].controlled.length} 省）`).join('，') + '。');
-    checkVictory(s);
+    if (s.phase === 'playing') checkVictory(s);
   }
 
   function checkVictory(s) {
@@ -1360,6 +1372,46 @@
     addLog(s, `${PNAME[p]}失去全部领土，退出对局。`);
     if (s.order.length === 1) finish(s, s.order[0], '其余玩家已失去全部领土');
   }
+  /** 连续断供达到上限的城市失去控制，回到中立。设施、工事和工业清空；首都永久豁免。 */
+  function resolveIsolationCollapse(s) {
+    const limit = s.rules.isolationCollapseRounds || 0;
+    if (!limit) return 0;
+    const due = [];
+    for (const id of s.g.ids) {
+      const o = s.owner[id];
+      if (!o || s.supplied[id] || s.players[o].capital === id) continue;
+      if (isolationRounds(s, id) >= limit) due.push(id);
+    }
+    if (!due.length) return 0;
+    for (const id of due) {
+      const o = s.owner[id];
+      s.owner[id] = null;
+      s.level[id] = 0;
+      s.fac[id] = { com: 0, tr: 0, dir: null, ind: 0 };
+      s.supplied[id] = false;
+      delete s.isolatedSince[id];
+      delete s.siege[id];
+      delete s.mobilized[id];
+      delete s.builtRound[id];
+      delete s.attackedRound[id];
+      delete s.lootedRound[id];
+      addLog(s, `${PNAME[o]}的 ${info(s, id).short} 连续断供 ${limit} 回合，失去控制，变为中立。`);
+    }
+    // 中立化可能切断其他城市的补给；新断供从本回合重新计数，不连锁立即中立。
+    recomputeSupply(s);
+    const zero = s.order.filter((p) => territory(s, p) === 0);
+    if (zero.length && zero.length === s.order.length) {
+      finish(s, 'draw', '所有玩家都已失去领土');
+      return due.length;
+    }
+    for (const p of [...zero]) {
+      if (!s.order.includes(p)) continue;
+      if (s.order.length > 2) eliminatePlayer(s, p);
+      else finish(s, s.order.find((x) => x !== p) || 'draw', `${PNAME[p]}失去全部领土`);
+    }
+    for (const p of s.order) s.players[p].controlled = provinceControl(s, p);
+    return due.length;
+  }
   function finish(s, winner, reason) {
     s.phase = 'over'; s.winner = winner; s.reason = reason;
     addLog(s, winner === 'draw' ? `平局：${reason}。` : `${PNAME[winner]}获胜：${reason}。`);
@@ -1379,11 +1431,12 @@
   return {
     OPP, PNAME, TERRAIN_NAME, DIR_NAME, TRAIT_NAME, RES_NAME, RES_ICON, BASE_RULES, FRENZY_RULES, PRESETS, makeRules, buildGraph, newGame, clone, distance,
     costOf, canRally, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, marketAccess, isMarketNode, isMarketHubNode, industryLootReady, resourceInfo, resourceEffects, rareRevealAt, rarePierceFor, marketLinkInfo, railSupport, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
-    pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, isPersistentIsolation, supplyInfo, railExpandSource, railExpandSave, settle,
+    pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, isPersistentIsolation, isolationRounds, supplyInfo, railExpandSource, railExpandSave, settle,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,
   };
 });
+
 
 
 

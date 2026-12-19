@@ -691,12 +691,14 @@
     if (vis) {
       const dp = E.defensePower(G, id, G.level[id]);
       h += G.rules.cityDefenseLayers
-        ? `<span>当前防御力</span><span>${dp.total}（基础 ${G.rules.cityDefBase} + 天然 ${dp.terrain}${dp.barrier ? ' + 屏障 ' + dp.barrier : ''} + 工事 ${dp.level}${dp.steelDef ? ' + ⚙钢铁 ' + dp.steelDef : ''} + 支援 ${dp.support}${dp.mobilized ? ' + 动员 ' + dp.mobilized : ''}${dp.isolatedPenalty ? ' - 补给中断 ' + dp.isolatedPenalty : ''}${dp.persistentPenalty ? ' - 持续孤立 ' + dp.persistentPenalty : ''}）</span>`
-        : `<span>当前防御力</span><span>${dp.total}（天然 ${dp.terrain}${dp.barrier ? ' + 屏障 ' + dp.barrier : ''} + 工事 ${dp.level} + 支援 ${dp.support}${dp.isolatedPenalty ? ' - 补给中断 ' + dp.isolatedPenalty : ''}${dp.persistentPenalty ? ' - 持续孤立 ' + dp.persistentPenalty : ''}，加成上限 +${G.rules.cityDefBonusCap}）</span>`;
+        ? `<span>当前防御力</span><span>${dp.total}（基础 ${G.rules.cityDefBase} + 天然 ${dp.terrain}${dp.barrier ? ' + 屏障 ' + dp.barrier : ''} + 工事 ${dp.level}${dp.steelDef ? ' + ⚙钢铁 ' + dp.steelDef : ''} + 支援 ${dp.support}${dp.mobilized ? ' + 动员 ' + dp.mobilized : ''}${dp.isolatedPenalty ? ' - 补给中断 ' + dp.isolatedPenalty : ''}${dp.persistentPenalty ? ' - 持续孤立 ' + dp.persistentPenalty : ''}${dp.latePenalty ? ' - 长期孤立 ' + dp.latePenalty : ''}）</span>`
+        : `<span>当前防御力</span><span>${dp.total}（天然 ${dp.terrain}${dp.barrier ? ' + 屏障 ' + dp.barrier : ''} + 工事 ${dp.level} + 支援 ${dp.support}${dp.isolatedPenalty ? ' - 补给中断 ' + dp.isolatedPenalty : ''}${dp.persistentPenalty ? ' - 持续孤立 ' + dp.persistentPenalty : ''}${dp.latePenalty ? ' - 长期孤立 ' + dp.latePenalty : ''}，加成上限 +${G.rules.cityDefBonusCap}）</span>`;
       if (o) {
         const si = E.supplyInfo(G, id);
-        h += `<span>补给状态</span><span>${si.supplied ? '补给正常' : (si.persistent ? `持续孤立（第 ${si.sinceRound} 回合起）` : `补给中断（第 ${si.sinceRound} 回合起）`)}${si.seaNeighbor ? '；有己方海运邻接' : ''}</span>`;
-        if (si.isolatedPenalty || si.persistentPenalty) h += `<span>孤立惩罚</span><span>${si.isolatedPenalty ? '防御 -' + si.isolatedPenalty : ''}${si.persistentPenalty ? '；持续 -' + si.persistentPenalty : ''}</span>`;
+        const collapseLeft = G.rules.isolationCollapseRounds ? Math.max(0, G.rules.isolationCollapseRounds - si.rounds) : null;
+        const status = si.supplied ? '补给正常' : `${si.rounds >= 5 ? '长期孤立' : si.persistent ? '持续孤立' : '补给中断'}（第 ${si.rounds} 回合${collapseLeft !== null ? `，距失去控制 ${collapseLeft} 回合` : ''}）`;
+        h += `<span>补给状态</span><span>${status}${si.seaNeighbor ? '；有己方海运邻接' : ''}</span>`;
+        if (si.isolatedPenalty || si.persistentPenalty || si.latePenalty) h += `<span>孤立惩罚</span><span>${si.isolatedPenalty ? '防御 -' + si.isolatedPenalty : ''}${si.persistentPenalty ? '；持续 -' + si.persistentPenalty : ''}${si.latePenalty ? '；长期 -' + si.latePenalty : ''}</span>`;
       }
     }
     h += `<span>基础产出</span><span>${G.rules.economyCap ? Math.min(2, Math.floor((E.effE(G, id) + 1) / 2)) : Math.floor((E.effE(G, id) + 1) / 2)} 金币/回合${f.com ? ' + 商业设施' : ''}</span>`;
@@ -1412,9 +1414,11 @@
     <h3>5. 补给与首都</h3>
     <ul>
       <li>己方地区通过己方地区/渡口与首都连通 = 补给正常；否则<b>孤立</b>。</li>
-      <li>孤立：无产出、无支援、不能建设/扩张/进攻、不计省域与战略区域；防御时工事效果 −1。</li>
+      <li>孤立：无产出、无支援、不能建设/扩张/进攻、不计省域与战略区域；工事保留。</li>
+      <li>孤立首回合防御 <b>-1</b>；第 2~4 回合 <b>-2</b>；第 5~9 回合 <b>-3</b>；连续第 10 回合结算后失去控制，变为中立。首都永久豁免。</li>
+      <li>孤立城市变为中立时：工事、商业/交通设施和工业等级清空；资源属性保留；恢复补给会重置持续孤立计数。</li>
       <li>首都初始防御等级 1，每回合 +2 金币；被攻陷：攻方 +5 分、守方 −5 分，守方迁都。</li>
-      <li>切断补给线是核心战术：能让高防御地区失去支援和工事效果。</li>
+      <li>切断补给线是核心战术：能让高防御地区失去支援，并最终使其脱离控制。</li>
     </ul>
 
     <h3>6. 经济</h3>
@@ -1514,7 +1518,7 @@
     <p><b>V2.4（铁路抢修预览）</b>：在 V2.3 基础上，城市被攻占时经过该城的铁路区段会中断；控制该城可花 1 AP + 2 金抢修，但只修复两端都由己方控制且补给正常的区段。修复后恢复铁路支援。每地区每回合仍只能执行一次建设/抢修类行动，抢修不占普通建设容量。</p>
     <p><b>V2.6（铁路网络预览）</b>：在 V2.4 基础上，己方铁路站点若沿连续、未中断、己方补给正常的铁路连接到一个己方工业中心（有效工业 I≥3 且有站点），该城建设工事/要塞/交通设施时获得 −1 金折扣；该折扣与工业折扣取最高值，不叠加。区段中断会切断网络。位于既有铁路线上的天然 hub 城市视为 1 级站点；普通城市仍需建设交通设施。</p>
     <p><b>V2.7（市场网络预览）</b>：在 V2.6 基础上，只读识别工业中心能否沿连续己方铁路连接到商业市场节点（天然商业中心或已建商业设施）。当前只显示“已接入/未接入市场”，不增加金币、AP、战斗数值或新资源。</p>
-    <p><b>V2.8 综合（预览）</b>：分层防御：基础4 + 天然 + 屏障 + 工事 + 支援 + 战备动员；V2.8 启用包围加成，工事可升级要塞；I≥3 且有工事的补给城市可抵抗1点围攻；金币上限25、收入上限12，新增0AP/4金的战备动员。进攻不消耗 AP，但每方每回合只能进攻一次。孤立城市立即 −1 防御并保留工事，持续孤立再 −1，孤立目标被围攻时额外 +1；沿铁路扩张随连续铁路网增长，优惠至少 −2、最高 −4（最低总价 1 金）；市场接入为只读识别，不增加金币或战斗数值。V2.8 不作为默认规则。</p>
+    <p><b>V2.8 综合（预览）</b>：分层防御：基础4 + 天然 + 屏障 + 工事 + 支援 + 战备动员；V2.8 启用包围加成，工事可升级要塞；I≥3 且有工事的补给城市可抵抗1点围攻；金币上限25、收入上限12，新增0AP/4金的战备动员。进攻不消耗 AP，但每方每回合只能进攻一次。孤立城市立即 −1 防御并保留工事，持续孤立再 −1，第 5 回合起再 −1（最高 −3），连续第 10 回合结算后失去控制变为中立；孤立目标被围攻时额外 +1；沿铁路扩张随连续铁路网增长，优惠至少 −2、最高 −4（最低总价 1 金）；市场接入为只读识别，不增加金币或战斗数值。V2.8 不作为默认规则。</p>
     <p><b>V2.8-Supply / V2.9</b>：相关规则已并入 V2.8 综合版；保留为旧预设兼容别名，版本菜单不再单独显示。</p>
     <p class="rules-note">当前默认推荐为 <b>V2.9 产销网络</b>；可在开局选择 <b>V3.0 资源通道</b> 体验战略资源与铁水通道。快捷键：Tab 切换战线高亮、E 扩张、A 进攻、F 修工事、0 回到全国、Esc 取消选中。</p>`;
     $('#rulesModal').classList.remove('hidden');
