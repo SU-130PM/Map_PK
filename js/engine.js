@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 山河对弈 · 规则引擎（纯逻辑，无 DOM，可在浏览器与 Node 中运行）
  * 地图颜色只是游戏状态的渲染结果，所有规则判断都在这里。
  */
@@ -64,12 +64,12 @@
     v11: { label: 'V1.1 包围修正', desc: '在 V1.0 基础上：进攻方的“支援”最多计 3 个相邻补给地区（防守方仍为 2）。必须包围目标才能突破；防守方靠建设和地形反制。', rules: { atkSupportCap: 3 } },
     v20: { label: 'V2.0 城市特色', desc: 'V2.0 城市规则：六维属性、城市等级、设施、特殊标签、发展方向、跨省战略区域；不含港口/海运支援。', rules: Object.assign({}, V2_RULES, { ports: false }) },
     v21: { label: 'V2.1 城市特色 + 港口', desc: '在 V2.0 城市规则基础上加入港口与海运：⚓ 枢纽港/区域港口提供跨海支援，跨海扩张费用减免；其余城市/区域规则不变。', rules: Object.assign({}, V2_RULES, { ports: true }) },
-    v22: { label: 'V2.2 工业原型（预览）', desc: 'V2.1 基础上加入基础工业 I：I 不产生金币、不直接加攻防，只降低工事/要塞/交通设施的建设成本；同时高 E 城市产出封顶 2。默认推荐 V2.6，V2.2 保留为工业对照。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true }) },
+    v22: { label: 'V2.2 工业原型（预览）', desc: 'V2.1 基础上加入基础工业 I：I 不产生金币、不直接加攻防，只降低工事/要塞/交通设施的建设成本；同时高 E 城市产出封顶 2。当前默认采用 V3.1，V2.2 保留为工业对照。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true }) },
     v23: { label: 'V2.3 铁路原型（预览）', desc: '在 V2.2 基础上加入真实铁路干线骨架：沿线城市可建铁路站点组织运输，连续己方铁路可为前线提供最多 +1 支援；铁路不替代普通补给，不直接产金币。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true }) },
-    v24: { label: 'V2.4 铁路抢修（预览）', desc: '在 V2.3 基础上加入铁路战损：城市被攻占时，经过该城的铁路区段会中断；控制城市可花 1 AP + 2 金抢修，修复后恢复铁路支援。默认推荐 V2.6。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true }) },
-    v26: { label: 'V2.6 铁路网络（预览）', desc: '在 V2.4 基础上加入轻量铁路工业网络：己方铁路站点连接到同一网络中的己方工业中心（有效 I≥3）时，工事/要塞/交通建设获得 -1 金折扣；与工业折扣取最高值，不叠加。区段中断会切断网络。当前默认推荐 V2.6。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true }) },
+    v24: { label: 'V2.4 铁路抢修（预览）', desc: '在 V2.3 基础上加入铁路战损：城市被攻占时，经过该城的铁路区段会中断；控制城市可花 1 AP + 2 金抢修，修复后恢复铁路支援。当前默认采用 V3.1。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true }) },
+    v26: { label: 'V2.6 铁路网络（预览）', desc: '在 V2.4 基础上加入轻量铁路工业网络：己方铁路站点连接到同一网络中的己方工业中心（有效 I≥3）时，工事/要塞/交通建设获得 -1 金折扣；与工业折扣取最高值，不叠加。区段中断会切断网络。当前当前默认采用 V3.1。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true }) },
     v27: { label: 'V2.7 市场网络（预览）', desc: '在 V2.6 基础上加入只读市场接入识别：工业中心可通过连续己方铁路连接商业市场节点；当前只显示接入状态，不增加金币、AP 或战斗数值。', rules: Object.assign({}, V2_RULES, { ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true, marketNetwork: true }) },
-    v30: { label: 'V3.0 资源通道（测试）', desc: '在 V2.9 基础上加入 4 种控制型战略资源（⚡能源 / ⚙钢铁 / 🌾粮仓 / 💎稀土），产地需通过完好铁路/海运通道连通首都才点亮：⚡能源使产销配对上限 +1 且工业化 -2 金；⚙钢铁使己方带工事/要塞城市防守 +1 且工事/要塞/抢修 -1 金；🌾粮仓使断补给首回合免孤立惩罚且扩张涨价放缓；💎稀土（1/2/3+ 座分级）：1 座相邻补给城敌城破雾+破甲 1 点（钢铁/地形），2 座破甲升至 2 点（扩展至屏障/工事），3 座以上扩为 2 跳破雾且每回合额外 +1 战略分。同时攻防基础值调平为 4 vs 4 并取消后手首回合额外 AP。', rules: Object.assign({}, V2_RULES, {
+    v30: { label: 'V3.0 资源通道', desc: '在 V2.9 基础上加入 4 种控制型战略资源（⚡能源 / ⚙钢铁 / 🌾粮仓 / 💎稀土），产地需通过完好铁路/海运通道连通首都才点亮：⚡能源使产销配对上限 +1 且工业化 -2 金；⚙钢铁使己方带工事/要塞城市防守 +1 且工事/要塞/抢修 -1 金；🌾粮仓使断补给首回合免孤立惩罚且扩张涨价放缓；💎稀土（1/2/3+ 座分级）：1 座相邻补给城敌城破雾+破甲 1 点（钢铁/地形），2 座破甲升至 2 点（扩展至屏障/工事），3 座以上扩为 2 跳破雾且每回合额外 +1 战略分。同时攻防基础值调平为 4 vs 4 并取消后手首回合额外 AP。', rules: Object.assign({}, V2_RULES, {
       ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true, marketNetwork: true,
       marketLink: true, marketPairCap: 3, marketPairGold: 2, marketPairScore: 1, marketMobilizePairs: 2,
       industryLoot: true, industryLootGold: 3, industryLootSteal: 2, industryLootCooldown: 5, industryLootDamage: 1,
@@ -84,7 +84,7 @@
       industryBaseCost: 6, railRepairCost: { ap: 1, gold: 3 }, mobilizeCost: 4,
       cityCost: { attack: { ap: 2, gold: 4 }, fort: { ap: 1, gold: 4 }, fortress: { ap: 2, gold: 8 }, commerce: { ap: 2, gold: 6 }, transport: { ap: 2, gold: 5 }, develop: { ap: 1, gold: 2 } },
     }) },
-    v31: { label: 'V3.1 结算收紧（测试）', desc: 'V3.1 结算试验：省份得分上限 3→2，区域分总上限 4→3，产销网络至少 2 组配对才提供 +1 战略分；领土分、首占分、政治中心、首都攻陷及全部 4 种战略资源（⚡能源 / ⚙钢铁 / 🌾粮仓 / 💎稀土）保持 V3.0。', rules: Object.assign({}, V2_RULES, {
+    v31: { label: 'V3.1 结算收紧', desc: 'V3.1 结算试验：省份得分上限 3→2，区域分总上限 4→3，产销网络至少 2 组配对才提供 +1 战略分；领土分、首占分、政治中心、首都攻陷及全部 4 种战略资源（⚡能源 / ⚙钢铁 / 🌾粮仓 / 💎稀土）保持 V3.0。', rules: Object.assign({}, V2_RULES, {
       ports: true, industry: true, economyCap: true, rail: true, railDamage: true, railRepair: true, railNetwork: true, marketNetwork: true,
       marketLink: true, marketPairCap: 3, marketPairGold: 2, marketPairScore: 1, marketPairScoreMin: 2, marketMobilizePairs: 2,
       industryLoot: true, industryLootGold: 3, industryLootSteal: 2, industryLootCooldown: 5, industryLootDamage: 1,
@@ -1957,6 +1957,7 @@
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,
   };
 });
+
 
 
 
