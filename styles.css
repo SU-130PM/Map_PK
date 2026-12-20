@@ -33,6 +33,8 @@ select{font:inherit;background:var(--panel2);color:var(--text);border:1px solid 
 #mapWrap{position:relative;flex:1;min-width:0;background:radial-gradient(ellipse at 50% 40%,#1b3347 0%,#0e1a26 75%);overflow:hidden}
 #map{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 #map.dragging{cursor:grabbing}
+#map.dragging .reg{transition:none}
+#map.dragging #markLayer text{paint-order:normal;stroke:none}
 #side{width:340px;flex:none;overflow:hidden;padding:10px;display:flex;flex-direction:column;gap:10px;background:var(--bg);border-left:1px solid var(--line)}
 #sideScroll{flex:1;min-height:80px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding-right:2px}
 #sideSplitter{flex:0 0 8px;position:relative;cursor:row-resize;touch-action:none;outline:none;user-select:none;margin:-4px 0}

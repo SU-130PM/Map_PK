@@ -1225,19 +1225,35 @@
 
   // ------------------------------------------------------------------ 本地自动存档 / 恢复
   const SAVE_KEY = 'shanyu.local.save.v1';
-  function saveLocalGame() {
-    if (!G || !cfg || online.active || isEveMode(cfg.mode)) return;
-    if (G.phase === 'over') { clearLocalGame(); return; }
+  let saveTimer = 0;
+  function saveLocalGameNow() {
+    if (!G || !cfg || online.active || isEveMode(cfg.mode) || G.phase === 'over') return;
     try {
       const snap = Object.assign({}, G);
       delete snap.g; delete snap._cache;
+      snap.log = Array.isArray(G.log) ? G.log.slice(-200) : [];
       localStorage.setItem(SAVE_KEY, JSON.stringify({ cfg, ctrl, snap, savedAt: Date.now() }));
     } catch {}
+  }
+  function saveLocalGame() {
+    if (!G || !cfg || online.active || isEveMode(cfg.mode)) return;
+    if (G.phase === 'over') { clearLocalGame(); return; }
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => { saveTimer = 0; saveLocalGameNow(); }, 600);
+  }
+  function flushLocalSave() {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer); saveTimer = 0;
+    saveLocalGameNow();
   }
   function loadLocalSave() {
     try { return JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { return null; }
   }
-  function clearLocalGame() { try { localStorage.removeItem(SAVE_KEY); } catch {} }
+  function clearLocalGame() {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
+    try { localStorage.removeItem(SAVE_KEY); } catch {}
+  }
+  window.addEventListener('pagehide', flushLocalSave);
   function refreshResumeButton() {
     const btn = $('#btnResume'); if (!btn) return;
     const sv = loadLocalSave();
