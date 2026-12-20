@@ -320,6 +320,10 @@
         out.push({ a: { type: 'scout', id }, cost: 1, v });
       }
     }
+    // 外交：结盟后的主动背盟选项（攻击盟友也会自动背盟）
+    if (E.isAllied(s, p) && s.players[p].gold >= (s.rules.betrayalCost ?? 10)) {
+      out.push({ a: { type: 'breakAlliance' }, cost: 0.6, v: 0.1 });
+    }
     return out;
   }
 
@@ -606,6 +610,28 @@
     return chooseLow(s, p, style);
   }
 
-  return { pickCapital, relocateCapital, chooseAction, chooseLow, candidates, planTurn, mctsChoose };
+  /** AI 发起结盟：落后时寻找非领先者作伙伴；每回合最多一次。 */
+  function allianceTarget(s, p) {
+    if (s.phase !== 'playing' || s.order.length < 3 || s.surrender || s.allianceOffer || E.isAllied(s, p)) return null;
+    const pl = s.players[p];
+    if (pl.allianceRound === s.round) return null;
+    const cost = s.rules.allianceCost || { ap: 2, gold: 10 };
+    if (pl.ap < cost.ap || pl.gold < cost.gold) return null;
+    const totals = s.order.map((o) => ({ o, v: E.total(s, o) })).sort((a, b) => b.v - a.v);
+    const leader = totals[0]; const me = totals.find((x) => x.o === p);
+    if (!leader || !me || me.v >= leader.v) return null;
+    const candidates = totals.filter((x) => x.o !== p && x.o !== leader.o && !E.isAllied(s, x.o));
+    return candidates.length ? candidates[0].o : null;
+  }
+
+  /** AI 是否接受结盟：拒绝当前领先者的请求，避免帮强方巩固优势。 */
+  function acceptAlliance(s, p, from) {
+    if (!s.players[p] || !s.players[from] || p === from) return false;
+    if (E.isAllied(s, p) || E.isAllied(s, from)) return false;
+    const others = s.order.filter((o) => o !== from).map((o) => E.total(s, o));
+    return E.total(s, from) <= Math.max(...others);
+  }
+
+  return { pickCapital, relocateCapital, chooseAction, chooseLow, candidates, planTurn, mctsChoose, allianceTarget, acceptAlliance };
 });
 

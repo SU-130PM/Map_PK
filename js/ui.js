@@ -176,7 +176,7 @@
 
   // ------------------------------------------------------------------ 渲染
   function render() {
-    renderMap(); renderTop(); renderPlayers(); renderRegionPanel(); renderLog(); renderBanner(); syncSurrenderModal(); syncSurrenderButton();
+    renderMap(); renderTop(); renderPlayers(); renderDiplomacy(); renderRegionPanel(); renderLog(); renderBanner(); syncAllianceModal(); syncSurrenderModal(); syncSurrenderButton();
   }
   const RMAP = {}; for (const r of D.regions) RMAP[r.id] = r;
   const ZONE_COLORS = ['#f2c14e', '#4ea3ff', '#7bd389', '#ff8a5c', '#c792ea', '#4dd0e1', '#ff6b9d', '#a3e635', '#f59e0b', '#93c5fd', '#fb7185', '#34d399'];
@@ -561,7 +561,7 @@
     const box = $('#regionPanel'); const endRow = $('#endRow');
     endRow.innerHTML = '';
     if (!G) { box.innerHTML = '<h4>区域</h4><div class="hint">点击顶栏「新对局」开始单机，或「联机」创建/加入邀请房间。</div>'; return; }
-    if (G.phase === 'playing' && humanTurn() && !G.mustChoose && !G.surrender) {
+    if (G.phase === 'playing' && humanTurn() && !G.mustChoose && !G.surrender && !G.allianceOffer) {
       const rallyBtn = G.rules.frenzyRally ? (() => {
         const rc = E.costOf(G, G.current, { type: 'rally' });
         const okR = E.canRally(G, G.current);
@@ -764,6 +764,7 @@
       const ls = E.industryLootReady(G, id);
       const lootHint = ls ? (ls.ready ? `｜攻占可缴获 +${G.rules.industryLootGold} 金（扣敌最多 ${G.rules.industryLootSteal} 金）` : `｜缴获冷却中（剩 ${ls.cooldownLeft} 回合）`) : '';
       d = (G.rules.city ? `攻击 ${pv.atk}（基础 ${G.rules.cityAtkBase} + 交通支援 ${pv.atkSupport}${pv.atkRail ? '（含铁路 ' + pv.atkRail + '）' : ''}${pv.atkNaval ? '（含海运 ' + pv.atkNaval + '）' : ''}${pv.surround ? '+包围' + pv.surround : ''}${pv.siege ? '+围攻' + pv.siege : ''}） vs 防御 ${pv.def}（基础 ${G.rules.cityDefBase} + 天然 ${pv.terrain}${pv.barrier ? ' + 屏障 ' + pv.barrier : ''} + 工事 ${pv.level}${pv.steelDef ? ' + ⚙钢铁 ' + pv.steelDef : ''} + 支援 ${pv.defSupport}${pv.defRail ? '（含铁路 ' + pv.defRail + '）' : ''}${pv.defNaval ? '（含海运 ' + pv.defNaval + '）' : ''}${pv.rarePierce ? ' - 💎稀土破甲 ' + pv.rarePierce + '（' + (pv.rarePierceParts && pv.rarePierceParts.length ? pv.rarePierceParts.join('、') : (pv.rarePierceFrom === 'steel' ? '钢铁' : '地形')) + '）' : ''}${G.rules.cityDefBonusCap < 6 ? '，加成上限 +' + G.rules.cityDefBonusCap : ''}）${pv.autoReveal ? '（💎稀土透视）' : pv.exact ? '' : '（估算）'} → ${pv.win ? '预计成功' : '预计失败'}` : `攻击 ${pv.atk}（支援 ${pv.atkSupport}${pv.siege ? '+围攻' : ''}） vs 防御 ${pv.def}${pv.exact ? '' : '（估算，等级按已知情报）'} → ${pv.win ? '预计成功' : '预计失败'}`) + lootHint;
+      if (E.isAllied(G, p, o)) d += `｜进攻盟友会自动背盟，并额外扣除 ${G.rules.betrayalCost ?? 10} 金`;
       cls = pv.win ? 'good' : '';
     }
     const label = type === 'transport' && G.rules.rail ? '铁路站点/枢纽' : ACT_NAME[type];
@@ -840,7 +841,7 @@
     return G.order.find((p) => p !== req.by && ctrl[p] === 'human' && !Object.prototype.hasOwnProperty.call(req.votes, p)) || null;
   }
   function humanSurrender() {
-    if (!G || G.phase !== 'playing' || G.surrender || !humanTurn()) return;
+    if (!G || G.phase !== 'playing' || G.surrender || G.allianceOffer || !humanTurn()) return;
     if (online.active) return onlineSend({ type: 'surrender' });
     const r = E.requestSurrender(G, G.current);
     if (!r.ok) return;
@@ -894,16 +895,103 @@
   function syncSurrenderButton() {
     const btn = $('#btnSurrender');
     if (!btn) return;
-    const can = !!(G && G.phase === 'playing' && humanTurn() && !G.surrender && !G.mustChoose);
+    const can = !!(G && G.phase === 'playing' && humanTurn() && !G.surrender && !G.allianceOffer && !G.mustChoose);
     btn.disabled = !can;
     btn.title = can ? '发起投降表决；其他玩家确认后退出并将领土恢复中立'
       : G && G.surrender ? '投降表决进行中'
+        : G && G.allianceOffer ? '结盟请求等待回应'
         : G && G.mustChoose ? '请先选择新首都'
           : '只有在你的行动阶段才能发起投降';
   }
+  function resolveAiAllianceTarget() {
+    if (!G || online.active || !G.allianceOffer) return;
+    const to = G.allianceOffer.to;
+    if (ctrl[to] !== 'ai') return;
+    const accept = AIx.acceptAlliance ? AIx.acceptAlliance(G, to, G.allianceOffer.by) : true;
+    E.respondAlliance(G, to, accept);
+  }
+  function humanAllianceRequest(to) {
+    if (!G || G.phase !== 'playing' || G.surrender || G.allianceOffer || !humanTurn()) return;
+    if (online.active) { onlineSend({ type: 'alliance_request', to }); return; }
+    const r = E.perform(G, G.current, { type: 'alliance', to });
+    if (!r.ok) return;
+    resolveAiAllianceTarget();
+    saveLocalGame();
+    render();
+    tick();
+  }
+  function humanAllianceRespond(accept) {
+    if (!G || !G.allianceOffer) return;
+    if (online.active) { onlineSend({ type: 'alliance_response', accept: !!accept }); return; }
+    const target = G.allianceOffer.to;
+    if (ctrl[target] !== 'human') return;
+    const r = E.respondAlliance(G, target, accept);
+    if (!r.ok) return;
+    saveLocalGame();
+    render();
+    tick();
+  }
+  function humanBreakAlliance() {
+    if (!G || G.phase !== 'playing' || !humanTurn()) return;
+    if (online.active) { onlineSend({ type: 'alliance_break' }); return; }
+    const r = E.perform(G, G.current, { type: 'breakAlliance' });
+    if (!r.ok) return;
+    saveLocalGame();
+    render();
+    tick();
+  }
+  function humanCancelAlliance() {
+    if (!G || !G.allianceOffer) return;
+    if (online.active) { onlineSend({ type: 'alliance_cancel' }); return; }
+    E.cancelAlliance(G, G.allianceOffer.by);
+    render();
+  }
+  function syncAllianceModal() {
+    const modal = $('#allianceModal');
+    if (!modal) return;
+    if (!G || G.phase !== 'playing' || !G.allianceOffer || G.surrender) { modal.classList.add('hidden'); return; }
+    const req = G.allianceOffer;
+    const isTarget = online.active ? online.you === req.to : ctrl[req.to] === 'human';
+    if (!isTarget) { modal.classList.add('hidden'); return; }
+    $('#allianceText').textContent = `${onlineLabel(req.by)} 请求与你结盟，是否接受？`;
+    modal.classList.remove('hidden');
+  }
+  function renderDiplomacy() {
+    const box = $('#diplomacy');
+    if (!box) return;
+    if (!G || G.phase !== 'playing' || G.order.length < 3) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+    box.classList.remove('hidden');
+    const p = G.current; const pl = G.players[p];
+    const offer = G.allianceOffer;
+    const ally = G.alliances && G.alliances[p];
+    const ac = G.rules.allianceCost || { ap: 2, gold: 10 };
+    const bc = G.rules.betrayalCost ?? 10;
+    let h = '<h4>外交 / 同盟</h4>';
+    if (offer) {
+      h += `<div class="dip-note">${onlineLabel(offer.by)} 向 ${onlineLabel(offer.to)} 发出结盟请求，等待回应。</div>`;
+      if (humanTurn() && offer.by === p) h += '<div class="dip-row"><button id="btnAllianceCancel" class="ghost">取消请求（不退款）</button></div>';
+    } else if (ally) {
+      h += `<div class="dip-note">盟友：<b>${onlineLabel(ally)}</b>。双方不能互相攻击；攻击盟友会自动背盟并消耗 ${bc} 金。</div>`;
+      if (humanTurn()) {
+        const can = pl.gold >= bc;
+        h += `<div class="dip-row"><button id="btnBreakAlliance" class="ghost" ${can ? '' : 'disabled'} title="主动解除同盟并支付 ${bc} 金币">背盟 · ${bc} 金</button></div>`;
+      }
+    } else {
+      h += `<div class="dip-note">当前没有盟友。发起结盟需要 ${ac.ap} AP + ${ac.gold} 金；同一时间只能拥有一个盟友。</div>`;
+      if (humanTurn() && !G.surrender) {
+        const others = G.order.filter((o) => o !== p && !E.isAllied(G, o));
+        const enough = pl.ap >= ac.ap && pl.gold >= ac.gold;
+        h += `<div class="dip-row">${others.map((o) => `<button class="ghost" data-alliance-to="${o}" ${enough ? '' : 'disabled'}>与 ${onlineLabel(o)} 结盟</button>`).join('')}</div>`;
+      }
+    }
+    box.innerHTML = h;
+    const cancel = $('#btnAllianceCancel'); if (cancel) cancel.onclick = () => humanCancelAlliance();
+    const br = $('#btnBreakAlliance'); if (br) br.onclick = () => humanBreakAlliance();
+    box.querySelectorAll('[data-alliance-to]').forEach((btn) => { btn.onclick = () => humanAllianceRequest(btn.dataset.allianceTo); });
+  }
   function humanEnd(auto) {
     if (!G || G.phase !== 'playing' || !humanTurn()) return;
-    if (G.surrender) return;
+    if (G.surrender || G.allianceOffer) return;
     if (online.active) { onlineSend({ type: 'end' }); return; }
     const p = G.current;
     if (G.mustChoose) return;
@@ -927,6 +1015,7 @@
     clearTimeout(aiTimer);
     if (!G || online.active) return;
     if (G.phase !== 'pick' && G.phase !== 'playing') return;
+    if (G.surrender || G.allianceOffer) return;
     const p = G.current;
     if (ctrl[p] !== 'ai') return;
     aiTimer = setTimeout(aiStep, G.phase === 'pick' ? 700 : 520);
@@ -941,6 +1030,19 @@
     }
     if (G.phase !== 'playing') return;
     if (G.mustChoose === p) { const id = AIx.relocateCapital(G, p); E.chooseCapital(G, p, id); render(); return tick(); }
+    if (!G.allianceOffer && !G.surrender && AIx.allianceTarget) {
+      const to = AIx.allianceTarget(G, p);
+      if (to) {
+        const r = E.perform(G, p, { type: 'alliance', to });
+        if (r.ok) {
+          resolveAiAllianceTarget();
+          render();
+          if (G.phase === 'over') return showGameOver();
+          if (G.allianceOffer) return;
+          return tick();
+        }
+      }
+    }
     const a = AIx.chooseAction(G, p, undefined, cfg.aiDifficulty || 'low', openInfo() || isEveMode(cfg.mode));
     if (a.type === 'end') { finishPhase(p); return; }
     const r = E.perform(G, p, a);
@@ -957,6 +1059,7 @@
   function showGameOver() {
     clearLocalGame();
     const sm = $('#surrenderModal'); if (sm) sm.classList.add('hidden');
+    const am = $('#allianceModal'); if (am) am.classList.add('hidden');
     const w = G.winner;
     $('#goTitle').innerHTML = w === 'draw' ? '平局' : `<span class="win-${w}">${onlineLabel(w)}获胜</span>`;
     const ranked = Object.keys(G.players).map((p) => ({
@@ -1078,6 +1181,7 @@
   function openSetup() {
     if (online.active || online.code) leaveOnline(true);
     $('#surrenderModal').classList.add('hidden');
+    $('#allianceModal').classList.add('hidden');
     refreshResumeButton();
     $('#setup').classList.remove('hidden');
   }
@@ -1357,6 +1461,7 @@
     $('#onlineRoom').classList.add('hidden');
     $('#onlineHome').classList.remove('hidden');
     $('#surrenderModal').classList.add('hidden');
+    $('#allianceModal').classList.add('hidden');
   }
   function updateOnlineBar() {
     const bar = $('#onlineBar');
@@ -1404,6 +1509,8 @@
   $('#btnSurrenderAccept').onclick = () => humanSurrenderVote(true);
   $('#btnSurrenderReject').onclick = () => humanSurrenderVote(false);
   $('#btnSurrenderCancel').onclick = () => humanSurrenderCancel();
+  $('#btnAllianceAccept').onclick = () => humanAllianceRespond(true);
+  $('#btnAllianceReject').onclick = () => humanAllianceRespond(false);
   $('#btnResume').onclick = resumeLocalGame;
   $('#btnNew').onclick = openSetup;
   $('#codexRes').onchange = (e) => { codexState.res = e.target.value; renderCodex(); };
@@ -1450,6 +1557,7 @@
     </ul>
     <p>同分依次比较：总积分 → 领土数 → 控制省份数 → 剩余金币。对方失去全部领土也会直接结束。</p>
     <p><b>投降</b>：当前行动方可以发起投降。双人模式由对方确认；多人模式由所有其他玩家投票，接受多于拒绝才通过，平票或拒绝较多则失败。通过后投降方出局，其全部地区恢复中立（设施与工事清空），双人模式直接结束，多人模式继续。AI 会接受投降请求。</p>
+    <p><b>结盟</b>（三人及以上）：当前行动方可在右侧“外交 / 同盟”中选择其他势力请求结盟，消耗 2 AP + 10 金；对方接受后双方成为盟友。每人同一时间只能有一个盟友，双方不会互相攻击；背盟消耗 10 金，直接进攻盟友也会自动背盟并扣除 10 金。同盟只提供互不侵犯，不共享收入、视野、AP 或胜利。AI 落后时会主动请求结盟，其他 AI 通常会拒绝明显领先者，并会在评估有利时攻击盟友背盟。</p>
 
     <h3>2. 开局</h3>
     <ul>

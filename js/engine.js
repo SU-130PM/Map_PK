@@ -49,6 +49,7 @@
     attackFree: false, attackOnce: false,
     frenzy: false, frenzyTaxFree: 25, frenzyTaxRate: 0.25, marketPairSoftFrom: 0, marketPairSoftGold: 1,
     frenzyRally: false, frenzyRallyBase: 8,
+    allianceCost: { ap: 2, gold: 10 }, betrayalCost: 10,
     railExpand: false, railExpandDiscount: 2, railExpandMax: 4,
     marketLink: false, marketPairCap: 3, marketPairGold: 2, marketPairScore: 1, marketPairScoreMin: 1, marketMobilizePairs: 2,
     industryLoot: false, industryLootGold: 3, industryLootSteal: 2, industryLootCooldown: 5, industryLootDamage: 1,
@@ -218,7 +219,19 @@
   }
 
   // ------------------------------------------------------------------ 状态
-  function newPlayer() { return { capital: null, gold: 0, ap: 0, s2: 0, s3: 0, pendingCapital: false, seen: {}, controlled: [], income: 0, incomeTotal: 0, seaRefundRound: 0, mobilizedRound: 0, attackedRound: 0, marketMobRound: 0, rarePierceRound: 0 }; }
+  function newPlayer() { return { capital: null, gold: 0, ap: 0, s2: 0, s3: 0, pendingCapital: false, seen: {}, controlled: [], income: 0, incomeTotal: 0, seaRefundRound: 0, mobilizedRound: 0, attackedRound: 0, marketMobRound: 0, rarePierceRound: 0, allianceRound: 0 }; }
+  function isAllied(s, a, b) {
+    if (!s.alliances || !a) return false;
+    if (b === undefined) return !!s.alliances[a];
+    return s.alliances[a] === b && s.alliances[b] === a;
+  }
+  function allianceCost(s) { return s.rules.allianceCost || { ap: 2, gold: 10 }; }
+  function betrayalCost(s) { return s.rules.betrayalCost ?? 10; }
+  function clearAllianceFor(s, p) {
+    const ally = s.alliances && s.alliances[p];
+    if (ally) { delete s.alliances[p]; delete s.alliances[ally]; }
+    if (s.allianceOffer && (s.allianceOffer.by === p || s.allianceOffer.to === p)) s.allianceOffer = null;
+  }
 
   function newGame(graph, options) {
     options = options || {};
@@ -233,7 +246,7 @@
       round: 1, owner: {}, level: {}, supplied: {}, claimed: {}, siege: {}, builtRound: {}, attackedRound: {}, fac: {}, zoneCtl: {}, stratPending: {}, polGain: {},
       railDown: {}, mobilized: {}, isolatedSince: {}, lootedRound: {},
       players: {}, lead: { who: null, count: 0 }, winner: null, reason: '', log: [], events: [], stats: newStats(order),
-      mustChoose: null, surrender: null, _ver: 1, _cache: {},
+      mustChoose: null, surrender: null, alliances: {}, allianceOffer: null, _ver: 1, _cache: {},
     };
     for (const p of order) { s.players[p] = newPlayer(); s.zoneCtl[p] = []; s.stratPending[p] = 0; s.polGain[p] = 0; }
     for (const id of graph.ids) { s.owner[id] = null; s.level[id] = 0; s.supplied[id] = false; s.fac[id] = { com: 0, tr: 0, dir: null, ind: 0 }; }
@@ -258,6 +271,9 @@
       isolatedSince: Object.assign({}, s.isolatedSince),
       lootedRound: Object.assign({}, s.lootedRound),
       players, lead: Object.assign({}, s.lead), log: [], events: [], stats: newStats(s.order), _noLog: true, _ver: 1, _cache: {},
+      alliances: Object.assign({}, s.alliances || {}),
+      allianceOffer: s.allianceOffer ? Object.assign({}, s.allianceOffer) : null,
+      surrender: s.surrender ? { by: s.surrender.by, votes: Object.assign({}, s.surrender.votes) } : null,
     });
   }
   function cloneFac(f) { const o = {}; for (const k in f) o[k] = Object.assign({}, f[k]); return o; }
@@ -749,6 +765,15 @@
   }
   function costOf(s, p, a) {
     const t = a.type;
+    if (t === 'alliance') {
+      if (s.order.length < 3) return null;
+      const c = allianceCost(s);
+      return { ap: c.ap, gold: c.gold, alliance: true };
+    }
+    if (t === 'breakAlliance') {
+      if (!isAllied(s, p)) return null;
+      return { ap: 0, gold: betrayalCost(s), breakAlliance: true };
+    }
     if (t === 'rally') {
       if (!s.rules.frenzyRally || !s.rules.city) return null;
       const used = s.players[p].rallyRound === s.round;
@@ -951,6 +976,7 @@
     if (s.phase !== 'playing') return '对局未在进行';
     if (s.current !== p) return '现在不是你的行动阶段';
     if (s.surrender) return '投降表决进行中';
+    if (s.allianceOffer) return '结盟请求等待回应';
     if (s.mustChoose === p) return '首都已被攻陷，请先选择新首都';
     return null;
   }
@@ -969,6 +995,22 @@
       if (c.used) return '本回合已征调过（每回合限 1 次）';
       return pl.gold < c.gold ? `金币不足（需要 ${c.gold} 金币）` : null;
     }
+    if (a.type === 'alliance') {
+      if (pl.ap < c.ap) return `行动力不足（需要 ${c.ap} AP）`;
+      if (pl.gold < c.gold) return `金币不足（需要 ${c.gold} 金币）`;
+      if (s.order.length < 3) return '只有三人及以上对局可以结盟';
+      if (s.allianceOffer) return '已有结盟请求等待回应';
+      const to = a.to;
+      if (to === p || !to || !s.players[to] || !s.order.includes(to)) return '请选择其他势力';
+      if (isAllied(s, p)) return '同一时间只能有一个盟友';
+      if (isAllied(s, to)) return '对方已有盟友';
+      return null;
+    }
+    if (a.type === 'breakAlliance') {
+      if (!isAllied(s, p)) return '当前没有盟友';
+      if (pl.gold < c.gold) return `金币不足（需要 ${c.gold} 金币）`;
+      return null;
+    }
     if (!s.g.idSet.has(id)) return '该地区不参与游戏';
     if (pl.ap < c.ap) return `行动力不足（需要 ${c.ap} AP）`;
     if (pl.gold < c.gold) return `金币不足（需要 ${c.gold} 金币）`;
@@ -982,6 +1024,7 @@
         if (s.rules.attackOnce && s.players[p].attackedRound === s.round) return '本回合已经进攻过一次';
         if (s.attackedRound[id] === s.round) return '该地区本回合已受到过一次攻击';
         if (!hasSuppliedNeighbor(s, id, p)) return '需要与一个“补给正常”的己方地区接壤';
+        if (isAllied(s, p, s.owner[id]) && pl.gold < c.gold + betrayalCost(s)) return `背盟并进攻需要 ${betrayalCost(s)} 金币`;
         return null;
       case 'build':
         if (s.owner[id] !== p) return '只能建设己方地区';
@@ -1077,7 +1120,13 @@
       addLog(s, `${PNAME[p]}花 ${c.gold} 金币征调：本阶段 +1 AP（每回合限 1 次）。`, p);
       return { ok: true, type: 'rally', id: null, gold: c.gold };
     }
+    if (a.type === 'alliance') return requestAlliance(s, p, a.to);
+    if (a.type === 'breakAlliance') return breakAlliance(s, p);
     const id = a.id; const r = info(s, id); const st = s.stats[p];
+    if (a.type === 'attack' && isAllied(s, p, s.owner[id])) {
+      const br = breakAlliance(s, p);
+      if (!br.ok) return br;
+    }
     s.events = [];
     const cost = costOf(s, p, a);
     const paidGold = cost.gold;
@@ -1238,6 +1287,7 @@
   function endPhase(s, p) {
     if (s.phase !== 'playing' || s.current !== p) return { ok: false, msg: '现在不是你的行动阶段' };
     if (s.surrender) return { ok: false, msg: '投降表决进行中' };
+    if (s.allianceOffer) return { ok: false, msg: '结盟请求等待回应' };
     if (s.mustChoose === p) return { ok: false, msg: '请先选择新首都' };
     bumpVer(s);
     if (s.players[p].ap === s.rules.ap) s.stats[p].idle++;
@@ -1367,6 +1417,7 @@
   }
   function eliminatePlayer(s, p) {
     s.players[p].out = true;
+    clearAllianceFor(s, p);
     s.order = s.order.filter((x) => x !== p);
     if (!s.order.length) return finish(s, 'draw', '所有玩家都已失去领土');
     s.first = s.order[0]; s.last = s.order[s.order.length - 1]; s.second = s.order[1] || null;
@@ -1423,6 +1474,7 @@
     if (!s.players[p] || s.players[p].out) return { ok: false, msg: '玩家不在对局中' };
     if (s.current !== p) return { ok: false, msg: '只有当前行动方可以发起投降' };
     if (s.surrender) return { ok: false, msg: '已有投降表决进行中' };
+    if (s.allianceOffer) return { ok: false, msg: '结盟请求等待回应' };
     if (s.order.length < 2) return { ok: false, msg: '没有其他玩家可确认投降' };
     s.surrender = { by: p, votes: {} };
     addLog(s, `${PNAME[p]}发起投降，等待其他玩家确认。`);
@@ -1454,6 +1506,7 @@
   function applySurrender(s, by) {
     const old = s.order.slice();
     const wasLast = s.last === by;
+    clearAllianceFor(s, by);
     for (const id of s.g.ids) if (s.owner[id] === by) neutralizeCity(s, id);
     s.players[by].out = true;
     s.players[by].capital = null;
@@ -1489,6 +1542,60 @@
     }
     return { ok: true, resolved: true, passed: true };
   }
+  function requestAlliance(s, p, to) {
+    if (s.phase !== 'playing' || s.current !== p) return { ok: false, msg: '现在不能发起结盟' };
+    if (s.order.length < 3) return { ok: false, msg: '只有三人及以上对局可以结盟' };
+    if (s.surrender || s.allianceOffer) return { ok: false, msg: '已有表决或结盟请求进行中' };
+    if (to === p || !to || !s.players[to] || !s.order.includes(to)) return { ok: false, msg: '请选择其他势力' };
+    if (isAllied(s, p)) return { ok: false, msg: '同一时间只能有一个盟友' };
+    if (isAllied(s, to)) return { ok: false, msg: '对方已有盟友' };
+    const c = allianceCost(s); const pl = s.players[p];
+    if (pl.ap < c.ap) return { ok: false, msg: `行动力不足（需要 ${c.ap} AP）` };
+    if (pl.gold < c.gold) return { ok: false, msg: `金币不足（需要 ${c.gold} 金币）` };
+    pl.ap -= c.ap; pl.gold -= c.gold; pl.allianceRound = s.round;
+    s.allianceOffer = { by: p, to };
+    bumpVer(s);
+    addLog(s, `${PNAME[p]}花费 ${c.ap} AP + ${c.gold} 金币，向${PNAME[to]}发起结盟请求。`);
+    return { ok: true, type: 'alliance', to, offer: true, ap: c.ap, gold: c.gold };
+  }
+  function respondAlliance(s, p, accept) {
+    if (s.phase !== 'playing') return { ok: false, msg: '对局未在进行' };
+    const offer = s.allianceOffer;
+    if (!offer) return { ok: false, msg: '没有进行中的结盟请求' };
+    if (offer.to !== p) return { ok: false, msg: '不是给你的结盟请求' };
+    if (!s.players[p] || s.players[p].out || !s.order.includes(p)) return { ok: true, accepted: false, resolved: true };
+    if (!accept) {
+      s.allianceOffer = null;
+      addLog(s, `${PNAME[p]}拒绝了${PNAME[offer.by]}的结盟请求。`);
+      return { ok: true, accepted: false, resolved: true };
+    }
+    if (isAllied(s, offer.by) || isAllied(s, p) || !s.order.includes(offer.by)) {
+      s.allianceOffer = null;
+      addLog(s, `${PNAME[p]}无法接受${PNAME[offer.by]}的结盟请求。`);
+      return { ok: true, accepted: false, resolved: true };
+    }
+    s.alliances[offer.by] = p; s.alliances[p] = offer.by;
+    s.allianceOffer = null;
+    addLog(s, `${PNAME[p]}接受结盟：${PNAME[offer.by]}与${PNAME[p]}结为同盟。`);
+    return { ok: true, accepted: true, resolved: true };
+  }
+  function cancelAlliance(s, p) {
+    if (!s.allianceOffer || s.allianceOffer.by !== p) return { ok: false, msg: '没有可取消的结盟请求' };
+    s.allianceOffer = null;
+    addLog(s, `${PNAME[p]}取消结盟请求。`);
+    return { ok: true };
+  }
+  function breakAlliance(s, p) {
+    if (!isAllied(s, p)) return { ok: false, msg: '当前没有盟友' };
+    if (s.current !== p) return { ok: false, msg: '只能在自己的行动阶段背盟' };
+    const ally = s.alliances[p]; const c = betrayalCost(s);
+    if (s.players[p].gold < c) return { ok: false, msg: `背盟需要 ${c} 金币` };
+    s.players[p].gold -= c;
+    delete s.alliances[p]; delete s.alliances[ally];
+    bumpVer(s);
+    addLog(s, `${PNAME[p]}支付 ${c} 金币背盟，与${PNAME[ally]}的同盟解除。`);
+    return { ok: true, type: 'breakAlliance', gold: c, ally };
+  }
   function finish(s, winner, reason) {
     s.phase = 'over'; s.winner = winner; s.reason = reason;
     addLog(s, winner === 'draw' ? `平局：${reason}。` : `${PNAME[winner]}获胜：${reason}。`);
@@ -1510,6 +1617,7 @@
     costOf, canRally, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, marketAccess, isMarketNode, isMarketHubNode, industryLootReady, resourceInfo, resourceEffects, rareRevealAt, rarePierceFor, marketLinkInfo, railSupport, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, isPersistentIsolation, isolationRounds, supplyInfo, railExpandSource, railExpandSave, settle,
     requestSurrender, cancelSurrender, voteSurrender,
+    isAllied, requestAlliance, respondAlliance, cancelAlliance, breakAlliance,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,
   };

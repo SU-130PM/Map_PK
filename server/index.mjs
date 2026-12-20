@@ -172,7 +172,7 @@ function attach(ws, room, token) {
 function syncTurn(room) {
   if (!room.game) return;
   const g = room.game;
-  if (g.phase === 'over' || g.surrender) {
+  if (g.phase === 'over' || g.surrender || g.allianceOffer) {
     clearTimeout(room.timer); room.timer = null; room.deadline = null; room.turnKey = null;
     return;
   }
@@ -187,7 +187,7 @@ function syncTurn(room) {
 }
 
 function autoTurn(room) {
-  if (!room.game || room.game.phase === 'over' || room.game.surrender) return;
+  if (!room.game || room.game.phase === 'over' || room.game.surrender || room.game.allianceOffer) return;
   const g = room.game;
   try {
     if (g.mustChoose === g.current) {
@@ -410,6 +410,38 @@ function handleMessage(ws, msg) {
   }
   if (type === 'surrender_cancel') {
     const r = E.cancelSurrender(g, p.color);
+    if (!r.ok) return fail(ws, r.msg);
+    room.turnKey = null;
+    broadcastSnapshot(room);
+    syncTurn(room);
+    return;
+  }
+  if (type === 'alliance_request') {
+    const r = E.perform(g, p.color, { type: 'alliance', to: String(msg.to || '') });
+    if (!r.ok) return fail(ws, r.msg);
+    room.turnKey = null;
+    broadcastSnapshot(room);
+    syncTurn(room);
+    return;
+  }
+  if (type === 'alliance_response') {
+    const r = E.respondAlliance(g, p.color, !!msg.accept);
+    if (!r.ok) return fail(ws, r.msg);
+    room.turnKey = null;
+    broadcastSnapshot(room);
+    syncTurn(room);
+    return;
+  }
+  if (type === 'alliance_break') {
+    const r = E.perform(g, p.color, { type: 'breakAlliance' });
+    if (!r.ok) return fail(ws, r.msg);
+    room.turnKey = null;
+    broadcastSnapshot(room);
+    syncTurn(room);
+    return;
+  }
+  if (type === 'alliance_cancel') {
+    const r = E.cancelAlliance(g, p.color);
     if (!r.ok) return fail(ws, r.msg);
     room.turnKey = null;
     broadcastSnapshot(room);
