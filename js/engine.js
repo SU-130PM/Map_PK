@@ -233,7 +233,7 @@
       round: 1, owner: {}, level: {}, supplied: {}, claimed: {}, siege: {}, builtRound: {}, attackedRound: {}, fac: {}, zoneCtl: {}, stratPending: {}, polGain: {},
       railDown: {}, mobilized: {}, isolatedSince: {}, lootedRound: {},
       players: {}, lead: { who: null, count: 0 }, winner: null, reason: '', log: [], events: [], stats: newStats(order),
-      mustChoose: null, _ver: 1, _cache: {},
+      mustChoose: null, surrender: null, _ver: 1, _cache: {},
     };
     for (const p of order) { s.players[p] = newPlayer(); s.zoneCtl[p] = []; s.stratPending[p] = 0; s.polGain[p] = 0; }
     for (const id of graph.ids) { s.owner[id] = null; s.level[id] = 0; s.supplied[id] = false; s.fac[id] = { com: 0, tr: 0, dir: null, ind: 0 }; }
@@ -950,6 +950,7 @@
   function phaseErr(s, p) {
     if (s.phase !== 'playing') return '对局未在进行';
     if (s.current !== p) return '现在不是你的行动阶段';
+    if (s.surrender) return '投降表决进行中';
     if (s.mustChoose === p) return '首都已被攻陷，请先选择新首都';
     return null;
   }
@@ -1236,6 +1237,7 @@
   // ------------------------------------------------------------------ 回合
   function endPhase(s, p) {
     if (s.phase !== 'playing' || s.current !== p) return { ok: false, msg: '现在不是你的行动阶段' };
+    if (s.surrender) return { ok: false, msg: '投降表决进行中' };
     if (s.mustChoose === p) return { ok: false, msg: '请先选择新首都' };
     bumpVer(s);
     if (s.players[p].ap === s.rules.ap) s.stats[p].idle++;
@@ -1372,6 +1374,19 @@
     addLog(s, `${PNAME[p]}失去全部领土，退出对局。`);
     if (s.order.length === 1) finish(s, s.order[0], '其余玩家已失去全部领土');
   }
+  /** 将一座城市恢复为中立：清空设施、工事和工业，保留资源属性与首占记录。 */
+  function neutralizeCity(s, id) {
+    s.owner[id] = null;
+    s.level[id] = 0;
+    s.fac[id] = { com: 0, tr: 0, dir: null, ind: 0 };
+    s.supplied[id] = false;
+    delete s.isolatedSince[id];
+    delete s.siege[id];
+    delete s.mobilized[id];
+    delete s.builtRound[id];
+    delete s.attackedRound[id];
+    delete s.lootedRound[id];
+  }
   /** 连续断供达到上限的城市失去控制，回到中立。设施、工事和工业清空；首都永久豁免。 */
   function resolveIsolationCollapse(s) {
     const limit = s.rules.isolationCollapseRounds || 0;
@@ -1385,16 +1400,7 @@
     if (!due.length) return 0;
     for (const id of due) {
       const o = s.owner[id];
-      s.owner[id] = null;
-      s.level[id] = 0;
-      s.fac[id] = { com: 0, tr: 0, dir: null, ind: 0 };
-      s.supplied[id] = false;
-      delete s.isolatedSince[id];
-      delete s.siege[id];
-      delete s.mobilized[id];
-      delete s.builtRound[id];
-      delete s.attackedRound[id];
-      delete s.lootedRound[id];
+      neutralizeCity(s, id);
       addLog(s, `${PNAME[o]}的 ${info(s, id).short} 连续断供 ${limit} 回合，失去控制，变为中立。`);
     }
     // 中立化可能切断其他城市的补给；新断供从本回合重新计数，不连锁立即中立。
@@ -1411,6 +1417,77 @@
     }
     for (const p of s.order) s.players[p].controlled = provinceControl(s, p);
     return due.length;
+  }
+  function requestSurrender(s, p) {
+    if (s.phase !== 'playing') return { ok: false, msg: '现在不能发起投降' };
+    if (!s.players[p] || s.players[p].out) return { ok: false, msg: '玩家不在对局中' };
+    if (s.current !== p) return { ok: false, msg: '只有当前行动方可以发起投降' };
+    if (s.surrender) return { ok: false, msg: '已有投降表决进行中' };
+    if (s.order.length < 2) return { ok: false, msg: '没有其他玩家可确认投降' };
+    s.surrender = { by: p, votes: {} };
+    addLog(s, `${PNAME[p]}发起投降，等待其他玩家确认。`);
+    return { ok: true, pending: true };
+  }
+  function cancelSurrender(s, p) {
+    if (!s.surrender) return { ok: false, msg: '没有进行中的投降表决' };
+    if (s.surrender.by !== p) return { ok: false, msg: '只有发起者可以取消投降' };
+    delete s.surrender;
+    addLog(s, `${PNAME[p]}取消投降表决。`);
+    return { ok: true };
+  }
+  function voteSurrender(s, p, accept) {
+    const req = s.surrender;
+    if (!req) return { ok: false, msg: '没有进行中的投降表决' };
+    if (p === req.by) return { ok: false, msg: '发起者不能投票' };
+    if (!s.players[p] || s.players[p].out || !s.order.includes(p)) return { ok: false, msg: '玩家不在对局中' };
+    if (Object.prototype.hasOwnProperty.call(req.votes, p)) return { ok: false, msg: '已经投过票' };
+    req.votes[p] = !!accept;
+    addLog(s, `${PNAME[p]}${accept ? '接受' : '拒绝'}了${PNAME[req.by]}的投降请求。`);
+    const others = s.order.filter((x) => x !== req.by);
+    if (others.some((x) => !Object.prototype.hasOwnProperty.call(req.votes, x))) return { ok: true, pending: true };
+    const yes = others.filter((x) => req.votes[x]).length;
+    if (yes * 2 > others.length) return applySurrender(s, req.by);
+    delete s.surrender;
+    addLog(s, `${PNAME[req.by]}的投降请求未获多数确认，表决结束。`);
+    return { ok: true, resolved: true, passed: false };
+  }
+  function applySurrender(s, by) {
+    const old = s.order.slice();
+    const wasLast = s.last === by;
+    for (const id of s.g.ids) if (s.owner[id] === by) neutralizeCity(s, id);
+    s.players[by].out = true;
+    s.players[by].capital = null;
+    s.players[by].pendingCapital = false;
+    s.players[by].controlled = [];
+    s.players[by].zones = [];
+    s.order = old.filter((p) => p !== by);
+    delete s.surrender;
+    if (!s.order.length) {
+      finish(s, 'draw', '所有玩家都已失去领土');
+      return { ok: true, resolved: true, passed: true, winner: 'draw' };
+    }
+    s.first = s.order[0]; s.second = s.order[1] || null; s.last = s.order[s.order.length - 1];
+    recomputeSupply(s);
+    if (s.order.length === 1) {
+      finish(s, s.order[0], `${PNAME[by]}投降`);
+      return { ok: true, resolved: true, passed: true, winner: s.order[0] };
+    }
+    if (wasLast) {
+      settle(s);
+      if (s.phase === 'playing') {
+        s.round++;
+        s.current = s.first;
+        s.lead = { who: null, count: 0 };
+        beginPhase(s);
+        addLog(s, `第 ${s.round} 回合开始，${PNAME[s.current]}行动。`);
+      }
+    } else {
+      const idx = old.indexOf(by);
+      s.current = old[(idx + 1) % old.length];
+      s.lead = { who: null, count: 0 };
+      beginPhase(s);
+    }
+    return { ok: true, resolved: true, passed: true };
   }
   function finish(s, winner, reason) {
     s.phase = 'over'; s.winner = winner; s.reason = reason;
@@ -1432,6 +1509,7 @@
     OPP, PNAME, TERRAIN_NAME, DIR_NAME, TRAIT_NAME, RES_NAME, RES_ICON, BASE_RULES, FRENZY_RULES, PRESETS, makeRules, buildGraph, newGame, clone, distance,
     costOf, canRally, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, marketAccess, isMarketNode, isMarketHubNode, industryLootReady, resourceInfo, resourceEffects, rareRevealAt, rarePierceFor, marketLinkInfo, railSupport, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, isPersistentIsolation, isolationRounds, supplyInfo, railExpandSource, railExpandSave, settle,
+    requestSurrender, cancelSurrender, voteSurrender,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,
   };

@@ -176,7 +176,7 @@
 
   // ------------------------------------------------------------------ 渲染
   function render() {
-    renderMap(); renderTop(); renderPlayers(); renderRegionPanel(); renderLog(); renderBanner();
+    renderMap(); renderTop(); renderPlayers(); renderRegionPanel(); renderLog(); renderBanner(); syncSurrenderModal();
   }
   const RMAP = {}; for (const r of D.regions) RMAP[r.id] = r;
   const ZONE_COLORS = ['#f2c14e', '#4ea3ff', '#7bd389', '#ff8a5c', '#c792ea', '#4dd0e1', '#ff6b9d', '#a3e635', '#f59e0b', '#93c5fd', '#fb7185', '#34d399'];
@@ -561,15 +561,17 @@
     const box = $('#regionPanel'); const endRow = $('#endRow');
     endRow.innerHTML = '';
     if (!G) { box.innerHTML = '<h4>区域</h4><div class="hint">点击顶栏「新对局」开始单机，或「联机」创建/加入邀请房间。</div>'; return; }
-    if (G.phase === 'playing' && humanTurn() && !G.mustChoose) {
+    if (G.phase === 'playing' && humanTurn() && !G.mustChoose && !G.surrender) {
       const rallyBtn = G.rules.frenzyRally ? (() => {
         const rc = E.costOf(G, G.current, { type: 'rally' });
         const okR = E.canRally(G, G.current);
         return `<button id="btnRally" class="ghost" ${okR ? '' : 'disabled'} title="狂热模式：每回合限 1 次，花 ${G.rules.frenzyRallyBase} 金币征调 +1 AP">征调 +1 AP · ${rc.gold} 金${rc.used ? '（已征调）' : ''}</button>`;
       })() : '';
-      endRow.innerHTML = rallyBtn + `<button id="btnEnd" class="${G.players[G.current].ap > 0 ? '' : 'primary'}">${G.players[G.current].ap > 0 ? `结束行动（休整，剩 ${G.players[G.current].ap} AP 作废）` : '结束行动'}</button>`;
+      const surrenderBtn = G.surrender ? '' : `<button id="btnSurrender" class="ghost" title="发起投降表决；其他玩家确认后退出并将领土恢复中立">投降</button>`;
+      endRow.innerHTML = rallyBtn + surrenderBtn + `<button id="btnEnd" class="${G.players[G.current].ap > 0 ? '' : 'primary'}">${G.players[G.current].ap > 0 ? `结束行动（休整，剩 ${G.players[G.current].ap} AP 作废）` : '结束行动'}</button>`;
       $('#btnEnd').onclick = () => humanEnd();
       const br = $('#btnRally'); if (br) br.onclick = () => humanRally();
+      const bs = $('#btnSurrender'); if (bs) bs.onclick = () => humanSurrender();
     }
     if (!sel) { box.innerHTML = '<h4>区域</h4><div class="hint">点击地图选择一个地区。地图颜色只是状态的显示；所有操作都在这里确认。</div>'; return; }
     const r = RMAP[sel]; const ok = graph.idSet.has(sel);
@@ -834,8 +836,66 @@
     if (r.type === 'expand') flash(r.id, 'flash-capture');
     if (r.type === 'attack') flash(r.id, r.battle && r.battle.win ? 'flash-capture' : 'flash-repel');
   }
+  function pendingLocalSurrenderVoter() {
+    const req = G && G.surrender;
+    if (!req) return null;
+    return G.order.find((p) => p !== req.by && ctrl[p] === 'human' && !Object.prototype.hasOwnProperty.call(req.votes, p)) || null;
+  }
+  function humanSurrender() {
+    if (!G || G.phase !== 'playing' || G.surrender || !humanTurn()) return;
+    if (online.active) return onlineSend({ type: 'surrender' });
+    const r = E.requestSurrender(G, G.current);
+    if (!r.ok) return;
+    for (const q of [...G.order]) {
+      if (G.surrender && q !== G.current && ctrl[q] === 'ai') E.voteSurrender(G, q, true);
+    }
+    render();
+    if (G.phase === 'over') showGameOver();
+    tick();
+  }
+  function humanSurrenderVote(accept) {
+    if (!G || !G.surrender) return;
+    if (online.active) { onlineSend({ type: 'surrender_vote', accept: !!accept }); return; }
+    const voter = pendingLocalSurrenderVoter();
+    if (!voter) return;
+    const r = E.voteSurrender(G, voter, accept);
+    if (!r.ok) return;
+    render();
+    if (G.phase === 'over') showGameOver();
+    tick();
+  }
+  function humanSurrenderCancel() {
+    if (!G || !G.surrender) return;
+    if (online.active) { onlineSend({ type: 'surrender_cancel' }); return; }
+    E.cancelSurrender(G, G.surrender.by);
+    render();
+  }
+  function syncSurrenderModal() {
+    const modal = $('#surrenderModal');
+    if (!modal) return;
+    if (!G || G.phase !== 'playing' || !G.surrender) { modal.classList.add('hidden'); return; }
+    const req = G.surrender;
+    const me = online.active ? online.you : null;
+    const voter = online.active
+      ? (me !== req.by && G.order.includes(me) && !Object.prototype.hasOwnProperty.call(req.votes, me) ? me : null)
+      : pendingLocalSurrenderVoter();
+    const canCancel = online.active ? me === req.by : req.by === G.current;
+    $('#surrenderText').textContent = online.active
+      ? (me === req.by ? '你是发起者，等待其他玩家确认。' : voter ? `${onlineLabel(req.by)} 请求投降，请确认是否接受。` : '已投票，等待其他玩家确认。')
+      : (voter ? `请 ${onlineLabel(voter)} 确认是否接受 ${onlineLabel(req.by)} 的投降。` : '等待其他玩家确认。');
+    $('#surrenderVotes').innerHTML = G.order.filter((p) => p !== req.by).map((p) => {
+      const known = Object.prototype.hasOwnProperty.call(req.votes, p);
+      const cls = !known ? 'vote-wait' : req.votes[p] ? 'vote-yes' : 'vote-no';
+      return `<div class="vote-row"><span>${onlineLabel(p)}</span><span class="${cls}">${!known ? '等待确认' : req.votes[p] ? '已接受' : '已拒绝'}</span></div>`;
+    }).join('');
+    $('#btnSurrenderAccept').classList.toggle('hidden', !voter);
+    $('#btnSurrenderReject').classList.toggle('hidden', !voter);
+    $('#btnSurrenderCancel').classList.toggle('hidden', !canCancel);
+    modal.classList.remove('hidden');
+  }
   function humanEnd(auto) {
     if (!G || G.phase !== 'playing' || !humanTurn()) return;
+    if (G.surrender) return;
     if (online.active) { onlineSend({ type: 'end' }); return; }
     const p = G.current;
     if (G.mustChoose) return;
@@ -888,6 +948,7 @@
   // ------------------------------------------------------------------ 结束
   function showGameOver() {
     clearLocalGame();
+    const sm = $('#surrenderModal'); if (sm) sm.classList.add('hidden');
     const w = G.winner;
     $('#goTitle').innerHTML = w === 'draw' ? '平局' : `<span class="win-${w}">${onlineLabel(w)}获胜</span>`;
     const ranked = Object.keys(G.players).map((p) => ({
@@ -1008,6 +1069,7 @@
   // ------------------------------------------------------------------ 设置 / 开始
   function openSetup() {
     if (online.active || online.code) leaveOnline(true);
+    $('#surrenderModal').classList.add('hidden');
     refreshResumeButton();
     $('#setup').classList.remove('hidden');
   }
@@ -1286,6 +1348,7 @@
     $('#onlineBar').classList.add('hidden');
     $('#onlineRoom').classList.add('hidden');
     $('#onlineHome').classList.remove('hidden');
+    $('#surrenderModal').classList.add('hidden');
   }
   function updateOnlineBar() {
     const bar = $('#onlineBar');
@@ -1329,6 +1392,9 @@
   };
   setInterval(updateOnlineBar, 1000);
   $('#btnStart').onclick = startGame;
+  $('#btnSurrenderAccept').onclick = () => humanSurrenderVote(true);
+  $('#btnSurrenderReject').onclick = () => humanSurrenderVote(false);
+  $('#btnSurrenderCancel').onclick = () => humanSurrenderCancel();
   $('#btnResume').onclick = resumeLocalGame;
   $('#btnNew').onclick = openSetup;
   $('#codexRes').onchange = (e) => { codexState.res = e.target.value; renderCodex(); };
@@ -1374,6 +1440,7 @@
       <li>所选回合上限（30 或 50）结束总分更高。</li>
     </ul>
     <p>同分依次比较：总积分 → 领土数 → 控制省份数 → 剩余金币。对方失去全部领土也会直接结束。</p>
+    <p><b>投降</b>：当前行动方可以发起投降。双人模式由对方确认；多人模式由所有其他玩家投票，接受多于拒绝才通过，平票或拒绝较多则失败。通过后投降方出局，其全部地区恢复中立（设施与工事清空），双人模式直接结束，多人模式继续。AI 会接受投降请求。</p>
 
     <h3>2. 开局</h3>
     <ul>

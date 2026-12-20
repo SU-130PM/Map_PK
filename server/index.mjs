@@ -172,7 +172,7 @@ function attach(ws, room, token) {
 function syncTurn(room) {
   if (!room.game) return;
   const g = room.game;
-  if (g.phase === 'over') {
+  if (g.phase === 'over' || g.surrender) {
     clearTimeout(room.timer); room.timer = null; room.deadline = null; room.turnKey = null;
     return;
   }
@@ -187,7 +187,7 @@ function syncTurn(room) {
 }
 
 function autoTurn(room) {
-  if (!room.game || room.game.phase === 'over') return;
+  if (!room.game || room.game.phase === 'over' || room.game.surrender) return;
   const g = room.game;
   try {
     if (g.mustChoose === g.current) {
@@ -391,6 +391,31 @@ function handleMessage(ws, msg) {
   if (!room.game) return fail(ws, '对局尚未开始');
   const g = room.game;
   if (g.phase === 'over') return fail(ws, '对局已结束');
+
+  if (type === 'surrender') {
+    const r = E.requestSurrender(g, p.color);
+    if (!r.ok) return fail(ws, r.msg);
+    room.turnKey = null;
+    broadcastSnapshot(room);
+    syncTurn(room);
+    return;
+  }
+  if (type === 'surrender_vote') {
+    const r = E.voteSurrender(g, p.color, !!msg.accept);
+    if (!r.ok) return fail(ws, r.msg);
+    room.turnKey = null;
+    broadcastSnapshot(room);
+    syncTurn(room);
+    return;
+  }
+  if (type === 'surrender_cancel') {
+    const r = E.cancelSurrender(g, p.color);
+    if (!r.ok) return fail(ws, r.msg);
+    room.turnKey = null;
+    broadcastSnapshot(room);
+    syncTurn(room);
+    return;
+  }
   if (g.current !== p.color) return fail(ws, '还没轮到你');
 
   if (type === 'pick') {

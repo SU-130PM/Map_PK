@@ -229,6 +229,9 @@ body.side-resizing{user-select:none;cursor:row-resize}
 .form label.check{flex-direction:row;align-items:center;gap:8px;color:var(--text);font-size:13px}
 .hint{color:var(--mute);font-size:12.5px}
 .dialog-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;justify-content:flex-end;position:sticky;bottom:-22px;background:var(--panel);padding:10px 0}
+.surrender-votes{display:flex;flex-direction:column;gap:6px;margin:12px 0}
+.surrender-votes .vote-row{display:flex;justify-content:space-between;gap:10px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);font-size:13px}
+.surrender-votes .vote-yes{color:var(--ok)}.surrender-votes .vote-no{color:var(--warn)}.surrender-votes .vote-wait{color:var(--mute)}
 #rulesBody h3{margin:16px 0 6px;font-size:15px;color:var(--gold)}
 #rulesBody p,#rulesBody li{color:#cbd6e2;font-size:13.5px;margin:3px 0}
 #rulesBody ul{margin:4px 0;padding-left:20px}
