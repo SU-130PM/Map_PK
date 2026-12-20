@@ -51,7 +51,7 @@ body.side-resizing{user-select:none;cursor:row-resize}
 .reg.n-plain{fill:#e7e3cf}.reg.n-hill{fill:#d3cba8}.reg.n-mountain{fill:#b9ae8a}.reg.n-plateau{fill:#c9b7ad}
 .reg.o-red{fill:var(--red)}.reg.o-blue{fill:var(--blue)}.reg.o-green{fill:var(--green)}.reg.o-gold{fill:var(--p-gold)}.reg.o-brown{fill:var(--p-brown)}.reg.o-purple{fill:var(--p-purple)}.reg.o-cyan{fill:var(--p-cyan)}
 .reg.o-red.iso{fill:url(#hatch-red)}.reg.o-blue.iso{fill:url(#hatch-blue)}.reg.o-green.iso{fill:url(#hatch-green)}.reg.o-gold.iso{fill:url(#hatch-gold)}.reg.o-brown.iso{fill:url(#hatch-brown)}.reg.o-purple.iso{fill:url(#hatch-purple)}.reg.o-cyan.iso{fill:url(#hatch-cyan)}
-.reg.persistent-iso{stroke:#ff6b6b;stroke-width:1.1px;filter:drop-shadow(0 0 2px #ff6b6b88)}
+.reg.persistent-iso{stroke:#ff6b6b;stroke-width:1.1px}
 .reg.story-key{stroke:#f2c14e;stroke-width:1.2px;stroke-opacity:.9}
 .reg.story-key:hover{stroke:#ffe27a;stroke-width:1.8px}
 .reg.flash-capture{animation:fl 0.9s ease-out 2}
@@ -61,13 +61,13 @@ body.side-resizing{user-select:none;cursor:row-resize}
 #provMesh{fill:none;stroke:#3a4a5a;stroke-width:1.3px;stroke-opacity:.8;vector-effect:non-scaling-stroke;stroke-linejoin:round}
 #outline{fill:none;stroke:#1d2b3a;stroke-width:1.8px;vector-effect:non-scaling-stroke}
 .hl{fill:none;vector-effect:non-scaling-stroke;pointer-events:none}
-.hl.sel{stroke:#ffe27a;stroke-width:3px;filter:drop-shadow(0 0 3px #ffe27a)}
+.hl.sel{stroke:#ffe27a;stroke-width:3px}
 .hl.exp{stroke:#27c485;stroke-width:2px;stroke-dasharray:5 3;fill:#27c48522}
 .hl.atk{stroke:#ff9f43;stroke-width:2px;stroke-dasharray:4 3;fill:#ff9f4324}
 .hl.atk-win{stroke:#ff5c61;stroke-width:2.5px;fill:#ff5c6138}
 .hl.nbr{stroke:#fff;stroke-width:1.6px;stroke-dasharray:2 2}
 .hl.cap{stroke:#ffe27a;stroke-width:2px;stroke-dasharray:4 3;fill:#ffe27a22}
-#zoneLayer .zone-fill{fill-opacity:.22;stroke-opacity:.95;stroke-width:2.2px;stroke-dasharray:8 4;vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 1px #fff8)}
+#zoneLayer .zone-fill{fill-opacity:.22;stroke-opacity:.95;stroke-width:2.2px;stroke-dasharray:8 4;vector-effect:non-scaling-stroke}
 #railLayer path{fill:none;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:butt}
 #railLayer .rail-glow{stroke-width:3.4px;opacity:.34;stroke-linecap:round}
 #railLayer .rail-glow.regional{stroke-width:2.6px;opacity:.28}

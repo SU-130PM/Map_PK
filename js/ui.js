@@ -58,6 +58,7 @@
     }
     $('#provMesh').setAttribute('d', D.provMesh);
     $('#outline').setAttribute('d', D.outline);
+    labelK = null;
     applyView();
   }
   function text(cls, t, x, y) {
@@ -66,11 +67,19 @@
   }
 
   // ------------------------------------------------------------------ 视图（缩放 / 平移）
+  let labelK = null, labelRaf = 0;
   function applyView() {
     vp.setAttribute('transform', `translate(${view.x} ${view.y}) scale(${view.k})`);
-    updateLabelVisibility();
+    if (labelK === view.k) return;
+    if (labelRaf) return;
+    labelRaf = requestAnimationFrame(() => {
+      labelRaf = 0;
+      if (labelK === view.k) return;
+      updateLabelVisibility();
+    });
   }
   function updateLabelVisibility() {
+    labelK = view.k;
     const k = view.k; const maxTier = k < 1.5 ? 1 : k < 2.4 ? 2 : k < 4 ? 3 : 4;
     const fsz = (8.5 / k).toFixed(2), fsm = (7.5 / k).toFixed(2);
     for (const id in marks) {
@@ -216,7 +225,8 @@
       }
       else c += ' n-' + r.terrain;
       if (G && G.rules.story && G.startOwned && G.startOwned[id] && E.storyKeyValue(G, id) > 0) c += ' story-key';
-      el.setAttribute('class', c + (el.classList.contains('flash-capture') ? ' flash-capture' : '') + (el.classList.contains('flash-repel') ? ' flash-repel' : ''));
+      const nextClass = c + (el.classList.contains('flash-capture') ? ' flash-capture' : '') + (el.classList.contains('flash-repel') ? ' flash-repel' : '');
+      if (el._fullClass !== nextClass) { el._fullClass = nextClass; el.setAttribute('class', nextClass); }
       const m = marks[id];
       if (!m) continue;
       let capTxt = '', lvTxt = '';
@@ -236,8 +246,13 @@
       if (r.coast) mk.push('<tspan class="mk-coast">≈</tspan>');
       if (G && G.rules.resources && r.res) mk.push(`<tspan class="mk-res-${r.res}">${E.RES_ICON[r.res]}</tspan>`);
       if ((ZONES_OF[id] || []).length) mk.push('<tspan class="mk-zone">※</tspan>');
-      m.cap.textContent = ''; m.nm.innerHTML = mk.join('') + (mk.length ? ' ' : '') + r.short; m.nm.dataset.cap = capTxt ? '1' : ''; m.lv.textContent = lvTxt;
-      m.nm.style.fill = G && G.owner[id] ? '#fff' : '#1a2430';
+      const html = mk.join('') + (mk.length ? ' ' : '') + r.short;
+      if (m.nm._html !== html) { m.nm._html = html; m.nm.innerHTML = html; }
+      const capFlag = capTxt ? '1' : '';
+      if (m.nm.dataset.cap !== capFlag) m.nm.dataset.cap = capFlag;
+      if (m.lv.textContent !== lvTxt) m.lv.textContent = lvTxt;
+      const fill = G && G.owner[id] ? '#fff' : '#1a2430';
+      if (m.nm._fill !== fill) { m.nm._fill = fill; m.nm.style.fill = fill; }
     }
     // 未知敌方等级显示 ？
     const card = $('#sanshaInset');
@@ -809,7 +824,9 @@
     const box = $('#log'); if (!G) { box.innerHTML = ''; return; }
     const v = viewer();
     let h = '';
-    for (const e of G.log) {
+    const start = Math.max(0, G.log.length - 100);
+    for (let i = start; i < G.log.length; i++) {
+      const e = G.log[i];
       if (e.only && v && e.only !== v) continue;
       let cls = e.only ? 'pv' : /^第 \d+ 回合/.test(e.text) ? 'sys' : '';
       if (/战时缴获|攻陷了.*首都|获胜/.test(e.text)) cls = 'loot';
