@@ -35,14 +35,15 @@ const expected = {
 };
 for (const [name, color] of Object.entries(expected)) ok(sc.owners[by[name].id] === color, `${name} 归 ${color}`);
 for (const name of ['台北', '高雄', '台东', '澎湖']) ok(!sc.owners[by[name].id], `${name} 不参与`);
-ok(sc.noCapitalFactions.join() === 'red', '蒙古为无首都势力');
-ok(!sc.capitals.red && sc.capitals.blue === by['杭州'].id && sc.capitals.gold === by['北京'].id && sc.capitals.green === by['大理'].id && sc.capitals.purple === by['银川'].id && sc.capitals.brown === by['拉萨'].id && sc.capitals.cyan === by['喀什'].id, '六国首都');
+ok(sc.noCapitalFactions.join() === 'cyan,red', '西辽和蒙古为无首都势力');
+ok(!sc.capitals.red && !sc.capitals.cyan && sc.capitals.blue === by['杭州'].id && sc.capitals.gold === by['北京'].id && sc.capitals.green === by['大理'].id && sc.capitals.purple === by['银川'].id && sc.capitals.brown === by['拉萨'].id, '五国首都');
 
 const rules = E.makeRules('v31');
 rules.story = true; rules.rounds = 9999;
 const s = E.newStoryGame(g, { rules, players: sc.colors, first: sc.colors[0], story: sc });
 ok(s.players.red.capital === null && s.players.red.pendingCapital && s.players.red.initialCapital, '蒙古开局无首都且待选');
-ok(!s.mustChoose, '蒙古不在首位时暂不强制选都');
+ok(s.players.cyan.capital === null && s.players.cyan.pendingCapital && s.players.cyan.initialCapital, '西辽开局无首都且待选');
+ok(!s.mustChoose, '无首都势力不在首位时暂不强制选都');
 for (const p of s.order) {
   const owned = g.ids.filter((id) => s.owner[id] === p);
   ok(owned.every((id) => s.supplied[id]), `${p} 开局全境补给`);
@@ -51,6 +52,10 @@ s.current = 'red'; s.mustChoose = 'red';
 const pick = E.chooseCapital(s, 'red', by['锡林郭勒盟'].id);
 ok(pick.ok && s.players.red.capital === by['锡林郭勒盟'].id && !s.players.red.pendingCapital && !s.players.red.initialCapital, '蒙古可自选首都');
 ok(g.ids.filter((id) => s.owner[id] === 'red').every((id) => s.supplied[id]), '蒙古五块用草原补给通道保持连通');
+s.current = 'cyan'; s.mustChoose = 'cyan';
+const pickC = E.chooseCapital(s, 'cyan', by['喀什'].id);
+ok(pickC.ok && s.players.cyan.capital === by['喀什'].id && !s.players.cyan.pendingCapital && !s.players.cyan.initialCapital, '西辽可自选首都');
+ok(g.ids.filter((id) => s.owner[id] === 'cyan').every((id) => s.supplied[id]), '西辽选定首都后全境补给');
 const sPlayer = E.newStoryGame(g, { rules, players: ['red', ...sc.colors.filter((c) => c !== 'red')], first: 'red', story: sc });
 ok(sPlayer.mustChoose === 'red', '玩家选蒙古时开局立即选都');
 console.log('Story 1208 unit tests passed: ' + passed);
