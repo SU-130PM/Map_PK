@@ -548,17 +548,24 @@
     if (!G || G.phase === 'pick' || totalPlayers < 3) { box.classList.add('hidden'); return; }
     box.classList.remove('hidden');
     const offer = G.allianceOffer;
-    const rows = G.order.map((p) => {
-      const dot = `<i class="ally-dot ${p}"></i>`;
+    const rows = [];
+    const seen = new Set();
+    for (const p of G.order) {
+      if (seen.has(p)) continue;
       const ally = G.alliances && G.alliances[p];
+      if (ally && ally !== p && G.order.includes(ally)) {
+        seen.add(p); seen.add(ally);
+        rows.push(`<div class="ally-row"><i class="ally-dot ${p}"></i><span>${onlineLabel(p)}</span><span class="ally-status"><span class="ally-arrow">↔</span><i class="ally-dot ${ally}"></i><span>${onlineLabel(ally)}</span></span></div>`);
+        continue;
+      }
+      seen.add(p);
       let status;
-      if (ally) status = `<span class="ally-arrow">↔</span><i class="ally-dot ${ally}"></i><span>${onlineLabel(ally)}</span>`;
-      else if (offer && offer.by === p) status = `<span class="ally-arrow">→</span><i class="ally-dot ${offer.to}"></i><span>${onlineLabel(offer.to)}（请求中）</span>`;
+      if (offer && offer.by === p) status = `<span class="ally-arrow">→</span><i class="ally-dot ${offer.to}"></i><span>${onlineLabel(offer.to)}（请求中）</span>`;
       else if (offer && offer.to === p) status = `<span class="ally-arrow">←</span><i class="ally-dot ${offer.by}"></i><span>${onlineLabel(offer.by)}（待确认）</span>`;
       else status = '<span class="ally-status">无盟友</span>';
-      return `<div class="ally-row">${dot}<span>${onlineLabel(p)}</span><span class="ally-status">${status}</span></div>`;
-    }).join('');
-    box.innerHTML = `<h5>同盟状态</h5>${rows}`;
+      rows.push(`<div class="ally-row"><i class="ally-dot ${p}"></i><span>${onlineLabel(p)}</span><span class="ally-status">${status}</span></div>`);
+    }
+    box.innerHTML = `<h5>同盟状态</h5>${rows.join('')}`;
   }
   function renderBanner() {
     const b = $('#banner');
