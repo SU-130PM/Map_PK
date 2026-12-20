@@ -270,16 +270,21 @@ function nonKey(owner) {
   ok(std.rules.attackOnce === true, '标准模式仍保留每回合一次进攻');
 }
 
-// 11. 仅剩两方且无回合限制：终局消耗每回合双方 −1 世祚，稳局不再回血
+// 11. 三人及以上开局减员到两方：无回合限制进入终局消耗；纯双人开局不触发
 {
-  const s = game(['blue', 'red'], null, 'a');
+  const s = game();
+  s.order = ['blue', 'red']; s.players.green.out = true; s.storyOut.push('green');
   s.epoch.blue = 10; s.epoch.red = 10;
   E.storySettle(s);
-  ok(s.storyFinalDuel === true, '两方无限制进入终局');
+  ok(s.storyFinalDuel === true, '多人开局减员到两方进入终局');
   ok(s.epoch.blue === 9 && s.epoch.red === 9, '终局消耗每回合双方 −1');
   s.epoch.red = 1; s.epoch.blue = 10;
   E.storySettle(s);
   ok(s.players.red.out && s.phase === 'over' && s.winner === 'blue', '终局消耗先耗尽者出局');
+  const s2 = game(['blue', 'red'], null, 'v1');
+  s2.epoch.blue = 10; s2.epoch.red = 10;
+  E.storySettle(s2);
+  ok(s2.storyFinalDuel !== true && s2.epoch.blue === 10 && s2.epoch.red === 10, '纯双人开局不会自动掉分');
 }
 
 console.log('Story 262 unit tests passed: ' + passed);

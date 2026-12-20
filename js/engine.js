@@ -1588,7 +1588,8 @@
     }
   }
   function storyIsFinalDuel(s) {
-    return !!s.rules.story && !s.rules.storyRoundLimit && s.order.length === 2;
+    return !!s.rules.story && !s.rules.storyRoundLimit && s.order.length === 2
+      && Object.keys(s.players).length >= 3;
   }
   function storySettleA(s) {
     // A 版：失地只在易手/收复时结算；此处只保留极轻重镇压制与稳局回血。
