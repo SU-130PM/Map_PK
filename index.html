@@ -98,10 +98,16 @@
         <select id="optMatchType">
           <option value="turn" selected>标准模式</option>
           <option value="frenzy">狂热模式（软上限）</option>
-          <option value="story">剧情模式 · 原版</option>
-          <option value="story-a">剧情模式 · A</option>
+          <option value="story">剧情模式</option>
         </select>
         <div id="matchDesc" class="hint"></div>
+      </label>
+      <label id="storyScoreWrap" class="hidden">世祚策略
+        <select id="optStoryScore">
+          <option value="v1" selected>持续扣分（原版）</option>
+          <option value="a">易手即扣（A）</option>
+        </select>
+        <div id="storyScoreHint" class="hint"></div>
       </label>
       <label id="storyScenarioWrap" class="hidden">剧本
         <select id="optStoryScenario"></select>

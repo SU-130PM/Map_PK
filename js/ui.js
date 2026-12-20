@@ -18,8 +18,8 @@
   const modePlayers = (mode) => ALL_PLAYERS.slice(0, MODE_COUNT[mode] || 2);
   const isEveMode = (mode) => mode === 'eve' || /^eve[2-7]$/.test(mode || '');
   const isAiMode = (mode) => mode === 'pve-red' || mode === 'pvp3-2h' || /^pve[2-7]$/.test(mode || '') || isEveMode(mode);
-  const isStoryMatch = (mt) => mt === 'story' || mt === 'story-a';
-  const storyVariantOf = (mt) => mt === 'story-a' ? 'a' : 'v1';
+  const isStoryMatch = (mt) => mt === 'story';
+  const storyVariantOf = (score) => score === 'a' ? 'a' : 'v1';
   /** 1P VS 2P / 3P / 在线模式：信息全公开 */
   const openInfo = () => !!cfg && (cfg.mode === 'pvp-open' || cfg.mode === 'pvp3' || cfg.mode === 'pvp3-2h' || cfg.mode === 'online');
   let view = { k: 1, x: 0, y: 0 };
@@ -1290,6 +1290,7 @@
       const sc = storyData($('#optStoryScenario').value);
       if (!sc) return;
       $('#storyScenarioWrap').classList.remove('hidden');
+      $('#storyScoreWrap').classList.remove('hidden');
       $('#roundsWrap').classList.remove('hidden');
       $('#firstWrap').classList.add('hidden');
       $('#optRounds').disabled = false;
@@ -1304,6 +1305,7 @@
     } else {
       restoreBaseModes(modeSel.value);
       $('#storyScenarioWrap').classList.add('hidden');
+      $('#storyScoreWrap').classList.add('hidden');
       $('#storySideWrap').classList.add('hidden');
       $('#roundsWrap').classList.remove('hidden');
       $('#firstWrap').classList.remove('hidden');
@@ -1357,10 +1359,13 @@
     const frenzy = mt === 'frenzy';
     if (isStoryMatch(mt)) {
       const sc = storyData($('#optStoryScenario').value);
-      const variantA = mt === 'story-a';
+      const variantA = $('#optStoryScore').value === 'a';
       $('#matchDesc').textContent = variantA
         ? '剧情 A：失地/收复只在易手时结算一次，开局领土按距原首都越近扣得越多；首都被攻陷 −25 且攻方 +10，每回合重镇最多 −2，稳局可回 2（最高 80）。回合可选 30/50/无限制。'
         : '剧情 原版：每回合按开局失地的比例和重镇持续扣世祚，首都每次陷落 −35；回合可选 30/50/无限制，回合耗尽时剩余世祚最高者胜。';
+      $('#storyScoreHint').textContent = variantA
+        ? '易手即扣：失地/收复一次结算，无每回合失地流血；首都被攻陷 −25/攻方 +10；重镇轻压制；稳局 +2。'
+        : '持续扣分：按原版每回合结算失地比例与重镇压制；首都每次 −35；没有回血。';
       $('#roundsWrap').classList.remove('hidden');
       $('#roundsHint').textContent = '回合耗尽时，剩余世祚最高者获胜并排名；选择无回合限制则只打到世祚归零/最后存活。';
       $('#firstWrap').classList.add('hidden');
@@ -1422,11 +1427,11 @@
       graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
       const rules = E.makeRules(cfg.preset);
       rules.story = true;
-      rules.storyVariant = storyVariantOf(cfg.matchType);
+      rules.storyVariant = storyVariantOf($('#optStoryScore').value);
       rules.rounds = cfg.rounds > 0 ? cfg.rounds : 9999;
       rules.storyRoundLimit = cfg.rounds > 0 ? cfg.rounds : 0;
       G = E.newStoryGame(graph, { rules, players, first, story: { id: sc.id, name: sc.name, title: sc.title, owners: sc.owners, capitals: sc.capitals, frontForts: sc.frontForts } });
-      cfg.aiOnly = aiOnly; cfg.playerSide = side; cfg.first = first; cfg.storyId = sc.id;
+      cfg.aiOnly = aiOnly; cfg.playerSide = side; cfg.first = first; cfg.storyId = sc.id; cfg.storyVariant = rules.storyVariant;
       sel = null;
       $('#setup').classList.add('hidden'); $('#gameover').classList.add('hidden');
       view = { k: 1, x: 0, y: 0 }; applyView();
@@ -1965,7 +1970,7 @@
 
   // ------------------------------------------------------------------ 初始化
   try {
-    buildMap(); fillPresets(); fillStoryScenarios(); syncSetupStory(); $('#optMode').onchange = updateModeHint; $('#optMatchType').onchange = () => { const toStory = isStoryMatch($('#optMatchType').value); syncSetupStory(); if (toStory) { const sc = storyData($('#optStoryScenario').value); if (sc) $('#optMode').value = 'pve' + sc.colors.length; } updateModeHint(); }; $('#optStoryScenario').onchange = () => { syncSetupStory(); updateModeHint(); }; $('#optAiDifficulty').onchange = updateDifficultyHint; updateModeHint(); setupSideSplitter(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; $('#btnTargets').style.opacity = showTargets ? 1 : .5; refreshResumeButton(); render();
+    buildMap(); fillPresets(); fillStoryScenarios(); syncSetupStory(); $('#optMode').onchange = updateModeHint; $('#optMatchType').onchange = () => { const toStory = isStoryMatch($('#optMatchType').value); syncSetupStory(); if (toStory) { const sc = storyData($('#optStoryScenario').value); if (sc) $('#optMode').value = 'pve' + sc.colors.length; } updateModeHint(); }; $('#optStoryScenario').onchange = () => { syncSetupStory(); updateModeHint(); }; $('#optStoryScore').onchange = updateMatchHint; $('#optAiDifficulty').onchange = updateDifficultyHint; updateModeHint(); setupSideSplitter(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; $('#btnTargets').style.opacity = showTargets ? 1 : .5; refreshResumeButton(); render();
   } catch (err) {
     console.error('初始化地图失败', err);
   }
