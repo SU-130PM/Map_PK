@@ -14,10 +14,10 @@
     reconnectTimer: null, pingTimer: null, rtt: null, status: '', saved: null, graphKey: '',
   };
   const ALL_PLAYERS = ['red', 'blue', 'green', 'gold', 'brown', 'purple', 'cyan'];
-  const MODE_COUNT = { pvp3: 3, pve3: 3, 'pvp3-2h': 3, eve3: 3, pve4: 4, eve4: 4, pve5: 5, eve5: 5, pve6: 6, eve6: 6, pve7: 7, eve7: 7 };
+  const MODE_COUNT = { pve2: 2, eve2: 2, pvp3: 3, pve3: 3, 'pvp3-2h': 3, eve3: 3, pve4: 4, eve4: 4, pve5: 5, eve5: 5, pve6: 6, eve6: 6, pve7: 7, eve7: 7 };
   const modePlayers = (mode) => ALL_PLAYERS.slice(0, MODE_COUNT[mode] || 2);
-  const isEveMode = (mode) => mode === 'eve' || /^eve[3-7]$/.test(mode || '');
-  const isAiMode = (mode) => mode === 'pve-red' || mode === 'pvp3-2h' || /^pve[3-7]$/.test(mode || '') || isEveMode(mode);
+  const isEveMode = (mode) => mode === 'eve' || /^eve[2-7]$/.test(mode || '');
+  const isAiMode = (mode) => mode === 'pve-red' || mode === 'pvp3-2h' || /^pve[2-7]$/.test(mode || '') || isEveMode(mode);
   /** 1P VS 2P / 3P / 在线模式：信息全公开 */
   const openInfo = () => !!cfg && (cfg.mode === 'pvp-open' || cfg.mode === 'pvp3' || cfg.mode === 'pvp3-2h' || cfg.mode === 'online');
   let view = { k: 1, x: 0, y: 0 };
@@ -160,7 +160,9 @@
   // ------------------------------------------------------------------ 视角 / 信息可见性
   function viewer() {
     if (!G) return null;
-    if (G.phase === 'over' || isEveMode(cfg.mode) || openInfo()) return null;    return 'red';
+    if (G.phase === 'over' || isEveMode(cfg.mode) || openInfo()) return null;
+    if (G.rules.story) return cfg.aiOnly ? null : (cfg.playerSide || G.first);
+    return 'red';
   }
   const humanTurn = () => G && (G.phase === 'pick' || G.phase === 'playing') && ctrl[G.current] === 'human' && (!online.active || G.current === online.you);
   function ownerLabel(id) { const o = G && G.owner[id]; return o ? onlineLabel(o) + (G.players[o].capital === id ? '首都' : '') : '中立'; }
@@ -176,7 +178,7 @@
 
   // ------------------------------------------------------------------ 渲染
   function render() {
-    renderMap(); renderTop(); renderPlayers(); renderDiplomacy(); renderAllianceBoard(); renderRegionPanel(); renderLog(); renderBanner(); syncAllianceModal(); syncSurrenderModal(); syncSurrenderButton();
+    renderMap(); renderTop(); renderPlayers(); renderDiplomacy(); renderAllianceBoard(); renderEpochPanel(); renderRegionPanel(); renderLog(); renderBanner(); syncAllianceModal(); syncSurrenderModal(); syncSurrenderButton();
   }
   const RMAP = {}; for (const r of D.regions) RMAP[r.id] = r;
   const ZONE_COLORS = ['#f2c14e', '#4ea3ff', '#7bd389', '#ff8a5c', '#c792ea', '#4dd0e1', '#ff6b9d', '#a3e635', '#f59e0b', '#93c5fd', '#fb7185', '#34d399'];
@@ -491,7 +493,7 @@
 
   function renderTop() {
     if (!G) { $('#roundBox').innerHTML = '<span class="hint">未开局</span>'; $('#turnBox').textContent = '点击「新对局」或「联机」开始'; return; }
-    $('#roundBox').innerHTML = G.phase === 'pick' ? '<b>选择首都</b>' : `${G.rules.frenzy ? '狂热 · ' : ''}回合 <b>${Math.min(G.round, G.rules.rounds)}</b> / ${G.rules.rounds}`;
+    $('#roundBox').innerHTML = G.phase === 'pick' ? '<b>选择首都</b>' : G.rules.story ? `剧情 · 回合 <b>${G.round}</b>` : `${G.rules.frenzy ? '狂热 · ' : ''}回合 <b>${Math.min(G.round, G.rules.rounds)}</b> / ${G.rules.rounds}`;
     const tb = $('#turnBox');
     if (G.phase === 'over') { tb.className = 'turnbox'; tb.textContent = '对局结束'; return; }
     tb.className = 'turnbox ' + G.current;
@@ -528,7 +530,7 @@
         return `<span class="res-pill ${k}${cnt ? ' on' : ''}" title="${tip}">${E.RES_ICON[k]} ${E.RES_NAME[k]}${cnt ? '×' + cnt : ''}</span>`;
       }).join('')}</div>` : '';
       h += `<div class="pcard ${p} ${active ? 'active' : ''}"><i class="dot"></i>
-        <div class="hd"><b>${onlineLabel(p)}</b><span class="tag">${PN[p]} · ${role}${ctrl[p] === 'ai' ? ' · AI' : ''}</span><span class="big" title="总分 = 领土 + 区域 + 战略">${sc.total}</span></div>
+        <div class="hd"><b>${onlineLabel(p)}</b><span class="tag">${PN[p]} · ${role}${ctrl[p] === 'ai' ? ' · AI' : ''}</span><span class="big" title="${G.rules.story ? '世祚' : '总分 = 领土 + 区域 + 战略'}">${G.rules.story ? (G.epoch ? (G.epoch[p] ?? 0) : 0) : sc.total}</span></div>
         <div class="row"><span>领土 <b>${sc.s1}</b></span><span>区域分 <b>${sc.s2}</b></span><span>战略分 <b>${sc.s3}</b></span></div>
         <div class="row"><span>金币 <b>${pl.gold}</b>/${G.rules.goldCap}</span><span>首都 <b>${cap}</b></span><span>省域 <b>${E.provinceControl(G, p).length}</b></span></div>
         ${active && G.phase === 'playing' ? `<div class="row"><span>行动力 ${pips(pl.ap, apTotal, G.rules.ap)}</span></div>` : ''}
@@ -538,7 +540,9 @@
     }
     box.innerHTML = h;
     const L = G.lead;
-    $('#leadMeter').innerHTML = `胜利条件：占领 ≥60% 地区，或领先 ${G.rules.leadDiff} 分并保持 ${G.rules.leadRounds} 个完整回合${L.who ? ` ｜ <b style="color:var(--gold)">${onlineLabel(L.who)}已领先 ${L.count}/${G.rules.leadRounds}</b>` : ''}`;
+    $('#leadMeter').innerHTML = G.rules.story
+      ? `胜利条件：让其他势力世祚归零；多方最后存活者胜。首都陷落 −${G.rules.storyCapitalLoss ?? 35} 世祚，失地与重镇每回合结算。`
+      : `胜利条件：占领 ≥60% 地区，或领先 ${G.rules.leadDiff} 分并保持 ${G.rules.leadRounds} 个完整回合${L.who ? ` ｜ <b style="color:var(--gold)">${onlineLabel(L.who)}已领先 ${L.count}/${G.rules.leadRounds}</b>` : ''}`;
   }
 
   function renderAllianceBoard() {
@@ -1015,6 +1019,20 @@
     const br = $('#btnBreakAlliance'); if (br) br.onclick = () => humanBreakAlliance();
     box.querySelectorAll('[data-alliance-to]').forEach((btn) => { btn.onclick = () => humanAllianceRequest(btn.dataset.allianceTo); });
   }
+  function renderEpochPanel() {
+    const box = $('#epochPanel');
+    if (!box) return;
+    if (!G || !G.rules.story) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+    box.classList.remove('hidden');
+    let h = '<h4>世祚</h4>';
+    for (const p of Object.keys(G.players)) {
+      const ep = Math.max(0, Math.min(100, G.epoch ? (G.epoch[p] ?? 0) : 0));
+      const out = !!(G.players[p] && G.players[p].out);
+      h += `<div class="epoch-row ${p}${out ? ' out' : ''}"><i class="edot"></i><span class="epoch-name">${onlineLabel(p)}</span><span class="epoch-track"><span class="epoch-fill" style="width:${ep}%"></span></span><span class="epoch-value">${G.epoch ? (G.epoch[p] ?? 0) : 0}</span></div>`;
+    }
+    h += '<div class="hint" style="margin-top:6px">世祚归零出局；失地、重镇每回合结算，首都陷落即时扣减。</div>';
+    box.innerHTML = h;
+  }
   function humanEnd(auto) {
     if (!G || G.phase !== 'playing' || !humanTurn()) return;
     if (G.surrender || G.allianceOffer) return;
@@ -1088,6 +1106,18 @@
     const am = $('#allianceModal'); if (am) am.classList.add('hidden');
     const w = G.winner;
     $('#goTitle').innerHTML = w === 'draw' ? '平局' : `<span class="win-${w}">${onlineLabel(w)}获胜</span>`;
+    if (G.rules.story) {
+      const order = E.storyRanking(G);
+      for (const p of Object.keys(G.players)) if (!order.includes(p)) order.push(p);
+      const rows = order.map((p, i) => {
+        const pl = G.players[p];
+        return `<tr><td><b>#${i + 1}</b></td><td class="win-${p}">${onlineLabel(p)}${pl.out ? '（出局）' : ''}</td><td><b>${G.epoch ? (G.epoch[p] ?? 0) : 0}</b></td><td>${E.territory(G, p)}</td></tr>`;
+      }).join('');
+      $('#goBody').innerHTML = `<p class="hint">${escapeHtml(onlineLogText(G.reason))}</p><table class="go-table"><tr><th>排名</th><th>阵营</th><th>世祚</th><th>领土</th></tr>${rows}</table>`;
+      $('#gameover').classList.remove('hidden');
+      render();
+      return;
+    }
     const ranked = Object.keys(G.players).map((p) => ({
       p,
       s: E.scoreParts(G, p),
@@ -1194,7 +1224,7 @@
     if (!sv || !sv.snap || !sv.cfg) return toast('没有可恢复的存档', 'warn');
     clearTimeout(aiTimer);
     cfg = sv.cfg; ctrl = sv.ctrl;
-    graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
+    graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar, only: sv.snap.rules && sv.snap.rules.story && sv.snap.startOwned ? Object.keys(sv.snap.startOwned) : undefined });
     G = sv.snap; G.g = graph; G._cache = {};
     sel = null;
     $('#setup').classList.add('hidden'); $('#gameover').classList.add('hidden');
@@ -1204,11 +1234,74 @@
   }
 
   // ------------------------------------------------------------------ 设置 / 开始
+  const STORY_SCENARIOS = (window.STORY_DATA && window.STORY_DATA.scenarios) || [];
+  const STORY_CACHE = {};
+  const BASE_MODE_OPTIONS = Array.from($('#optMode').options).map((o) => ({ value: o.value, label: o.textContent }));
+  function storyData(id) {
+    const sc = STORY_SCENARIOS.find((x) => x.id === id) || STORY_SCENARIOS[0];
+    if (!sc) return null;
+    if (!STORY_CACHE[sc.id]) STORY_CACHE[sc.id] = E.resolveStoryScenario(D, sc);
+    return STORY_CACHE[sc.id];
+  }
+  function storyModeLabel(n, aiOnly) {
+    return (aiOnly ? Array(n).fill('AI') : ['1P'].concat(Array(n - 1).fill('AI'))).join('VS');
+  }
+  function fillStoryScenarios() {
+    const sel = $('#optStoryScenario');
+    if (!sel) return;
+    sel.innerHTML = STORY_SCENARIOS.map((sc) => `<option value="${sc.id}">${sc.title || sc.name || sc.id}</option>`).join('');
+    if (STORY_SCENARIOS.length) sel.value = STORY_SCENARIOS[0].id;
+  }
+  function updateStorySideSelect(sc) {
+    const sel = $('#optStorySide');
+    if (!sel || !sc) return;
+    const old = sel.value;
+    sel.innerHTML = sc.factions.map((f) => `<option value="${f.color}">${f.name}</option>`).join('');
+    sel.value = sc.factions.some((f) => f.color === old) ? old : (sc.colors[0] || '');
+  }
+  function restoreBaseModes(preferred) {
+    const sel = $('#optMode');
+    const values = new Set(BASE_MODE_OPTIONS.map((o) => o.value));
+    sel.innerHTML = BASE_MODE_OPTIONS.map((o) => `<option value="${o.value}">${o.label}</option>`).join('');
+    if (preferred && values.has(preferred)) sel.value = preferred;
+    else sel.value = values.has('pve-red') ? 'pve-red' : BASE_MODE_OPTIONS[0].value;
+  }
+  function syncSetupStory() {
+    const story = $('#optMatchType').value === 'story';
+    const modeSel = $('#optMode');
+    if (story) {
+      const sc = storyData($('#optStoryScenario').value);
+      if (!sc) return;
+      $('#storyScenarioWrap').classList.remove('hidden');
+      $('#roundsWrap').classList.add('hidden');
+      $('#firstWrap').classList.add('hidden');
+      $('#optRounds').disabled = true;
+      $('#btnStart').textContent = '开始 · 进入剧本';
+      $('#storyDesc').textContent = sc.description || '';
+      const pve = 'pve' + sc.colors.length, eve = 'eve' + sc.colors.length;
+      const cur = modeSel.value;
+      modeSel.innerHTML = `<option value="${pve}">${storyModeLabel(sc.colors.length, false)}</option><option value="${eve}">${storyModeLabel(sc.colors.length, true)}</option>`;
+      modeSel.value = (cur === pve || cur === eve) ? cur : pve;
+      updateStorySideSelect(sc);
+    } else {
+      restoreBaseModes(modeSel.value);
+      $('#storyScenarioWrap').classList.add('hidden');
+      $('#storySideWrap').classList.add('hidden');
+      $('#roundsWrap').classList.remove('hidden');
+      $('#firstWrap').classList.remove('hidden');
+      $('#optRounds').disabled = false;
+      $('#btnStart').textContent = '开始 · 选择首都';
+      if (sc0()) $('#storyDesc').textContent = '';
+    }
+  }
+  function sc0() { return STORY_SCENARIOS[0] || null; }
   function openSetup() {
     if (online.active || online.code) leaveOnline(true);
     $('#surrenderModal').classList.add('hidden');
     $('#allianceModal').classList.add('hidden');
     refreshResumeButton();
+    syncSetupStory();
+    updateModeHint();
     $('#setup').classList.remove('hidden');
   }
   function fillPresets() {
@@ -1241,16 +1334,41 @@
     if (hint) hint.classList.toggle('hidden', $('#optAiDifficulty').value !== 'high');
   }
   function updateMatchHint() {
-    const frenzy = $('#optMatchType').value === 'frenzy';
+    const mt = $('#optMatchType').value;
+    const frenzy = mt === 'frenzy';
+    if (mt === 'story') {
+      const sc = storyData($('#optStoryScenario').value);
+      $('#matchDesc').textContent = '剧情：世祚初始 100，唯一胜利条件是把对手世祚打到 0；没有回合上限。失去开局领土、重镇易手、首都陷落都会扣世祚。';
+      $('#roundsWrap').classList.add('hidden');
+      $('#firstWrap').classList.add('hidden');
+      $('#storyScenarioWrap').classList.remove('hidden');
+      if (sc) $('#storyDesc').textContent = sc.description || '';
+      return;
+    }
     $('#matchDesc').textContent = frenzy
       ? '狂热：每回合基础 4 AP，后手首回合 +1 AP；取消金币上限与收入上限，囤积超过 25 金的部分每回合损耗 25%；每回合可花 8 金征调 +1 AP（每回合限 1 次）；产销配对放宽到 6 组（第 4 组起每组只给 +1 金）；区域分、围攻等防滚雪球上限保留。'
       : '标准：按所选回合上限结算，60% 领土或领先 25 分保持 3 回合可提前获胜。';
     $('#roundsWrap').classList.remove('hidden');
+    $('#firstWrap').classList.remove('hidden');
     $('#optRounds').disabled = false;
   }
   function updateModeHint() {
+    const story = $('#optMatchType').value === 'story';
     const mode = $('#optMode').value;
+    const sc = story ? storyData($('#optStoryScenario').value) : null;
+    const aiOnly = /^eve/.test(mode);
+    if (story) {
+      $('#modeDesc').textContent = sc
+        ? (aiOnly ? `剧本 ${sc.name}：全部势力由 AI 自动行动。` : `剧本 ${sc.name}：你选择一方操作并先手，其他势力由 AI 操作。`)
+        : '';
+      $('#storySideWrap').classList.toggle('hidden', aiOnly);
+      $('#aiDifficultyWrap').classList.remove('hidden');
+      updateDifficultyHint();
+      updateMatchHint();
+      return;
+    }
     $('#modeDesc').textContent = MODE_DESC[mode] || '';
+    $('#storySideWrap').classList.add('hidden');
     updateMatchHint();
     const players = modePlayers(mode);
     const aiMode = isAiMode(mode);
@@ -1268,12 +1386,35 @@
   function startGame() {
     clearTimeout(aiTimer);
     cfg = { mode: $('#optMode').value, matchType: $('#optMatchType').value, preset: $('#optPreset').value, rounds: +$('#optRounds').value, first: $('#optFirst').value, sea: $('#optSea').checked, sar: $('#optSar').checked, aiDifficulty: $('#optAiDifficulty').value };
+    if (cfg.matchType === 'story') {
+      const sc = storyData($('#optStoryScenario').value);
+      if (!sc) return;
+      const aiOnly = /^eve/.test(cfg.mode);
+      const side = aiOnly ? null : ($('#optStorySide').value || sc.colors[0]);
+      const first = aiOnly ? sc.colors[0] : side;
+      const players = aiOnly ? sc.colors.slice() : [side].concat(sc.colors.filter((x) => x !== side));
+      ctrl = {};
+      for (const p of players) ctrl[p] = aiOnly ? 'ai' : (p === side ? 'human' : 'ai');
+      graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar, only: Object.keys(sc.owners) });
+      const rules = E.makeRules(cfg.preset);
+      rules.story = true;
+      rules.rounds = 9999;
+      rules.storyRoundLimit = sc.roundLimit || 0;
+      G = E.newStoryGame(graph, { rules, players, first, story: { id: sc.id, name: sc.name, title: sc.title, owners: sc.owners, capitals: sc.capitals } });
+      cfg.aiOnly = aiOnly; cfg.playerSide = side; cfg.first = first; cfg.storyId = sc.id;
+      sel = null;
+      $('#setup').classList.add('hidden'); $('#gameover').classList.add('hidden');
+      view = { k: 1, x: 0, y: 0 }; applyView();
+      render(); tick();
+      toast(`剧本 ${sc.name}｜世祚归零者出局`, '');
+      return;
+    }
     const players = modePlayers(cfg.mode);
     ctrl = {};
     for (const pl of players) ctrl[pl] = 'ai';
     if (cfg.mode === 'pvp-open' || cfg.mode === 'pvp3') for (const pl of players) ctrl[pl] = 'human';
     else if (cfg.mode === 'pvp3-2h') { ctrl.red = 'human'; ctrl.blue = 'human'; }
-    else if (cfg.mode === 'pve-red' || /^pve[3-7]$/.test(cfg.mode)) ctrl.red = 'human';
+    else if (cfg.mode === 'pve-red' || /^pve[2-7]$/.test(cfg.mode)) ctrl.red = 'human';
     graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
     const rules = E.makeRules(cfg.preset);
     if (cfg.matchType === 'frenzy') Object.assign(rules, E.FRENZY_RULES);
@@ -1584,6 +1725,11 @@
     <p>同分依次比较：总积分 → 领土数 → 控制省份数 → 剩余金币。对方失去全部领土也会直接结束。</p>
     <p><b>投降</b>：当前行动方可以发起投降。双人模式由对方确认；多人模式由所有其他玩家投票，接受多于拒绝才通过，平票或拒绝较多则失败。通过后投降方出局，其全部地区恢复中立（设施与工事清空），双人模式直接结束，多人模式继续。AI 会接受投降请求。</p>
     <p><b>结盟</b>（三人及以上）：当前行动方可在右侧“外交 / 同盟”中选择其他势力请求结盟，消耗 2 AP + 10 金；对方接受后双方成为盟友。每人同一时间只能有一个盟友，双方不会互相攻击；背盟消耗 10 金，直接进攻盟友也会自动背盟并扣除 10 金。同盟只提供互不侵犯，不共享收入、视野、AP 或胜利。AI 落后时会主动请求结盟，其他 AI 通常会拒绝明显领先者，并会在评估有利时攻击盟友背盟。</p>
+    <p><b>剧情模式（世祚）</b>：在预设剧本中开局，每个阵营初始世祚 100；没有回合上限，双人时把对手打到 0 即胜，多方时世祚归零直接出局，最后存活者或回合结束时世祚最高者胜，按留存顺序排名。世祚只由三类事件结算：<br>
+      ① 失守原属领土：每回合结算时，对开局属于自己的城市按距离原首都加权（5−距离，最低 1），每回合最多扣 30，丢得越靠近老家扣得越多；<br>
+      ② 首都每被攻陷一次立即扣 35（可迁都反扑，不直接结束）；<br>
+      ③ 重镇易手：原属自己的省会/枢纽/资源城被敌方控制且补给正常，每座每回合扣 2（省会）或 3（枢纽/资源），同一名被扣方每回合最多扣 6。<br>
+      失地、重镇均在回合结算时扣减；世祚归零立即出局，领土恢复中立。同盟、收入、AP、胜利条件均不影响世祚公式。</p>
 
     <h3>2. 开局</h3>
     <ul>
@@ -1794,7 +1940,7 @@
 
   // ------------------------------------------------------------------ 初始化
   try {
-    buildMap(); fillPresets(); $('#optMode').onchange = updateModeHint; $('#optMatchType').onchange = updateMatchHint; $('#optAiDifficulty').onchange = updateDifficultyHint; updateModeHint(); setupSideSplitter(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; $('#btnTargets').style.opacity = showTargets ? 1 : .5; refreshResumeButton(); render();
+    buildMap(); fillPresets(); fillStoryScenarios(); syncSetupStory(); $('#optMode').onchange = updateModeHint; $('#optMatchType').onchange = () => { const toStory = $('#optMatchType').value === 'story'; syncSetupStory(); if (toStory) { const sc = storyData($('#optStoryScenario').value); if (sc) $('#optMode').value = 'pve' + sc.colors.length; } updateModeHint(); }; $('#optStoryScenario').onchange = () => { syncSetupStory(); updateModeHint(); }; $('#optAiDifficulty').onchange = updateDifficultyHint; updateModeHint(); setupSideSplitter(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; $('#btnTargets').style.opacity = showTargets ? 1 : .5; refreshResumeButton(); render();
   } catch (err) {
     console.error('初始化地图失败', err);
   }

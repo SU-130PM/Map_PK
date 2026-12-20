@@ -87,6 +87,8 @@
     const out = [];
     const pl = s.players[p];
     const last = roundsLeft(s) <= 1;
+    const story = !!s.rules.story;
+    const startOwned = s.startOwned || {};
     const isolatedOwn = E.ownedIds(s, p).filter((id) => !s.supplied[id]);
     const nearIsolated = (id) => isolatedOwn.some((x) => s.g.land[id].includes(x) || s.g.sea[id].includes(x));
     // 扩张
@@ -182,6 +184,17 @@
       }
 
       let v = 3.6 + specialPts(s, id) * 1.0 + provinceValue(s, p, id, 1) + (isEnemyCap ? 2 * s.rules.pointsCapitalCapture * 0.5 + 1.5 : 0);
+      if (story) {
+        const orig = startOwned[id];
+        if (orig === p) v += 2.2;
+        if (orig === o) {
+          const r0 = E.info(s, id);
+          v += 0.9;
+          if (s.startCapitals && s.startCapitals[o] === id) v += 1.4;
+          if (r0.provCap || r0.hub || r0.res) v += 0.65;
+        }
+        if (isEnemyCap) v += 1.5;
+      }
       v += cut * 0.85;
       if (breaksProv) v += 1.7;
       if (breaksNet) v += 1.1;
@@ -203,6 +216,7 @@
       const th = enemyThreat(s, p, id);
       let v = 0.05;
       const isCap = pl.capital === id;
+      if (story && startOwned[id] === p) v += enemyThreat(s, p, id).can ? 1.0 : 0.35;
       if (th.can) {
         const afterThreat = enemyThreat(s, p, id, s.level[id] + 1);
         const loss = 2 + specialPts(s, id) + (isCap ? 12 : 0) + cutValue(s, p, id) * 0.5;
@@ -357,10 +371,11 @@
 
   function evaluate(s, p) {
     if (s.phase === 'over') return s.winner === p ? 1e7 : -1e7;
+    const story = !!s.rules.story;
     let enemyBest = 0;
-    for (const o of rivals(s, p)) enemyBest = Math.max(enemyBest, E.total(s, o));
+    for (const o of rivals(s, p)) enemyBest = Math.max(enemyBest, story ? (s.epoch?.[o] ?? 100) : E.total(s, o));
     const pl = s.players[p];
-    let v = (E.total(s, p) - enemyBest) * 10;
+    let v = story ? (((s.epoch?.[p] ?? 100) - enemyBest) * 35) : ((E.total(s, p) - enemyBest) * 10);
     v += pl.gold * 0.15 + pl.ap * 2;
     v += (E.cityIncome(s, p).income || 0) * 0.7;
     let supplied = 0;
