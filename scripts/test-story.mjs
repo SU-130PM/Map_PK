@@ -249,6 +249,19 @@ function nonKey(owner) {
   ok(s.players.red.pendingCapital, 'A 首都陷落后仍可迁都');
 }
 
+// 10. 剧情模式关闭每回合一次进攻限制；标准模式不变
+{
+  const s = game();
+  ok(s.rules.attackOnce === false, '剧情模式关闭 attackOnce');
+  const targets = E.legalTargets(s, 'blue', 'attack');
+  ok(targets.length > 1, '剧情模式开局有多个进攻目标');
+  const r = E.perform(s, 'blue', { type: 'attack', id: targets[0] });
+  ok(r.ok, '剧情模式可以执行进攻');
+  ok(E.legalTargets(s, 'blue', 'attack').length > 0, '进攻一次后仍可继续进攻');
+  const std = E.newGame(g, { rules: E.makeRules('v29m'), players: ['red', 'blue'] });
+  ok(std.rules.attackOnce === true, '标准模式仍保留每回合一次进攻');
+}
+
 console.log('Story 262 unit tests passed: ' + passed);
 
 

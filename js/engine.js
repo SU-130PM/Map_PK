@@ -310,6 +310,7 @@
     const story = options.story || {};
     s.rules.story = true;
     s.rules.storyVariant = s.rules.storyVariant || 'v1';
+    s.rules.attackOnce = false; // 剧情模式允许每回合多次进攻；标准模式仍按规则版本执行。
     s.startOwned = Object.assign({}, story.owners || {});
     const activeSet = new Set(s.order);
     for (const id of Object.keys(s.startOwned)) if (!activeSet.has(s.startOwned[id])) delete s.startOwned[id];
