@@ -1,0 +1,56 @@
+/** 剧情模式 1208：金南宋时期七方、蒙古无首都与金门归属。node scripts/test-story-1208.mjs */
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const ROOT = path.resolve(import.meta.dirname, '..');
+globalThis.window = {};
+new Function('window', fs.readFileSync(path.join(ROOT, 'data', 'game-data.js'), 'utf8'))(globalThis.window);
+new Function('window', fs.readFileSync(path.join(ROOT, 'data', 'story-data.js'), 'utf8'))(globalThis.window);
+const D = globalThis.window.GAME_DATA;
+const E = require('../js/engine.js');
+const raw = globalThis.window.STORY_DATA.scenarios.find((x) => x.id === '1208');
+const sc = E.resolveStoryScenario(D, raw);
+const g = E.buildGraph(D, { sea: true, sar: true });
+const by = Object.fromEntries(D.regions.map((r) => [r.short, r]));
+let passed = 0;
+const ok = (cond, msg) => { assert.ok(cond, msg); passed++; };
+
+ok(raw && raw.title === '1208' && raw.name === '1208', '剧本只叫 1208');
+ok(sc.factions.map((f) => f.name).join(',') === '南宋,金,大理,西夏,吐蕃,西辽,蒙古', '七方顺序与名称');
+ok(sc.colors.join(',') === 'blue,gold,green,purple,brown,cyan,red', '七方颜色与蒙古红方');
+ok(sc.conflicts.length === 0 && sc.missing.length === 0, '地级市无冲突且名称可解析');
+const counts = {};
+for (const id of Object.keys(sc.owners)) counts[sc.owners[id]] = (counts[sc.owners[id]] || 0) + 1;
+ok(counts.blue === 167 && counts.gold === 126 && counts.green === 18 && counts.purple === 16 && counts.brown === 17 && counts.cyan === 23 && counts.red === 3, '七方开局数量');
+ok(Object.keys(sc.owners).length === 370 && g.ids.length - Object.keys(sc.owners).length === 21, '370 城、台湾其余 21 中立');
+const expected = {
+  杭州: 'blue', 金门: 'blue', 上海: 'blue', 香港: 'blue', 澳门: 'blue', 信阳: 'blue', 汉中: 'blue', 安康: 'blue', 百色: 'blue',
+  北京: 'gold', 沈阳: 'gold', 长春: 'gold', 哈尔滨: 'gold', 西安: 'gold', 延安: 'gold', 商洛: 'gold', 南阳: 'gold', 兰州: 'gold', 天水: 'gold',
+  大理: 'green', 凉山: 'green', 攀枝花: 'green', 黔西南: 'green',
+  银川: 'purple', 武威: 'purple', 张掖: 'purple', 酒泉: 'purple', 榆林: 'purple', 西宁: 'purple', 海东: 'purple',
+  拉萨: 'brown', 迪庆: 'brown', 甘南: 'brown',
+  喀什: 'cyan', 北屯: 'cyan', 阿勒泰: 'red', 锡林郭勒盟: 'red', 呼伦贝尔: 'red'
+};
+for (const [name, color] of Object.entries(expected)) ok(sc.owners[by[name].id] === color, `${name} 归 ${color}`);
+for (const name of ['台北', '高雄', '台东', '澎湖', '连江']) ok(!sc.owners[by[name].id], `${name} 不参与`);
+ok(sc.noCapitalFactions.join() === 'red', '蒙古为无首都势力');
+ok(!sc.capitals.red && sc.capitals.blue === by['杭州'].id && sc.capitals.gold === by['北京'].id && sc.capitals.green === by['大理'].id && sc.capitals.purple === by['银川'].id && sc.capitals.brown === by['拉萨'].id && sc.capitals.cyan === by['喀什'].id, '六国首都');
+
+const rules = E.makeRules('v31');
+rules.story = true; rules.rounds = 9999;
+const s = E.newStoryGame(g, { rules, players: sc.colors, first: sc.colors[0], story: sc });
+ok(s.players.red.capital === null && s.players.red.pendingCapital && s.players.red.initialCapital, '蒙古开局无首都且待选');
+ok(!s.mustChoose, '蒙古不在首位时暂不强制选都');
+for (const p of s.order) {
+  const owned = g.ids.filter((id) => s.owner[id] === p);
+  ok(owned.every((id) => s.supplied[id]), `${p} 开局全境补给`);
+}
+s.current = 'red'; s.mustChoose = 'red';
+const pick = E.chooseCapital(s, 'red', by['锡林郭勒盟'].id);
+ok(pick.ok && s.players.red.capital === by['锡林郭勒盟'].id && !s.players.red.pendingCapital && !s.players.red.initialCapital, '蒙古可自选首都');
+ok(g.ids.filter((id) => s.owner[id] === 'red').every((id) => s.supplied[id]), '蒙古三块用草原补给通道保持连通');
+const sPlayer = E.newStoryGame(g, { rules, players: ['red', ...sc.colors.filter((c) => c !== 'red')], first: 'red', story: sc });
+ok(sPlayer.mustChoose === 'red', '玩家选蒙古时开局立即选都');
+console.log('Story 1208 unit tests passed: ' + passed);

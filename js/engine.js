@@ -223,7 +223,7 @@
   }
 
   // ------------------------------------------------------------------ 状态
-  function newPlayer() { return { capital: null, gold: 0, ap: 0, s2: 0, s3: 0, pendingCapital: false, seen: {}, controlled: [], income: 0, incomeTotal: 0, seaRefundRound: 0, mobilizedRound: 0, attackedRound: 0, marketMobRound: 0, rarePierceRound: 0, allianceRound: 0 }; }
+  function newPlayer() { return { capital: null, gold: 0, ap: 0, s2: 0, s3: 0, pendingCapital: false, initialCapital: false, seen: {}, controlled: [], income: 0, incomeTotal: 0, seaRefundRound: 0, mobilizedRound: 0, attackedRound: 0, marketMobRound: 0, rarePierceRound: 0, allianceRound: 0 }; }
   function isAllied(s, a, b) {
     if (!s.alliances || !a) return false;
     if (b === undefined) return !!s.alliances[a];
@@ -302,7 +302,9 @@
       }
     }
     const capitals = {};
+    const noCapitalFactions = [];
     for (const f of scenario.factions) {
+      if (f.noCapital) { noCapitalFactions.push(f.color); continue; }
       const r = byShort[f.capital];
       if (r && owners[r.id] === f.color) capitals[f.color] = r.id;
       else missing.push('首都:' + f.capital);
@@ -324,7 +326,7 @@
     });
     return {
       id: scenario.id, name: scenario.name || scenario.id, title: scenario.title || scenario.name || scenario.id,
-      description: scenario.description || '', colors, owners, capitals, conflicts, missing,
+      description: scenario.description || '', colors, owners, capitals, conflicts, missing, noCapitalFactions,
       factions: orderedFactions,
       frontForts,
       supplyLinks,
@@ -361,9 +363,11 @@
       const o = s.startOwned[id];
       if (o) { s.owner[id] = o; s.claimed[id] = true; }
     }
+    const noCap = new Set(story.noCapitalFactions || []);
     for (const p of s.order) {
       const cap = s.startCapitals[p];
       if (cap && s.owner[cap] === p) { s.players[p].capital = cap; s.level[cap] = s.rules.capitalLevel; }
+      else if (noCap.has(p)) { s.players[p].pendingCapital = true; s.players[p].initialCapital = true; }
     }
     if (s.rules.storyVariant === 'a') {
       for (const id of (story.frontForts || [])) {
@@ -1120,7 +1124,7 @@
     if (s.current !== p) return '现在不是你的行动阶段';
     if (s.surrender) return '投降表决进行中';
     if (s.allianceOffer) return '结盟请求等待回应';
-    if (s.mustChoose === p) return '首都已被攻陷，请先选择新首都';
+    if (s.mustChoose === p) return '请先选择首都';
     return null;
   }
   function hasSuppliedNeighbor(s, id, p) { return s.g.nb[id].some((n) => s.owner[n] === p && s.supplied[n]); }
@@ -1427,9 +1431,10 @@
   function chooseCapital(s, p, id) {
     if (s.phase !== 'playing' || s.mustChoose !== p) return { ok: false, msg: '当前不需要选择首都' };
     if (s.owner[id] !== p) return { ok: false, msg: '新首都必须是己方已有领土' };
-    s.players[p].capital = id; s.players[p].pendingCapital = false; s.mustChoose = null;
+    const initial = !!s.players[p].initialCapital;
+    s.players[p].capital = id; s.players[p].pendingCapital = false; s.players[p].initialCapital = false; s.mustChoose = null;
     recomputeSupply(s);
-    addLog(s, `${PNAME[p]}迁都 ${info(s, id).short}。`);
+    addLog(s, `${PNAME[p]}${initial ? '定都' : '迁都'} ${info(s, id).short}。`);
     return { ok: true };
   }
 
@@ -1438,7 +1443,7 @@
     if (s.phase !== 'playing' || s.current !== p) return { ok: false, msg: '现在不是你的行动阶段' };
     if (s.surrender) return { ok: false, msg: '投降表决进行中' };
     if (s.allianceOffer) return { ok: false, msg: '结盟请求等待回应' };
-    if (s.mustChoose === p) return { ok: false, msg: '请先选择新首都' };
+    if (s.mustChoose === p) return { ok: false, msg: '请先选择首都' };
     bumpVer(s);
     if (s.players[p].ap === s.rules.ap) s.stats[p].idle++;
     s.players[p].ap = 0;

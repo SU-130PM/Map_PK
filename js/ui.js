@@ -601,7 +601,10 @@
     }
     let t = '';
     if (G.phase === 'pick') t = `${onlineNick(G.current)}请点击地图选择首都（${G.rules.capitalPool ? '只能从黄色虚线标出的候选城市中选；' : ''}各首都之间至少相隔 ${G.rules.capitalMinDistance} 条邻接边；未参与本局的岛屿不可选）`;
-    else if (G.phase === 'playing' && G.mustChoose) t = `${onlineNick(G.mustChoose)}首都已失守，请在己方领土中选择新首都`;
+    else if (G.phase === 'playing' && G.mustChoose) {
+      const initial = !!(G.players[G.mustChoose] && G.players[G.mustChoose].initialCapital);
+      t = initial ? `${onlineNick(G.mustChoose)}请选择首都` : `${onlineNick(G.mustChoose)}首都已失守，请在己方领土中选择新首都`;
+    }
     if (t && ctrl[G.current] === 'ai') t = `${onlineNick(G.current)}（AI）正在思考…`;
     b.textContent = t; b.classList.toggle('hidden', !t);
   }
@@ -661,7 +664,8 @@
     } else if (G.phase === 'playing' && humanTurn()) {
       if (G.mustChoose === p) {
         const can = o === p;
-        h += `<div class="acts"><button class="act ${can ? 'good' : ''}" id="btnMove" ${can ? '' : 'disabled'}><span class="t">迁都至此</span><span class="d">${can ? '免费。新首都保留该地区当前防御等级。' : '必须选择己方地区'}</span></button></div>`;
+        const initial = !!G.players[p].initialCapital;
+        h += `<div class="acts"><button class="act ${can ? 'good' : ''}" id="btnMove" ${can ? '' : 'disabled'}><span class="t">${initial ? '设为首都' : '迁都至此'}</span><span class="d">${can ? (initial ? '开局选择首都，免费。首都初始防御等级 1。' : '免费。新首都保留该地区当前防御等级。') : '必须选择己方地区'}</span></button></div>`;
       } else {
         h += '<div class="acts">';
         const types = !o ? ['expand'] : o === p ? (G.rules.city ? ['commerce', 'transport', 'fort', 'fortress'] : ['build']) : (openInfo() ? ['attack'] : ['attack', 'scout']);
@@ -858,9 +862,10 @@
   function humanRelocate(id) {
     if (!humanTurn()) return;
     if (online.active) return onlineSend({ type: 'relocate', id });
+    const initial = !!(G.players[G.current] && G.players[G.current].initialCapital);
     const r = E.chooseCapital(G, G.current, id);
     if (!r.ok) return toast(r.msg, 'warn');
-    toast('已迁都 ' + RMAP[id].short, 'good'); saveLocalGame(); render(); tick();
+    toast((initial ? '已定都 ' : '已迁都 ') + RMAP[id].short, 'good'); saveLocalGame(); render(); tick();
   }
   function humanRally() {
     if (!humanTurn()) return;
@@ -952,7 +957,7 @@
     btn.title = can ? '发起投降表决；其他玩家确认后退出并将领土恢复中立'
       : G && G.surrender ? '投降表决进行中'
         : G && G.allianceOffer ? '结盟请求等待回应'
-        : G && G.mustChoose ? '请先选择新首都'
+        : G && G.mustChoose ? '请先选择首都'
           : '只有在你的行动阶段才能发起投降';
   }
   function resolveAiAllianceTarget() {
@@ -1474,7 +1479,7 @@
       rules.storyVariant = storyVariantOf($('#optStoryScore').value);
       rules.rounds = cfg.rounds > 0 ? cfg.rounds : 9999;
       rules.storyRoundLimit = cfg.rounds > 0 ? cfg.rounds : 0;
-      G = E.newStoryGame(graph, { rules, players, first, story: { id: sc.id, name: sc.name, title: sc.title, owners: sc.owners, capitals: sc.capitals, factions: sc.factions, frontForts: sc.frontForts, supplyLinks: sc.supplyLinks } });
+      G = E.newStoryGame(graph, { rules, players, first, story: { id: sc.id, name: sc.name, title: sc.title, owners: sc.owners, capitals: sc.capitals, factions: sc.factions, noCapitalFactions: sc.noCapitalFactions, frontForts: sc.frontForts, supplyLinks: sc.supplyLinks } });
       cfg.aiOnly = aiOnly; cfg.playerSide = side; cfg.first = first; cfg.storyId = sc.id; cfg.storyVariant = rules.storyVariant;
       sel = null;
       $('#setup').classList.add('hidden'); $('#gameover').classList.add('hidden');
@@ -1644,7 +1649,11 @@
   function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   /** 联机时优先显示玩家进入房间时填写的昵称；本地模式仍用红/蓝/绿方。 */
   function onlineNick(p) {
-    if (!online.active) return PN[p];
+    if (!online.active) {
+      const factions = G && G.rules && G.rules.story && G.storyMeta && G.storyMeta.factions;
+      const f = factions && factions.find((x) => x.color === p);
+      return (f && f.name) || PN[p];
+    }
     const row = (online.room && online.room.players || []).find((x) => x.color === p);
     return (row && row.nick) || PN[p];
   }
@@ -1815,7 +1824,7 @@
       世祚有「持续扣分」和「易手即扣」两种可选规则：<br>
       <b>持续扣分</b>：① 失守原属领土：每回合结算时，对开局属于自己的城市按距离原首都加权（5−距离，最低 1），每回合最多扣 30，丢得越靠近老家扣得越多；② 首都每被攻陷一次立即扣 35（可迁都反扑，不直接结束）；③ 重镇易手：原属自己的省会/枢纽/资源城被敌方控制且补给正常，每座每回合扣 2（省会）或 3（枢纽/资源），同一名被扣方每回合最多扣 6。失地、重镇均在回合结算时扣减，没有回血。<br>
       <b>易手即扣</b>：① 失地/收复只按易手一次结算：原属城被敌方夺走时按距原首都越近扣得越多（1～3），重镇扣 5；己方收复原属城/重镇按同值回血；② 首都每次被攻陷 −25，攻方 +10；首次失都后 2 回合免重镇压制；③ 重镇每回合每座压制 1，同一被扣方每回合最多 −2；④ 本回合没有新增原属城失守则稳局 +2，最高回到 80；不设每回合失地流血。易手即扣中汉中、襄阳、合肥、荆州开局预设 1 级工事。<br>
-      世祚归零立即出局，领土恢复中立。同盟、收入、AP、胜利条件均不影响世祚公式。剧情 AI 按世祚差判断局势，优先首都、原属城市和重镇，更重视己方首都与原属城市防守；结盟时也按世祚判断领先者。现有剧本：262（三国）、-280（战国七雄）。</p>
+      世祚归零立即出局，领土恢复中立。同盟、收入、AP、胜利条件均不影响世祚公式。剧情 AI 按世祚差判断局势，优先首都、原属城市和重镇，更重视己方首都与原属城市防守；结盟时也按世祚判断领先者。现有剧本：262（三国）、-280（战国七雄）、1208（金南宋时期）。</p>
 
     <h3>2. 开局</h3>
     <ul>
