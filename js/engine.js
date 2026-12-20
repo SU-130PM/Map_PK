@@ -55,7 +55,7 @@
     industryLoot: false, industryLootGold: 3, industryLootSteal: 2, industryLootCooldown: 5, industryLootDamage: 1,
     resources: false, energyPairBonus: 1, energyIndustryDiscount: 2, steelDefenseBonus: 1, steelBuildDiscount: 1, grainExpandScale: 14,
     // ---- 剧情模式（世祚）
-    story: false, storyVariant: 'v1', storyStartEpoch: 100, storyCapitalLoss: 35, storyLostScale: 30, storyKeyCap: 6, storyRoundLimit: 0, storyFirstRoundAttackOnce: true,
+    story: false, storyVariant: 'v1', storyStartEpoch: 100, storyCapitalLoss: 35, storyLostScale: 30, storyKeyCap: 6, storyRoundLimit: 0, storyFirstRoundAttackOnce: true, storyFinalDuelTwoStartRound: 50,
     storyCapitalLossA: 25, storyCapitalGainA: 10, storyKeyLossA: 5, storyKeyPressureA: 1, storyKeyCapA: 2, storyStabilityA: 2, storyStabilityCapA: 80, storyCapitalImmunityRounds: 2,
   };
   const V2_RULES = { city: true, capitalPool: false, expandScale: 12, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, regionScoreCap: 4, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 };
@@ -1588,8 +1588,10 @@
     }
   }
   function storyIsFinalDuel(s) {
-    return !!s.rules.story && !s.rules.storyRoundLimit && s.order.length === 2
-      && Object.keys(s.players).length >= 3;
+    if (!s.rules.story || s.rules.storyRoundLimit || s.order.length !== 2) return false;
+    const initial = Object.keys(s.players).length;
+    if (initial >= 3) return true;
+    return s.round >= (s.rules.storyFinalDuelTwoStartRound ?? 50);
   }
   function storySettleA(s) {
     // A 版：失地只在易手/收复时结算；此处只保留极轻重镇压制与稳局回血。

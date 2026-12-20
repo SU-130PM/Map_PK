@@ -285,6 +285,10 @@ function nonKey(owner) {
   s2.epoch.blue = 10; s2.epoch.red = 10;
   E.storySettle(s2);
   ok(s2.storyFinalDuel !== true && s2.epoch.blue === 10 && s2.epoch.red === 10, '纯双人开局不会自动掉分');
+  s2.round = 49; E.storySettle(s2);
+  ok(s2.storyFinalDuel !== true && s2.epoch.blue === 10, '纯双人第 49 回合仍未进入终局');
+  s2.round = 50; s2.epoch.blue = 10; s2.epoch.red = 10; E.storySettle(s2);
+  ok(s2.storyFinalDuel === true && s2.epoch.blue === 9 && s2.epoch.red === 9, '纯双人第 50 回合起进入终局');
 }
 
 console.log('Story 262 unit tests passed: ' + passed);
