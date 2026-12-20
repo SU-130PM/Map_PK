@@ -147,7 +147,22 @@ function nonKey(owner) {
   ok(s.epoch.red > 0 && s.epoch.green > 0, '红绿在世祚未归零时仍在场');
 }
 
-// 7. 排序：最后存活者在前，出局越晚排名越靠前
+// 7. 回合耗尽：剩余世祚最高者胜，并按结果排名；无限制时不因回合数结束
+{
+  const s = game();
+  s.rules.rounds = 30; s.rules.storyRoundLimit = 30; s.round = 30;
+  s.epoch = { blue: 60, red: 75, green: 20 };
+  E.settle(s);
+  ok(s.phase === 'over' && s.winner === 'red', '30 回合耗尽由剩余世祚最高者获胜');
+  ok(E.storyRanking(s).join() === 'red,blue,green', '回合结束按剩余世祚排名');
+  const s2 = game();
+  s2.rules.rounds = 9999; s2.rules.storyRoundLimit = 0; s2.round = 30;
+  s2.epoch = { blue: 60, red: 75, green: 20 };
+  E.settle(s2);
+  ok(s2.phase === 'playing', '无回合限制时不会在回合数耗尽后结束');
+}
+
+// 8. 排序：最后存活者在前，出局越晚排名越靠前
 {
   const s = game();
   s.epoch.green = 0; s.storyOut.push('green'); s.players.green.out = true; s.order = ['blue', 'red'];

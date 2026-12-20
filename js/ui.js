@@ -493,7 +493,7 @@
 
   function renderTop() {
     if (!G) { $('#roundBox').innerHTML = '<span class="hint">未开局</span>'; $('#turnBox').textContent = '点击「新对局」或「联机」开始'; return; }
-    $('#roundBox').innerHTML = G.phase === 'pick' ? '<b>选择首都</b>' : G.rules.story ? `剧情 · 回合 <b>${G.round}</b>` : `${G.rules.frenzy ? '狂热 · ' : ''}回合 <b>${Math.min(G.round, G.rules.rounds)}</b> / ${G.rules.rounds}`;
+    $('#roundBox').innerHTML = G.phase === 'pick' ? '<b>选择首都</b>' : G.rules.story ? `剧情 · 回合 <b>${G.round}</b>${G.rules.storyRoundLimit ? ` / ${G.rules.storyRoundLimit}` : ''}` : `${G.rules.frenzy ? '狂热 · ' : ''}回合 <b>${Math.min(G.round, G.rules.rounds)}</b> / ${G.rules.rounds}`;
     const tb = $('#turnBox');
     if (G.phase === 'over') { tb.className = 'turnbox'; tb.textContent = '对局结束'; return; }
     tb.className = 'turnbox ' + G.current;
@@ -1032,6 +1032,9 @@
     }
     h += '<div class="hint" style="margin-top:6px">世祚归零出局；失地、重镇每回合结算，首都陷落即时扣减。</div>';
     box.innerHTML = h;
+    const ab = $('#allianceBoard');
+    // 世祚框与上方“同盟状态”框保持同宽；2 方时没有同盟框则自适应。
+    box.style.width = ab && !ab.classList.contains('hidden') ? `${Math.ceil(ab.getBoundingClientRect().width)}px` : '';
   }
   function humanEnd(auto) {
     if (!G || G.phase !== 'playing' || !humanTurn()) return;
@@ -1266,6 +1269,15 @@
     if (preferred && values.has(preferred)) sel.value = preferred;
     else sel.value = values.has('pve-red') ? 'pve-red' : BASE_MODE_OPTIONS[0].value;
   }
+  function setRoundOptions(story) {
+    const sel = $('#optRounds');
+    const cur = sel.value;
+    const opts = story
+      ? [['30', '30 回合'], ['50', '50 回合'], ['0', '无回合限制']]
+      : [['30', '30 回合'], ['50', '50 回合']];
+    sel.innerHTML = opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+    sel.value = (story && cur === '0') || cur === '50' || cur === '30' ? cur : '30';
+  }
   function syncSetupStory() {
     const story = $('#optMatchType').value === 'story';
     const modeSel = $('#optMode');
@@ -1273,9 +1285,10 @@
       const sc = storyData($('#optStoryScenario').value);
       if (!sc) return;
       $('#storyScenarioWrap').classList.remove('hidden');
-      $('#roundsWrap').classList.add('hidden');
+      $('#roundsWrap').classList.remove('hidden');
       $('#firstWrap').classList.add('hidden');
-      $('#optRounds').disabled = true;
+      $('#optRounds').disabled = false;
+      setRoundOptions(true);
       $('#btnStart').textContent = '开始 · 进入剧本';
       $('#storyDesc').textContent = sc.description || '';
       const pve = 'pve' + sc.colors.length, eve = 'eve' + sc.colors.length;
@@ -1290,6 +1303,7 @@
       $('#roundsWrap').classList.remove('hidden');
       $('#firstWrap').classList.remove('hidden');
       $('#optRounds').disabled = false;
+      setRoundOptions(false);
       $('#btnStart').textContent = '开始 · 选择首都';
       if (sc0()) $('#storyDesc').textContent = '';
     }
@@ -1338,8 +1352,9 @@
     const frenzy = mt === 'frenzy';
     if (mt === 'story') {
       const sc = storyData($('#optStoryScenario').value);
-      $('#matchDesc').textContent = '剧情：世祚初始 100，唯一胜利条件是把对手世祚打到 0；没有回合上限。失去开局领土、重镇易手、首都陷落都会扣世祚。';
-      $('#roundsWrap').classList.add('hidden');
+      $('#matchDesc').textContent = '剧情：世祚初始 100，把对手世祚打到 0；回合可选 30/50/无限制，回合耗尽时剩余世祚最高者胜。失去开局领土、重镇易手、首都陷落都会扣世祚。';
+      $('#roundsWrap').classList.remove('hidden');
+      $('#roundsHint').textContent = '回合耗尽时，剩余世祚最高者获胜并排名；选择无回合限制则只打到世祚归零/最后存活。';
       $('#firstWrap').classList.add('hidden');
       $('#storyScenarioWrap').classList.remove('hidden');
       if (sc) $('#storyDesc').textContent = sc.description || '';
@@ -1348,6 +1363,7 @@
     $('#matchDesc').textContent = frenzy
       ? '狂热：每回合基础 4 AP，后手首回合 +1 AP；取消金币上限与收入上限，囤积超过 25 金的部分每回合损耗 25%；每回合可花 8 金征调 +1 AP（每回合限 1 次）；产销配对放宽到 6 组（第 4 组起每组只给 +1 金）；区域分、围攻等防滚雪球上限保留。'
       : '标准：按所选回合上限结算，60% 领土或领先 25 分保持 3 回合可提前获胜。';
+    $('#roundsHint').textContent = '只影响回合上限；60% 领土、领先 25 分保持 3 回合仍会提前结束。';
     $('#roundsWrap').classList.remove('hidden');
     $('#firstWrap').classList.remove('hidden');
     $('#optRounds').disabled = false;
@@ -1398,8 +1414,8 @@
       graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
       const rules = E.makeRules(cfg.preset);
       rules.story = true;
-      rules.rounds = 9999;
-      rules.storyRoundLimit = sc.roundLimit || 0;
+      rules.rounds = cfg.rounds > 0 ? cfg.rounds : 9999;
+      rules.storyRoundLimit = cfg.rounds > 0 ? cfg.rounds : 0;
       G = E.newStoryGame(graph, { rules, players, first, story: { id: sc.id, name: sc.name, title: sc.title, owners: sc.owners, capitals: sc.capitals } });
       cfg.aiOnly = aiOnly; cfg.playerSide = side; cfg.first = first; cfg.storyId = sc.id;
       sel = null;
@@ -1725,7 +1741,7 @@
     <p>同分依次比较：总积分 → 领土数 → 控制省份数 → 剩余金币。对方失去全部领土也会直接结束。</p>
     <p><b>投降</b>：当前行动方可以发起投降。双人模式由对方确认；多人模式由所有其他玩家投票，接受多于拒绝才通过，平票或拒绝较多则失败。通过后投降方出局，其全部地区恢复中立（设施与工事清空），双人模式直接结束，多人模式继续。AI 会接受投降请求。</p>
     <p><b>结盟</b>（三人及以上）：当前行动方可在右侧“外交 / 同盟”中选择其他势力请求结盟，消耗 2 AP + 10 金；对方接受后双方成为盟友。每人同一时间只能有一个盟友，双方不会互相攻击；背盟消耗 10 金，直接进攻盟友也会自动背盟并扣除 10 金。同盟只提供互不侵犯，不共享收入、视野、AP 或胜利。AI 落后时会主动请求结盟，其他 AI 通常会拒绝明显领先者，并会在评估有利时攻击盟友背盟。</p>
-    <p><b>剧情模式（世祚）</b>：在预设剧本中开局，每个阵营初始世祚 100；没有回合上限，双人时把对手打到 0 即胜，多方时世祚归零直接出局，最后存活者或回合结束时世祚最高者胜，按留存顺序排名。未列地块保持中立，可在完整地图上扩张/进攻；剧情模式中立地块不阻断补给，敌方领土仍会切断补给，未列地块本身不直接产生世祚扣减。世祚只由三类事件结算：<br>
+    <p><b>剧情模式（世祚）</b>：在预设剧本中开局，每个阵营初始世祚 100；对局长度可选 30/50/无回合限制。双人时把对手打到 0 即胜；多方时世祚归零直接出局，最后存活者或回合耗尽时剩余世祚最高者胜（世祚相同按总分、再按领土排序），按留存顺序排名。未列地块保持中立，可在完整地图上扩张/进攻；剧情模式中立地块不阻断补给，敌方领土仍会切断补给，未列地块本身不直接产生世祚扣减。世祚只由三类事件结算：<br>
       ① 失守原属领土：每回合结算时，对开局属于自己的城市按距离原首都加权（5−距离，最低 1），每回合最多扣 30，丢得越靠近老家扣得越多；<br>
       ② 首都每被攻陷一次立即扣 35（可迁都反扑，不直接结束）；<br>
       ③ 重镇易手：原属自己的省会/枢纽/资源城被敌方控制且补给正常，每座每回合扣 2（省会）或 3（枢纽/资源），同一名被扣方每回合最多扣 6。<br>

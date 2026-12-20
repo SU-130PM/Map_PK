@@ -1586,7 +1586,10 @@
     }
   }
   function storyRanking(s) {
-    const survivors = s.order.slice().sort((a, b) => (s.epoch[b] || 0) - (s.epoch[a] || 0));
+    const survivors = s.order.slice().sort((a, b) =>
+      ((s.epoch[b] || 0) - (s.epoch[a] || 0))
+      || (total(s, b) - total(s, a))
+      || (territory(s, b) - territory(s, a)));
     const out = (s.storyOut || []).slice().reverse();
     return survivors.concat(out);
   }
@@ -1594,9 +1597,12 @@
     if (s.rules.story) {
       if (s.order.length === 1) return finish(s, s.order[0], '最后存活者');
       if (s.rules.storyRoundLimit && s.round >= s.rules.storyRoundLimit) {
-        const ranked = s.order.slice().sort((a, b) => (s.epoch[b] || 0) - (s.epoch[a] || 0));
-        if (ranked.length === 2 && s.epoch[ranked[0]] === s.epoch[ranked[1]]) return finish(s, 'draw', `${s.rules.storyRoundLimit} 回合结束，世祚相同`);
-        return finish(s, ranked[0], `${s.rules.storyRoundLimit} 回合结束，世祚最高（${s.epoch[ranked[0]]}）`);
+        const ranked = storyRanking(s);
+        const top = ranked[0], second = ranked[1];
+        if (second && (s.epoch[top] || 0) === (s.epoch[second] || 0) && total(s, top) === total(s, second)) {
+          return finish(s, 'draw', `${s.rules.storyRoundLimit} 回合结束，世祚与总分相同`);
+        }
+        return finish(s, top, `${s.rules.storyRoundLimit} 回合结束，世祚最高（${s.epoch[top]}）`);
       }
       return;
     }
