@@ -1,4 +1,4 @@
-﻿/** 剧情模式 262：开局、世祚扣减、首都陷落与出局排序。node scripts/test-story.mjs */
+/** 剧情模式 262：开局、世祚扣减、首都陷落与出局排序。node scripts/test-story.mjs */
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -35,15 +35,20 @@ function nonKey(owner) {
   const s = game();
   ok(s.phase === 'playing' && s.current === 'blue', '1P 玩家所选势力先手');
   ok(sc.title === '262', '剧本只叫 262');
+  for (const name of ['阜新', '胡杨河', '甘南', '阿坝', '本溪', '抚顺', '铁岭', '朝阳']) {
+    const id = D.regions.find((r) => r.short === name).id;
+    ok(!sc.owners[id], `${name} 保持中立`);
+  }
+  ok(sc.owners[D.regions.find((r) => r.short === '大同').id] === 'blue', '大同归蓝方');
   ok(s.order.join() === 'blue,red,green', 'AI 对决按剧本顺序');
-  ok(Object.keys(sc.owners).length === 280, '262 现代地级市归属数量');
+  ok(Object.keys(sc.owners).length === 279, '262 现代地级市归属数量');
   const factionCount = { blue: 0, red: 0, green: 0 };
   for (const id of Object.keys(sc.owners)) factionCount[sc.owners[id]]++;
-  ok(factionCount.blue === 126 && factionCount.red === 45 && factionCount.green === 109, '魏蜀吴现代城镇数量');
+  ok(factionCount.blue === 125 && factionCount.red === 45 && factionCount.green === 109, '魏蜀吴现代城镇数量');
   ok(g.ids.length === 391, '完整地图所有地区仍存在');
   const neutralId = g.ids.find((id) => !sc.owners[id]);
   ok(neutralId && s.owner[neutralId] == null, '未列入三国的地区为中立');
-  ok(g.ids.length - Object.keys(sc.owners).length === 111, '中立地区数量');
+  ok(g.ids.length - Object.keys(sc.owners).length === 112, '中立地区数量');
   s.players.blue.gold = 100;
   ok(E.legalTargets(s, 'blue', 'expand').some((id) => !sc.owners[id]), '中立地块可被正常扩张操作');
   ok(Object.values(s.epoch).every((x) => x === 100), '开局世祚 100');
@@ -177,6 +182,7 @@ function nonKey(owner) {
 }
 
 console.log('Story 262 unit tests passed: ' + passed);
+
 
 
 

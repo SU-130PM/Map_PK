@@ -7,6 +7,7 @@
 })(typeof self !== 'undefined' ? self : this, function (E) {
   'use strict';
   const rivals = (s, p) => s.order.filter((x) => x !== p);
+  const power = (s, p) => (s.rules.story ? (s.epoch?.[p] ?? 0) : E.total(s, p));
 
   function pickCapital(s, p) {
     const cands = [];
@@ -193,7 +194,7 @@
           if (s.startCapitals && s.startCapitals[o] === id) v += 1.4;
           if (r0.provCap || r0.hub || r0.res) v += 0.65;
         }
-        if (isEnemyCap) v += 1.5;
+        if (isEnemyCap) v += 3.0;
       }
       v += cut * 0.85;
       if (breaksProv) v += 1.7;
@@ -217,6 +218,11 @@
       let v = 0.05;
       const isCap = pl.capital === id;
       if (story && startOwned[id] === p) v += enemyThreat(s, p, id).can ? 1.0 : 0.35;
+      if (story && isCap) v += 0.8;
+      if (story && startOwned[id] === p) {
+        const r0 = E.info(s, id);
+        if (r0.provCap || r0.hub || r0.res) v += 0.4;
+      }
       if (th.can) {
         const afterThreat = enemyThreat(s, p, id, s.level[id] + 1);
         const loss = 2 + specialPts(s, id) + (isCap ? 12 : 0) + cutValue(s, p, id) * 0.5;
@@ -382,13 +388,13 @@
     for (const id of s.g.ids) if (s.owner[id] === p && s.supplied[id]) supplied++;
     v += supplied * 0.7;
     v += E.provinceControl(s, p).length * 1.5;
-    if (!pl.capital) v -= 18;
+    if (!pl.capital) v -= story ? 30 : 18;
     else {
       for (const o of rivals(s, p)) {
         if (!E.hasSuppliedNeighbor(s, pl.capital, o)) continue;
         const atk = E.attackPower(s, o, pl.capital).total;
         const def = E.defensePower(s, pl.capital, s.level[pl.capital]).total;
-        if (atk > def) v -= 16 + (atk - def) * 2;
+        if (atk > def) v -= (story ? 28 : 16) + (atk - def) * 2;
       }
     }
     // V2.9 产销网络评估
@@ -632,7 +638,7 @@
     if (pl.allianceRound === s.round) return null;
     const cost = s.rules.allianceCost || { ap: 2, gold: 10 };
     if (pl.ap < cost.ap || pl.gold < cost.gold) return null;
-    const totals = s.order.map((o) => ({ o, v: E.total(s, o) })).sort((a, b) => b.v - a.v);
+    const totals = s.order.map((o) => ({ o, v: power(s, o) })).sort((a, b) => b.v - a.v);
     const leader = totals[0]; const me = totals.find((x) => x.o === p);
     if (!leader || !me || me.v >= leader.v) return null;
     const candidates = totals.filter((x) => x.o !== p && x.o !== leader.o && !E.isAllied(s, x.o));
@@ -643,8 +649,8 @@
   function acceptAlliance(s, p, from) {
     if (!s.players[p] || !s.players[from] || p === from) return false;
     if (E.isAllied(s, p) || E.isAllied(s, from)) return false;
-    const others = s.order.filter((o) => o !== from).map((o) => E.total(s, o));
-    return E.total(s, from) <= Math.max(...others);
+    const others = s.order.filter((o) => o !== from).map((o) => power(s, o));
+    return power(s, from) <= Math.max(...others);
   }
 
   return { pickCapital, relocateCapital, chooseAction, chooseLow, candidates, planTurn, mctsChoose, allianceTarget, acceptAlliance };
