@@ -35,6 +35,7 @@ function nonKey(owner) {
   const s = game();
   ok(s.phase === 'playing' && s.current === 'blue', '1P 玩家所选势力先手');
   ok(sc.title === '262', '剧本只叫 262');
+  ok(raw.factions.map((f) => f.name).join(',') === '魏,蜀,吴', '262 三方直接叫魏蜀吴');
   for (const name of ['阜新', '胡杨河', '甘南', '阿坝', '本溪', '抚顺', '铁岭', '朝阳']) {
     const id = D.regions.find((r) => r.short === name).id;
     ok(!sc.owners[id], `${name} 保持中立`);

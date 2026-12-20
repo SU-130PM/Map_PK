@@ -265,7 +265,7 @@
       players: {}, lead: { who: null, count: 0 }, winner: null, reason: '', log: [], events: [], stats: newStats(order),
       mustChoose: null, surrender: null, alliances: {}, allianceOffer: null,
       startOwned: null, startCapitals: null, epoch: null, storyOut: [], storyMeta: null,
-      storyLossRound: {}, storyCapitalFallen: {}, storyKeyImmunity: {},
+      storyLossRound: {}, storyCapitalFallen: {}, storyKeyImmunity: {}, storySupplyExtra: null,
       _ver: 1, _cache: {},
     };
     for (const p of order) { s.players[p] = newPlayer(); s.zoneCtl[p] = []; s.stratPending[p] = 0; s.polGain[p] = 0; }
@@ -309,11 +309,17 @@
       const r = byShort[name];
       if (r) frontForts.push(r.id); else missing.push('边塞:' + name);
     }
+    const supplyLinks = [];
+    for (const pair of (scenario.supplyLinks || [])) {
+      const a = byShort[pair[0]], b = byShort[pair[1]];
+      if (a && b) supplyLinks.push([a.id, b.id]); else missing.push('补给线:' + pair.join('-'));
+    }
     return {
       id: scenario.id, name: scenario.name || scenario.id, title: scenario.title || scenario.name || scenario.id,
       description: scenario.description || '', colors, owners, capitals, conflicts, missing,
       factions: scenario.factions.map((f) => ({ color: f.color, name: f.name })),
       frontForts,
+      supplyLinks,
       roundLimit: scenario.roundLimit || 0,
     };
   }
@@ -332,6 +338,13 @@
     for (const p of s.order) s.epoch[p] = s.rules.storyStart ?? 100;
     s.storyOut = [];
     s.storyLossRound = {}; s.storyCapitalFallen = {}; s.storyKeyImmunity = {};
+    s.storySupplyExtra = {};
+    for (const pair of (story.supplyLinks || [])) {
+      const a = pair[0], b = pair[1];
+      if (!a || !b) continue;
+      (s.storySupplyExtra[a] || (s.storySupplyExtra[a] = [])).push(b);
+      (s.storySupplyExtra[b] || (s.storySupplyExtra[b] = [])).push(a);
+    }
     s.storyMeta = {
       id: story.id || '', name: story.name || story.id || '剧情', title: story.title || story.name || '剧情',
       factions: (story.factions || []).map((f) => ({ color: f.color, name: f.name }))
@@ -385,6 +398,7 @@
       storyLossRound: Object.assign({}, s.storyLossRound || {}),
       storyCapitalFallen: Object.assign({}, s.storyCapitalFallen || {}),
       storyKeyImmunity: Object.assign({}, s.storyKeyImmunity || {}),
+      storySupplyExtra: s.storySupplyExtra ? Object.fromEntries(Object.entries(s.storySupplyExtra).map(([k, v]) => [k, v.slice()])) : null,
     });
   }
   function cloneFac(f) { const o = {}; for (const k in f) o[k] = Object.assign({}, f[k]); return o; }
@@ -416,7 +430,9 @@
       const seen = new Set([cap]);
       while (q.length) {
         const c = q.pop();
-        for (const n of s.g.nb[c]) {
+        const extra = s.storySupplyExtra && s.storySupplyExtra[c];
+        const nbs = extra ? s.g.nb[c].concat(extra) : s.g.nb[c];
+        for (const n of nbs) {
           if (seen.has(n)) continue;
           const no = s.owner[n];
           if (no !== p) continue;

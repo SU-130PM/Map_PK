@@ -23,17 +23,19 @@ ok(new Set(sc.colors).size === 7, '七国颜色唯一');
 ok(sc.conflicts.length === 0 && sc.missing.length === 0, '七国地级市无冲突且名称可解析');
 const counts = { blue: 0, red: 0, green: 0, gold: 0, brown: 0, purple: 0, cyan: 0 };
 for (const id of Object.keys(sc.owners)) counts[sc.owners[id]]++;
-ok(counts.blue === 33 && counts.red === 43 && counts.green === 18 && counts.gold === 14 && counts.brown === 9 && counts.purple === 8 && counts.cyan === 18, '七国开局数量');
-ok(Object.keys(sc.owners).length === 143 && g.ids.length - Object.keys(sc.owners).length === 248, '七国共 143 城、248 中立');
+ok(counts.blue === 42 && counts.red === 68 && counts.green === 19 && counts.gold === 15 && counts.brown === 9 && counts.purple === 9 && counts.cyan === 22, '七国开局数量');
+ok(Object.keys(sc.owners).length === 184 && g.ids.length - Object.keys(sc.owners).length === 207, '七国共 184 城、207 中立');
 const expected = {
-  咸阳: 'blue', 南阳: 'blue', 重庆: 'blue', 渭南: 'blue', 郑州: 'purple', 晋城: 'purple',
-  邯郸: 'gold', 徐州: 'green', 沧州: 'green', 马鞍山: 'red', 六安: 'red', 信阳: 'red',
-  开封: 'brown', 运城: 'brown', 北京: 'cyan', 赤峰: 'cyan'
+  咸阳: 'blue', 南阳: 'blue', 重庆: 'blue', 渭南: 'blue', 铜川: 'blue', 兰州: 'blue', 眉山: 'blue', 张家界: 'blue', 湘西: 'blue',
+  郑州: 'purple', 晋城: 'purple', 济源: 'purple',
+  邯郸: 'gold', 衡水: 'gold', 徐州: 'green', 连云港: 'green', 沧州: 'green', 菏泽: 'green',
+  马鞍山: 'red', 六安: 'red', 信阳: 'red', 周口: 'red', 上海: 'red', 无锡: 'red', 抚州: 'red',
+  开封: 'brown', 运城: 'brown', 北京: 'cyan', 赤峰: 'cyan', 大连: 'cyan', 抚顺: 'cyan'
 };
 for (const [name, color] of Object.entries(expected)) {
   ok(sc.owners[by[name].id] === color, `${name} 归 ${color}`);
 }
-for (const name of ['铜川', '济源', '菏泽', '抚州', '大连', '衡水', '拉萨', '台北']) {
+for (const name of ['拉萨', '台北', '昆明', '贵阳', '广州', '杭州', '福州', '长春', '哈尔滨', '银川', '西宁', '乌鲁木齐', '三亚', '鄂尔多斯', '甘南', '阿坝']) {
   ok(!sc.owners[by[name].id], `${name} 保持中立`);
 }
 for (const [color, capId] of Object.entries(sc.capitals)) {
@@ -49,5 +51,9 @@ for (const p of s.order) {
   ok(s.players[p].capital === sc.capitals[p], `${p} 首都正确`);
   ok(s.supplied[sc.capitals[p]], `${p} 首都补给正常`);
   ok(s.players[p].gold === s.rules.goldCap, `${p} 开局金币给满`);
+  const owned = g.ids.filter((id) => s.owner[id] === p);
+  ok(owned.every((id) => s.supplied[id]), `${p} 全境开局补给正常`);
 }
+ok(sc.supplyLinks.length === 1 && s.storySupplyExtra[by['运城'].id].includes(by['焦作'].id), '魏国河东—河内历史通道生效');
 console.log('Story -280 unit tests passed: ' + passed);
+

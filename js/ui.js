@@ -1433,7 +1433,7 @@
       rules.storyVariant = storyVariantOf($('#optStoryScore').value);
       rules.rounds = cfg.rounds > 0 ? cfg.rounds : 9999;
       rules.storyRoundLimit = cfg.rounds > 0 ? cfg.rounds : 0;
-      G = E.newStoryGame(graph, { rules, players, first, story: { id: sc.id, name: sc.name, title: sc.title, owners: sc.owners, capitals: sc.capitals, factions: sc.factions, frontForts: sc.frontForts } });
+      G = E.newStoryGame(graph, { rules, players, first, story: { id: sc.id, name: sc.name, title: sc.title, owners: sc.owners, capitals: sc.capitals, factions: sc.factions, frontForts: sc.frontForts, supplyLinks: sc.supplyLinks } });
       cfg.aiOnly = aiOnly; cfg.playerSide = side; cfg.first = first; cfg.storyId = sc.id; cfg.storyVariant = rules.storyVariant;
       sel = null;
       $('#setup').classList.add('hidden'); $('#gameover').classList.add('hidden');
