@@ -55,7 +55,8 @@
     industryLoot: false, industryLootGold: 3, industryLootSteal: 2, industryLootCooldown: 5, industryLootDamage: 1,
     resources: false, energyPairBonus: 1, energyIndustryDiscount: 2, steelDefenseBonus: 1, steelBuildDiscount: 1, grainExpandScale: 14,
     // ---- 剧情模式（世祚）
-    story: false, storyStartEpoch: 100, storyCapitalLoss: 35, storyLostScale: 30, storyKeyCap: 6, storyRoundLimit: 0,
+    story: false, storyVariant: 'v1', storyStartEpoch: 100, storyCapitalLoss: 35, storyLostScale: 30, storyKeyCap: 6, storyRoundLimit: 0,
+    storyCapitalLossA: 25, storyCapitalGainA: 10, storyKeyLossA: 5, storyKeyPressureA: 1, storyKeyCapA: 2, storyStabilityA: 2, storyStabilityCapA: 80, storyCapitalImmunityRounds: 2,
   };
   const V2_RULES = { city: true, capitalPool: false, expandScale: 12, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, regionScoreCap: 4, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 };
   const PRESETS = {
@@ -251,6 +252,7 @@
       players: {}, lead: { who: null, count: 0 }, winner: null, reason: '', log: [], events: [], stats: newStats(order),
       mustChoose: null, surrender: null, alliances: {}, allianceOffer: null,
       startOwned: null, startCapitals: null, epoch: null, storyOut: [], storyMeta: null,
+      storyLossRound: {}, storyCapitalFallen: {}, storyKeyImmunity: {},
       _ver: 1, _cache: {},
     };
     for (const p of order) { s.players[p] = newPlayer(); s.zoneCtl[p] = []; s.stratPending[p] = 0; s.polGain[p] = 0; }
@@ -289,10 +291,16 @@
       if (r && owners[r.id] === f.color) capitals[f.color] = r.id;
       else missing.push('首都:' + f.capital);
     }
+    const frontForts = [];
+    for (const name of (scenario.frontForts || [])) {
+      const r = byShort[name];
+      if (r) frontForts.push(r.id); else missing.push('边塞:' + name);
+    }
     return {
       id: scenario.id, name: scenario.name || scenario.id, title: scenario.title || scenario.name || scenario.id,
       description: scenario.description || '', colors, owners, capitals, conflicts, missing,
       factions: scenario.factions.map((f) => ({ color: f.color, name: f.name })),
+      frontForts,
       roundLimit: scenario.roundLimit || 0,
     };
   }
@@ -301,6 +309,7 @@
     const s = newGame(graph, options);
     const story = options.story || {};
     s.rules.story = true;
+    s.rules.storyVariant = s.rules.storyVariant || 'v1';
     s.startOwned = Object.assign({}, story.owners || {});
     const activeSet = new Set(s.order);
     for (const id of Object.keys(s.startOwned)) if (!activeSet.has(s.startOwned[id])) delete s.startOwned[id];
@@ -308,6 +317,7 @@
     s.epoch = {};
     for (const p of s.order) s.epoch[p] = s.rules.storyStart ?? 100;
     s.storyOut = [];
+    s.storyLossRound = {}; s.storyCapitalFallen = {}; s.storyKeyImmunity = {};
     s.storyMeta = { id: story.id || '', name: story.name || story.id || '剧情', title: story.title || story.name || '剧情' };
     for (const id of s.g.ids) {
       const o = s.startOwned[id];
@@ -316,6 +326,11 @@
     for (const p of s.order) {
       const cap = s.startCapitals[p];
       if (cap && s.owner[cap] === p) { s.players[p].capital = cap; s.level[cap] = s.rules.capitalLevel; }
+    }
+    if (s.rules.storyVariant === 'a') {
+      for (const id of (story.frontForts || [])) {
+        if (s.g.idSet.has(id) && s.owner[id]) s.level[id] = Math.max(s.level[id], 1);
+      }
     }
     s.pickIdx = s.order.length;
     startPlay(s);
@@ -350,6 +365,9 @@
       epoch: s.epoch ? Object.assign({}, s.epoch) : null,
       storyOut: s.storyOut ? s.storyOut.slice() : [],
       storyMeta: s.storyMeta ? Object.assign({}, s.storyMeta) : null,
+      storyLossRound: Object.assign({}, s.storyLossRound || {}),
+      storyCapitalFallen: Object.assign({}, s.storyCapitalFallen || {}),
+      storyKeyImmunity: Object.assign({}, s.storyKeyImmunity || {}),
     });
   }
   function cloneFac(f) { const o = {}; for (const k in f) o[k] = Object.assign({}, f[k]); return o; }
@@ -1341,6 +1359,11 @@
           addLog(s, `${PNAME[p]}攻陷了${PNAME[defender]}首都 ${r.short}！${PNAME[p]} +${s.rules.pointsCapitalCapture} 分，${PNAME[defender]} −${s.rules.pointsCapitalLoss} 分。`);
           if (s.rules.story) storyCapitalHit(s, defender, p);
         }
+        if (s.rules.story && storyIsA(s)) {
+          const orig = s.startOwned && s.startOwned[id];
+          if (orig === p) storyCityCaptureA(s, p, id, defender, 'recover');
+          else if (!wasCapital && orig === defender) storyCityCaptureA(s, defender, id, p, 'loss');
+        }
         recomputeSupply(s);
         if (s.phase === 'playing' && !s.players[defender].out && territory(s, defender) === 0) {
           if (s.order.length > 2) eliminatePlayer(s, defender);
@@ -1504,6 +1527,67 @@
     if (r.provCap) return 2;
     return 0;
   }
+  function storyIsA(s) { return s.rules.storyVariant === 'a'; }
+  function storyCityValueA(s, owner, id) {
+    if (storyKeyValue(s, id) > 0) return s.rules.storyKeyLossA ?? 5;
+    const dist = storyDistance(s, id, s.startCapitals && s.startCapitals[owner]);
+    return Math.max(1, 4 - Math.min(3, dist));
+  }
+  function storyCityCaptureA(s, owner, id, by, kind) {
+    if (!storyIsA(s) || !s.players[owner]) return;
+    const value = storyCityValueA(s, owner, id);
+    if (kind === 'loss') {
+      s.epoch[owner] = Math.max(0, (s.epoch[owner] ?? 100) - value);
+      s.storyLossRound[owner] = s.round;
+      addLog(s, `${PNAME[by]}攻占${PNAME[owner]}原属${info(s, id).short}，${PNAME[owner]}世祚 −${value}，剩余 ${s.epoch[owner]}。`);
+      if (s.epoch[owner] <= 0) storyEliminate(s, owner, '失地');
+    } else if (kind === 'recover') {
+      s.epoch[owner] = Math.min(100, (s.epoch[owner] ?? 100) + value);
+      addLog(s, `${PNAME[owner]}收复原属${info(s, id).short}，世祚 +${value}，当前 ${s.epoch[owner]}。`);
+    }
+  }
+  function storySettleA(s) {
+    // A 版：失地只在易手/收复时结算；此处只保留极轻重镇压制与稳局回血。
+    for (const p of s.order.slice()) {
+      if (s.storyKeyImmunity && s.storyKeyImmunity[p] && s.round < s.storyKeyImmunity[p]) continue;
+      let keyCount = 0;
+      for (const id of s.g.ids) {
+        if (s.startOwned[id] !== p || storyKeyValue(s, id) <= 0) continue;
+        const o = s.owner[id];
+        if (o && o !== p && s.supplied[id]) keyCount++;
+      }
+      const pressure = Math.min(s.rules.storyKeyCapA ?? 2, keyCount * (s.rules.storyKeyPressureA ?? 1));
+      if (!pressure) continue;
+      s.epoch[p] = Math.max(0, (s.epoch[p] ?? 100) - pressure);
+      addLog(s, `${PNAME[p]}回合结算：重镇压制 −${pressure}，世祚 → ${s.epoch[p]}。`);
+    }
+    for (const p of s.order.slice()) {
+      if (s.epoch[p] <= 0 || s.storyLossRound[p] === s.round) continue;
+      const cap = s.rules.storyStabilityCapA ?? 80;
+      if ((s.epoch[p] ?? 100) >= cap) continue;
+      const gain = Math.min(s.rules.storyStabilityA ?? 2, cap - (s.epoch[p] ?? 100));
+      if (gain <= 0) continue;
+      s.epoch[p] += gain;
+      addLog(s, `${PNAME[p]}本回合稳住防线，世祚 +${gain}，当前 ${s.epoch[p]}。`);
+    }
+    const allZero = s.order.length > 0 && s.order.every((p) => s.epoch[p] <= 0);
+    if (allZero) {
+      for (const p of s.order.slice()) {
+        s.epoch[p] = 0; s.players[p].out = true; s.players[p].capital = null; s.players[p].pendingCapital = false;
+        if (!s.storyOut.includes(p)) s.storyOut.push(p);
+        clearAllianceFor(s, p);
+        for (const id of s.g.ids) if (s.owner[id] === p) neutralizeCity(s, id);
+      }
+      s.order = [];
+      finish(s, 'draw', '所有势力在同一回合世祚归零');
+      return;
+    }
+    for (const p of s.order.slice()) {
+      if (s.epoch[p] > 0) continue;
+      storyEliminate(s, p, '世祚归零');
+      if (s.phase !== 'playing') return;
+    }
+  }
   function storyEliminate(s, p, reason) {
     if (!s.players[p] || s.players[p].out) return;
     s.epoch[p] = 0;
@@ -1527,12 +1611,32 @@
   }
   function storyCapitalHit(s, victim, by) {
     if (!s.rules.story || !s.players[victim] || s.players[victim].out) return;
+    if (storyIsA(s)) {
+      const loss = s.rules.storyCapitalLossA ?? 25;
+      s.epoch[victim] = Math.max(0, (s.epoch[victim] ?? 100) - loss);
+      s.storyLossRound[victim] = s.round;
+      const first = !s.storyCapitalFallen[victim];
+      if (first) {
+        s.storyCapitalFallen[victim] = true;
+        s.storyKeyImmunity[victim] = s.round + (s.rules.storyCapitalImmunityRounds ?? 2);
+      }
+      let gain = 0;
+      if (by && by !== victim && s.players[by]) {
+        const before = s.epoch[by] ?? 100;
+        const want = s.rules.storyCapitalGainA ?? 10;
+        s.epoch[by] = Math.min(100, before + want);
+        gain = s.epoch[by] - before;
+      }
+      addLog(s, `${PNAME[by]}攻陷${PNAME[victim]}首都，${PNAME[victim]}世祚 −${loss}，剩余 ${s.epoch[victim]}${gain > 0 ? `；${PNAME[by]}世祚 +${gain}` : ''}。${first ? '（迁都稳局：2 回合内免重镇压制）' : ''}`);
+      if (s.epoch[victim] <= 0) storyEliminate(s, victim, '首都陷落');
+      return;
+    }
     const loss = s.rules.storyCapitalLoss || 35;
     s.epoch[victim] = Math.max(0, (s.epoch[victim] ?? 100) - loss);
     addLog(s, `${PNAME[by]}攻陷${PNAME[victim]}首都，${PNAME[victim]}世祚 −${loss}，剩余 ${s.epoch[victim]}。`);
     if (s.epoch[victim] <= 0) storyEliminate(s, victim, '首都陷落');
   }
-  function storySettle(s) {
+  function storySettleOld(s) {
     if (!s.rules.story) return;
     const details = new Map();
     const startOwned = s.startOwned || {};
@@ -1584,6 +1688,11 @@
       storyEliminate(s, p, '世祚归零');
       if (s.phase !== 'playing') return;
     }
+  }
+  function storySettle(s) {
+    if (!s.rules.story) return;
+    if (storyIsA(s)) return storySettleA(s);
+    return storySettleOld(s);
   }
   function storyRanking(s) {
     const survivors = s.order.slice().sort((a, b) =>

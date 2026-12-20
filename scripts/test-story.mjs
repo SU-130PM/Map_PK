@@ -15,9 +15,9 @@ const sc = E.resolveStoryScenario(D, raw);
 const g = E.buildGraph(D, { sea: true, sar: true });
 let passed = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); passed++; };
-function game(players = ['blue', 'red', 'green'], side = null) {
+function game(players = ['blue', 'red', 'green'], side = null, variant = 'v1') {
   const rules = E.makeRules('v29m');
-  rules.story = true; rules.rounds = 9999;
+  rules.story = true; rules.rounds = 9999; rules.storyVariant = variant;
   const order = side ? [side, ...players.filter((p) => p !== side)] : players.slice();
   return E.newStoryGame(g, { rules, players: order, first: order[0], story: sc });
 }
@@ -179,6 +179,72 @@ function nonKey(owner) {
   s.epoch.red = 0; s.storyOut.push('red'); s.players.red.out = true; s.order = ['blue'];
   const rank = E.storyRanking(s);
   ok(rank.join() === 'blue,red,green', '按留存顺序排序');
+}
+
+// 9. A 版：易手一次性扣/回、无失地流血、重镇轻压制、稳局回血、首付 −25/+10
+{
+  const s = game(['blue', 'red', 'green'], null, 'a');
+  ok(s.rules.storyVariant === 'a', 'A 版标记正确');
+  for (const id of sc.frontForts) ok(s.level[id] >= 1, 'A 版边塞预设 1 级工事');
+  ok(s.level[sc.frontForts[0]] >= 1, 'A 版边塞有工事');
+
+  // 易手：非重镇普通城按距离一次性扣；收复按同值回血
+  const s2 = game(['blue', 'red', 'green'], null, 'a');
+  const id = nonKey('red');
+  const nb = g.nb[id][0];
+  s2.current = 'blue'; s2.players.blue.ap = 20; s2.players.blue.gold = 100;
+  s2.owner[nb] = 'blue'; s2.supplied[nb] = true;
+  s2.owner[id] = 'red'; s2.supplied[id] = true;
+  s2.rules.cityAtkBase = 99; s2.rules.attackOnce = false; s2.attackedRound[id] = 0;
+  const dist = E.storyDistance(s2, id, s2.startCapitals.red);
+  const val = Math.max(1, 4 - Math.min(3, dist));
+  const r = E.perform(s2, 'blue', { type: 'attack', id });
+  ok(r.ok && s2.epoch.red === 100 - val, 'A 普通城失守一次性扣分');
+  ok(s2.storyLossRound.red === s2.round, 'A 记录本回合发生失地');
+  s2.current = 'red'; s2.players.red.ap = 20; s2.players.red.gold = 100;
+  s2.owner[nb] = 'red'; s2.supplied[nb] = true;
+  s2.players.red.attackedRound = 0; s2.attackedRound[id] = 0;
+  const r2 = E.perform(s2, 'red', { type: 'attack', id });
+  ok(r2.ok && s2.epoch.red === 100, 'A 收复原属城按同值回血');
+}
+
+{
+  // A 版不再每回合失地流血；重镇压制 1/座、上限 2；稳局 +2 最高 80
+  const s = game(['blue', 'red', 'green'], null, 'a');
+  const id = nonKey('red');
+  s.owner[id] = 'blue'; s.supplied[id] = true; s.epoch.red = 70; s.storyLossRound.red = s.round;
+  E.storySettle(s);
+  ok(s.epoch.red === 70, 'A 版无每回合失地流血');
+  const s2 = game(['blue', 'red', 'green'], null, 'a');
+  const keys = Object.keys(sc.owners).filter((x) => {
+    if (sc.owners[x] !== 'red' || x === sc.capitals.red) return false;
+    const r = D.regions.find((z) => z.id === x);
+    return !!(r.provCap || r.hub || r.res);
+  });
+  for (const x of keys.slice(0, 2)) { s2.owner[x] = 'blue'; s2.supplied[x] = true; }
+  s2.epoch.red = 100; s2.storyLossRound.red = s2.round;
+  E.storySettle(s2);
+  ok(s2.epoch.red === 98, 'A 版重镇每回合只压 2');
+  const s3 = game(['blue', 'red', 'green'], null, 'a');
+  s3.epoch.red = 79; s3.storyLossRound = {};
+  E.storySettle(s3);
+  ok(s3.epoch.red === 80, 'A 版稳局回血最高 80');
+}
+
+{
+  // A 版首都被陷：防守方 −25，攻方 +10，首次送 2 回合迁都稳局
+  const s = game(['blue', 'red', 'green'], null, 'a');
+  s.current = 'blue'; s.players.blue.ap = 20; s.players.blue.gold = 100;
+  s.epoch.blue = 80; s.epoch.red = 50;
+  const cap = s.players.red.capital;
+  const nb = g.nb[cap][0];
+  s.owner[nb] = 'blue'; s.supplied[nb] = true;
+  s.rules.cityAtkBase = 99; s.rules.attackOnce = false; s.attackedRound[cap] = 0;
+  const r = E.perform(s, 'blue', { type: 'attack', id: cap });
+  ok(r.ok && s.epoch.red === 25, 'A 首都陷落扣 25');
+  ok(s.epoch.blue === 90, 'A 攻陷首都攻方 +10');
+  ok(s.storyCapitalFallen.red && s.storyKeyImmunity.red === s.round + 2, 'A 首次失都获得 2 回合稳局');
+  ok(s.players.red.pendingCapital, 'A 首都陷落后仍可迁都');
 }
 
 console.log('Story 262 unit tests passed: ' + passed);
