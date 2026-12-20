@@ -647,7 +647,7 @@
 
   /** AI 是否接受结盟：拒绝当前领先者的请求，避免帮强方巩固优势。 */
   function acceptAlliance(s, p, from) {
-    if (!s.players[p] || !s.players[from] || p === from) return false;
+    if (!s.players[p] || !s.players[from] || p === from || s.order.length < 3) return false;
     if (E.isAllied(s, p) || E.isAllied(s, from)) return false;
     const others = s.order.filter((o) => o !== from).map((o) => power(s, o));
     return power(s, from) <= Math.max(...others);

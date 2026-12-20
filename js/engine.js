@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 山河对弈 · 规则引擎（纯逻辑，无 DOM，可在浏览器与 Node 中运行）
  * 地图颜色只是游戏状态的渲染结果，所有规则判断都在这里。
  */
@@ -236,6 +236,19 @@
     if (ally) { delete s.alliances[p]; delete s.alliances[ally]; }
     if (s.allianceOffer && (s.allianceOffer.by === p || s.allianceOffer.to === p)) s.allianceOffer = null;
   }
+  function alliancePlayerCount(s) {
+    return s.order.filter((p) => s.players[p] && !s.players[p].out).length;
+  }
+  function enforceAllianceEligibility(s) {
+    if (alliancePlayerCount(s) >= 3) return;
+    let changed = false;
+    if (s.alliances && Object.keys(s.alliances).length) { s.alliances = {}; changed = true; }
+    if (s.allianceOffer) { s.allianceOffer = null; changed = true; }
+    if (changed) {
+      bumpVer(s);
+      addLog(s, '场上不足三方，现有同盟自动解除。');
+    }
+  }
 
   function newGame(graph, options) {
     options = options || {};
@@ -319,7 +332,10 @@
     for (const p of s.order) s.epoch[p] = s.rules.storyStart ?? 100;
     s.storyOut = [];
     s.storyLossRound = {}; s.storyCapitalFallen = {}; s.storyKeyImmunity = {};
-    s.storyMeta = { id: story.id || '', name: story.name || story.id || '剧情', title: story.title || story.name || '剧情' };
+    s.storyMeta = {
+      id: story.id || '', name: story.name || story.id || '剧情', title: story.title || story.name || '剧情',
+      factions: (story.factions || []).map((f) => ({ color: f.color, name: f.name }))
+    };
     for (const id of s.g.ids) {
       const o = s.startOwned[id];
       if (o) { s.owner[id] = o; s.claimed[id] = true; }
@@ -869,7 +885,7 @@
   function costOf(s, p, a) {
     const t = a.type;
     if (t === 'alliance') {
-      if (s.order.length < 3) return null;
+      if (alliancePlayerCount(s) < 3) return null;
       const c = allianceCost(s);
       return { ap: c.ap, gold: c.gold, alliance: true };
     }
@@ -1101,7 +1117,7 @@
     if (a.type === 'alliance') {
       if (pl.ap < c.ap) return `行动力不足（需要 ${c.ap} AP）`;
       if (pl.gold < c.gold) return `金币不足（需要 ${c.gold} 金币）`;
-      if (s.order.length < 3) return '只有三人及以上对局可以结盟';
+      if (alliancePlayerCount(s) < 3) return '只有三人及以上对局可以结盟';
       if (s.allianceOffer) return '已有结盟请求等待回应';
       const to = a.to;
       if (to === p || !to || !s.players[to] || !s.order.includes(to)) return '请选择其他势力';
@@ -1599,6 +1615,7 @@
     for (const id of s.g.ids) if (s.owner[id] === p) neutralizeCity(s, id);
     if (!s.storyOut.includes(p)) s.storyOut.push(p);
     s.order = s.order.filter((x) => x !== p);
+    enforceAllianceEligibility(s);
     s.first = s.order[0] || null;
     s.second = s.order[1] || null;
     s.last = s.order[s.order.length - 1] || null;
@@ -1745,6 +1762,7 @@
     }
     clearAllianceFor(s, p);
     s.order = s.order.filter((x) => x !== p);
+    enforceAllianceEligibility(s);
     if (!s.order.length) return finish(s, 'draw', '所有玩家都已失去领土');
     s.first = s.order[0]; s.last = s.order[s.order.length - 1]; s.second = s.order[1] || null;
     s.lead = { who: null, count: 0 };
@@ -1848,6 +1866,7 @@
     s.players[by].controlled = [];
     s.players[by].zones = [];
     s.order = old.filter((p) => p !== by);
+    enforceAllianceEligibility(s);
     delete s.surrender;
     if (!s.order.length) {
       finish(s, 'draw', '所有玩家都已失去领土');
@@ -1878,7 +1897,7 @@
   }
   function requestAlliance(s, p, to) {
     if (s.phase !== 'playing' || s.current !== p) return { ok: false, msg: '现在不能发起结盟' };
-    if (s.order.length < 3) return { ok: false, msg: '只有三人及以上对局可以结盟' };
+    if (alliancePlayerCount(s) < 3) return { ok: false, msg: '场上不足三方，不能结盟' };
     if (s.surrender || s.allianceOffer) return { ok: false, msg: '已有表决或结盟请求进行中' };
     if (to === p || !to || !s.players[to] || !s.order.includes(to)) return { ok: false, msg: '请选择其他势力' };
     if (isAllied(s, p)) return { ok: false, msg: '同一时间只能有一个盟友' };

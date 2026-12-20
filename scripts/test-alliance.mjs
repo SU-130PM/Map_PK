@@ -70,6 +70,19 @@ function game(players = ['red', 'blue', 'green']) {
   ok(s.players.red.gold <= gold - 10, '自动背盟扣除 10 金');
 }
 
+// 4b. 第三方退出后只剩两方：现存同盟自动解除
+{
+  const s = game();
+  s.alliances.red = 'blue'; s.alliances.blue = 'red';
+  s.current = 'green';
+  ok(E.requestSurrender(s, 'green').ok, '第三方可发起投降');
+  E.voteSurrender(s, 'red', true);
+  const out = E.voteSurrender(s, 'blue', true);
+  ok(out.resolved && out.passed && s.order.join() === 'red,blue', '投降后只剩两方');
+  ok(!E.isAllied(s, 'red', 'blue'), '只剩两方时现存同盟自动解除');
+  ok(!E.requestAlliance(s, 'red', 'blue').ok, '只剩两方时不能重新结盟');
+}
+
 // 4. 双人局不能结盟；AI 不接受领先者的请求
 {
   const s = E.newGame(g, { rules: E.makeRules('v29m'), players: ['red', 'blue'], first: 'red' });

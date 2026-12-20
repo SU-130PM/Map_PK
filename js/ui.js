@@ -1,4 +1,4 @@
-﻿/* 山河对弈 · 界面与流程控制。规则全部在 Engine 中，这里只负责渲染与输入。 */
+/* 山河对弈 · 界面与流程控制。规则全部在 Engine 中，这里只负责渲染与输入。 */
 (function () {
   'use strict';
   const E = window.Engine, AIx = window.AI, D = window.GAME_DATA;
@@ -1014,9 +1014,12 @@
     } else {
       h += `<div class="dip-note">当前没有盟友。发起结盟需要 ${ac.ap} AP + ${ac.gold} 金；同一时间只能拥有一个盟友。</div>`;
       if (humanTurn() && !G.surrender) {
-        const others = G.order.filter((o) => o !== p && !E.isAllied(G, o));
-        const enough = pl.ap >= ac.ap && pl.gold >= ac.gold;
-        h += `<div class="dip-row">${others.map((o) => `<button class="ghost" data-alliance-to="${o}" ${enough ? '' : 'disabled'}>与 ${onlineLabel(o)} 结盟</button>`).join('')}</div>`;
+        if (G.order.length < 3) h += '<div class="dip-note">场上不足三方，不能结盟。</div>';
+        else {
+          const others = G.order.filter((o) => o !== p && !E.isAllied(G, o));
+          const enough = pl.ap >= ac.ap && pl.gold >= ac.gold;
+          h += `<div class="dip-row">${others.map((o) => `<button class="ghost" data-alliance-to="${o}" ${enough ? '' : 'disabled'}>与 ${onlineLabel(o)} 结盟</button>`).join('')}</div>`;
+        }
       }
     }
     box.innerHTML = h;
@@ -1430,7 +1433,7 @@
       rules.storyVariant = storyVariantOf($('#optStoryScore').value);
       rules.rounds = cfg.rounds > 0 ? cfg.rounds : 9999;
       rules.storyRoundLimit = cfg.rounds > 0 ? cfg.rounds : 0;
-      G = E.newStoryGame(graph, { rules, players, first, story: { id: sc.id, name: sc.name, title: sc.title, owners: sc.owners, capitals: sc.capitals, frontForts: sc.frontForts } });
+      G = E.newStoryGame(graph, { rules, players, first, story: { id: sc.id, name: sc.name, title: sc.title, owners: sc.owners, capitals: sc.capitals, factions: sc.factions, frontForts: sc.frontForts } });
       cfg.aiOnly = aiOnly; cfg.playerSide = side; cfg.first = first; cfg.storyId = sc.id; cfg.storyVariant = rules.storyVariant;
       sel = null;
       $('#setup').classList.add('hidden'); $('#gameover').classList.add('hidden');
@@ -1604,10 +1607,22 @@
     const row = (online.room && online.room.players || []).find((x) => x.color === p);
     return (row && row.nick) || PN[p];
   }
-  function onlineLabel(p) { return online.active ? escapeHtml(onlineNick(p)) : PN[p]; }
+  function onlineLabel(p) {
+    if (online.active) return escapeHtml(onlineNick(p));
+    const factions = G && G.rules && G.rules.story && G.storyMeta && G.storyMeta.factions;
+    const f = factions && factions.find((x) => x.color === p);
+    return (f && f.name) || PN[p];
+  }
   function onlineLogText(text) {
-    if (!online.active) return text;
-    const names = { 红方: onlineNick('red'), 蓝方: onlineNick('blue'), 绿方: onlineNick('green'), 黄方: onlineNick('gold'), 棕方: onlineNick('brown'), 紫方: onlineNick('purple'), 青方: onlineNick('cyan') };
+    if (online.active) {
+      const names = { 红方: onlineNick('red'), 蓝方: onlineNick('blue'), 绿方: onlineNick('green'), 黄方: onlineNick('gold'), 棕方: onlineNick('brown'), 紫方: onlineNick('purple'), 青方: onlineNick('cyan') };
+      return String(text).replace(/红方|蓝方|绿方|黄方|棕方|紫方|青方/g, (m) => names[m] || m);
+    }
+    const factions = G && G.rules && G.rules.story && G.storyMeta && G.storyMeta.factions;
+    if (!factions || !factions.length) return text;
+    const labels = { red: '红方', blue: '蓝方', green: '绿方', gold: '黄方', brown: '棕方', purple: '紫方', cyan: '青方' };
+    const names = {};
+    for (const f of factions) names[labels[f.color]] = f.name;
     return String(text).replace(/红方|蓝方|绿方|黄方|棕方|紫方|青方/g, (m) => names[m] || m);
   }
   function fillOnlinePresets() {
@@ -1754,12 +1769,12 @@
     </ul>
     <p>同分依次比较：总积分 → 领土数 → 控制省份数 → 剩余金币。对方失去全部领土也会直接结束。</p>
     <p><b>投降</b>：当前行动方可以发起投降。双人模式由对方确认；多人模式由所有其他玩家投票，接受多于拒绝才通过，平票或拒绝较多则失败。通过后投降方出局，其全部地区恢复中立（设施与工事清空），双人模式直接结束，多人模式继续。AI 会接受投降请求。</p>
-    <p><b>结盟</b>（三人及以上）：当前行动方可在右侧“外交 / 同盟”中选择其他势力请求结盟，消耗 2 AP + 10 金；对方接受后双方成为盟友。每人同一时间只能有一个盟友，双方不会互相攻击；背盟消耗 10 金，直接进攻盟友也会自动背盟并扣除 10 金。同盟只提供互不侵犯，不共享收入、视野、AP 或胜利。AI 落后时会主动请求结盟，其他 AI 通常会拒绝明显领先者，并会在评估有利时攻击盟友背盟。</p>
+    <p><b>结盟</b>（三人及以上）：当前行动方可在右侧“外交 / 同盟”中选择其他势力请求结盟，消耗 2 AP + 10 金；对方接受后双方成为盟友。每人同一时间只能有一个盟友，双方不会互相攻击；背盟消耗 10 金，直接进攻盟友也会自动背盟并扣除 10 金。同盟只提供互不侵犯，不共享收入、视野、AP 或胜利。AI 落后时会主动请求结盟，其他 AI 通常会拒绝明显领先者，并会在评估有利时攻击盟友背盟。场上不足三方时不能结盟，现有同盟也会自动解除。</p>
     <p><b>剧情模式（世祚）</b>：在预设剧本中开局，每个阵营初始世祚 100；对局长度可选 30/50/无回合限制。双人时把对手打到 0 即胜；多方时世祚归零直接出局，最后存活者或回合耗尽时剩余世祚最高者胜（世祚相同按总分、再按领土排序），按留存顺序排名。未列地块保持中立，可在完整地图上扩张/进攻；补给按标准规则，只有己方连续领土能传导，敌方和中立地块都会切断补给；未列地块本身不直接产生世祚扣减。剧情模式关闭每回合一次进攻限制，可连续多次进攻（每次仍按规则版本消耗攻击 AP/金币）；标准模式保持原规则。世祚只由三类事件结算：<br>
       世祚有「持续扣分」和「易手即扣」两种可选规则：<br>
       <b>持续扣分</b>：① 失守原属领土：每回合结算时，对开局属于自己的城市按距离原首都加权（5−距离，最低 1），每回合最多扣 30，丢得越靠近老家扣得越多；② 首都每被攻陷一次立即扣 35（可迁都反扑，不直接结束）；③ 重镇易手：原属自己的省会/枢纽/资源城被敌方控制且补给正常，每座每回合扣 2（省会）或 3（枢纽/资源），同一名被扣方每回合最多扣 6。失地、重镇均在回合结算时扣减，没有回血。<br>
       <b>易手即扣</b>：① 失地/收复只按易手一次结算：原属城被敌方夺走时按距原首都越近扣得越多（1～3），重镇扣 5；己方收复原属城/重镇按同值回血；② 首都每次被攻陷 −25，攻方 +10；首次失都后 2 回合免重镇压制；③ 重镇每回合每座压制 1，同一被扣方每回合最多 −2；④ 本回合没有新增原属城失守则稳局 +2，最高回到 80；不设每回合失地流血。易手即扣中汉中、襄阳、合肥、荆州开局预设 1 级工事。<br>
-      世祚归零立即出局，领土恢复中立。同盟、收入、AP、胜利条件均不影响世祚公式。剧情 AI 按世祚差判断局势，优先首都、原属城市和重镇，更重视己方首都与原属城市防守；结盟时也按世祚判断领先者。</p>
+      世祚归零立即出局，领土恢复中立。同盟、收入、AP、胜利条件均不影响世祚公式。剧情 AI 按世祚差判断局势，优先首都、原属城市和重镇，更重视己方首都与原属城市防守；结盟时也按世祚判断领先者。现有剧本：262（三国）、-280（战国七雄）。</p>
 
     <h3>2. 开局</h3>
     <ul>
