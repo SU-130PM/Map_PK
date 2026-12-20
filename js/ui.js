@@ -206,7 +206,7 @@
       if (!G) c += ' n-' + r.terrain;
       else if (!graph || !graph.idSet.has(id)) c += ' off';
       else if (G.owner[id]) {
-        const iso = !G.supplied[id] && G.phase === 'playing';
+        const iso = !G.supplied[id] && (G.phase === 'playing' || G.phase === 'over');
         c += ' o-' + G.owner[id] + (iso ? ' iso' : '');
         if (iso && E.isPersistentIsolation(G, id)) c += ' persistent-iso';
       }
