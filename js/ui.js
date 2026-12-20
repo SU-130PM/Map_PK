@@ -178,7 +178,7 @@
 
   // ------------------------------------------------------------------ 渲染
   function render() {
-    renderMap(); renderTop(); renderPlayers(); renderDiplomacy(); renderAllianceBoard(); renderEpochPanel(); renderRegionPanel(); renderLog(); renderBanner(); syncAllianceModal(); syncSurrenderModal(); syncSurrenderButton();
+    renderMap(); renderTop(); renderPlayers(); renderDiplomacy(); renderAllianceBoard(); renderEpochBoard(); renderRegionPanel(); renderLog(); renderBanner(); syncAllianceModal(); syncSurrenderModal(); syncSurrenderButton();
   }
   const RMAP = {}; for (const r of D.regions) RMAP[r.id] = r;
   const ZONE_COLORS = ['#f2c14e', '#4ea3ff', '#7bd389', '#ff8a5c', '#c792ea', '#4dd0e1', '#ff6b9d', '#a3e635', '#f59e0b', '#93c5fd', '#fb7185', '#34d399'];
@@ -1019,12 +1019,12 @@
     const br = $('#btnBreakAlliance'); if (br) br.onclick = () => humanBreakAlliance();
     box.querySelectorAll('[data-alliance-to]').forEach((btn) => { btn.onclick = () => humanAllianceRequest(btn.dataset.allianceTo); });
   }
-  function renderEpochPanel() {
-    const box = $('#epochPanel');
+  function renderEpochBoard() {
+    const box = $('#epochBoard');
     if (!box) return;
     if (!G || !G.rules.story) { box.classList.add('hidden'); box.innerHTML = ''; return; }
     box.classList.remove('hidden');
-    let h = '<h4>世祚</h4>';
+    let h = '<h5>世祚</h5>';
     for (const p of Object.keys(G.players)) {
       const ep = Math.max(0, Math.min(100, G.epoch ? (G.epoch[p] ?? 0) : 0));
       const out = !!(G.players[p] && G.players[p].out);
@@ -1224,7 +1224,7 @@
     if (!sv || !sv.snap || !sv.cfg) return toast('没有可恢复的存档', 'warn');
     clearTimeout(aiTimer);
     cfg = sv.cfg; ctrl = sv.ctrl;
-    graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar, only: sv.snap.rules && sv.snap.rules.story && sv.snap.startOwned ? Object.keys(sv.snap.startOwned) : undefined });
+    graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
     G = sv.snap; G.g = graph; G._cache = {};
     sel = null;
     $('#setup').classList.add('hidden'); $('#gameover').classList.add('hidden');
@@ -1395,7 +1395,7 @@
       const players = aiOnly ? sc.colors.slice() : [side].concat(sc.colors.filter((x) => x !== side));
       ctrl = {};
       for (const p of players) ctrl[p] = aiOnly ? 'ai' : (p === side ? 'human' : 'ai');
-      graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar, only: Object.keys(sc.owners) });
+      graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
       const rules = E.makeRules(cfg.preset);
       rules.story = true;
       rules.rounds = 9999;
@@ -1725,7 +1725,7 @@
     <p>同分依次比较：总积分 → 领土数 → 控制省份数 → 剩余金币。对方失去全部领土也会直接结束。</p>
     <p><b>投降</b>：当前行动方可以发起投降。双人模式由对方确认；多人模式由所有其他玩家投票，接受多于拒绝才通过，平票或拒绝较多则失败。通过后投降方出局，其全部地区恢复中立（设施与工事清空），双人模式直接结束，多人模式继续。AI 会接受投降请求。</p>
     <p><b>结盟</b>（三人及以上）：当前行动方可在右侧“外交 / 同盟”中选择其他势力请求结盟，消耗 2 AP + 10 金；对方接受后双方成为盟友。每人同一时间只能有一个盟友，双方不会互相攻击；背盟消耗 10 金，直接进攻盟友也会自动背盟并扣除 10 金。同盟只提供互不侵犯，不共享收入、视野、AP 或胜利。AI 落后时会主动请求结盟，其他 AI 通常会拒绝明显领先者，并会在评估有利时攻击盟友背盟。</p>
-    <p><b>剧情模式（世祚）</b>：在预设剧本中开局，每个阵营初始世祚 100；没有回合上限，双人时把对手打到 0 即胜，多方时世祚归零直接出局，最后存活者或回合结束时世祚最高者胜，按留存顺序排名。世祚只由三类事件结算：<br>
+    <p><b>剧情模式（世祚）</b>：在预设剧本中开局，每个阵营初始世祚 100；没有回合上限，双人时把对手打到 0 即胜，多方时世祚归零直接出局，最后存活者或回合结束时世祚最高者胜，按留存顺序排名。未列地块保持中立，可在完整地图上扩张/进攻；剧情模式中立地块不阻断补给，敌方领土仍会切断补给，未列地块本身不直接产生世祚扣减。世祚只由三类事件结算：<br>
       ① 失守原属领土：每回合结算时，对开局属于自己的城市按距离原首都加权（5−距离，最低 1），每回合最多扣 30，丢得越靠近老家扣得越多；<br>
       ② 首都每被攻陷一次立即扣 35（可迁都反扑，不直接结束）；<br>
       ③ 重镇易手：原属自己的省会/枢纽/资源城被敌方控制且补给正常，每座每回合扣 2（省会）或 3（枢纽/资源），同一名被扣方每回合最多扣 6。<br>

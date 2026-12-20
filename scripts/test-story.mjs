@@ -12,7 +12,7 @@ const D = globalThis.window.GAME_DATA;
 const E = require('../js/engine.js');
 const raw = globalThis.window.STORY_DATA.scenarios.find((x) => x.id === '262');
 const sc = E.resolveStoryScenario(D, raw);
-const g = E.buildGraph(D, { sea: true, sar: true, only: Object.keys(sc.owners) });
+const g = E.buildGraph(D, { sea: true, sar: true });
 let passed = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); passed++; };
 function game(players = ['blue', 'red', 'green'], side = null) {
@@ -34,8 +34,13 @@ function nonKey(owner) {
 {
   const s = game();
   ok(s.phase === 'playing' && s.current === 'blue', '1P 玩家所选势力先手');
+  ok(sc.title === '262', '剧本只叫 262');
   ok(s.order.join() === 'blue,red,green', 'AI 对决按剧本顺序');
-  ok(Object.keys(sc.owners).length === 138, '剧本 262 初始领土数量');
+  ok(Object.keys(sc.owners).length === 131, '剧本 262 初始领土数量');
+  ok(g.ids.length > Object.keys(sc.owners).length, '未列地块仍在完整地图中');
+  const neutralId = g.ids.find((id) => !sc.owners[id]);
+  ok(neutralId && s.owner[neutralId] == null, '未列地块为中立');
+  ok(E.legalTargets(s, 'blue', 'expand').some((id) => !sc.owners[id]), '中立地块可被正常扩张操作');
   ok(Object.values(s.epoch).every((x) => x === 100), '开局世祚 100');
   for (const p of s.order) {
     const owned = g.ids.filter((id) => s.owner[id] === p);
@@ -152,3 +157,5 @@ function nonKey(owner) {
 }
 
 console.log('Story 262 unit tests passed: ' + passed);
+
+

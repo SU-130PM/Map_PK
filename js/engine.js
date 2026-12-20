@@ -378,9 +378,18 @@
         continue;
       }
       const q = [cap]; s.supplied[cap] = true;
+      const seen = new Set([cap]);
       while (q.length) {
         const c = q.pop();
-        for (const n of s.g.nb[c]) if (s.owner[n] === p && !s.supplied[n]) { s.supplied[n] = true; q.push(n); }
+        for (const n of s.g.nb[c]) {
+          if (seen.has(n)) continue;
+          const no = s.owner[n];
+          // 剧情模式：中立地块是可通过但不可占用的补给走廊；敌方领土仍会切断补给。
+          if (!(no === p || (s.rules.story && !no))) continue;
+          seen.add(n);
+          if (no === p) s.supplied[n] = true;
+          q.push(n);
+        }
       }
     }
     // 记录/清理孤立起始；持续状态只在完整回合后升级
