@@ -1032,9 +1032,6 @@
     }
     h += '<div class="hint" style="margin-top:6px">世祚归零出局；失地、重镇每回合结算，首都陷落即时扣减。</div>';
     box.innerHTML = h;
-    const ab = $('#allianceBoard');
-    // 世祚框与上方“同盟状态”框保持同宽；2 方时没有同盟框则自适应。
-    box.style.width = ab && !ab.classList.contains('hidden') ? `${Math.ceil(ab.getBoundingClientRect().width)}px` : '';
   }
   function humanEnd(auto) {
     if (!G || G.phase !== 'playing' || !humanTurn()) return;
