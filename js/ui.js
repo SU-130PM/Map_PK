@@ -176,7 +176,7 @@
 
   // ------------------------------------------------------------------ 渲染
   function render() {
-    renderMap(); renderTop(); renderPlayers(); renderRegionPanel(); renderLog(); renderBanner(); syncSurrenderModal();
+    renderMap(); renderTop(); renderPlayers(); renderRegionPanel(); renderLog(); renderBanner(); syncSurrenderModal(); syncSurrenderButton();
   }
   const RMAP = {}; for (const r of D.regions) RMAP[r.id] = r;
   const ZONE_COLORS = ['#f2c14e', '#4ea3ff', '#7bd389', '#ff8a5c', '#c792ea', '#4dd0e1', '#ff6b9d', '#a3e635', '#f59e0b', '#93c5fd', '#fb7185', '#34d399'];
@@ -567,11 +567,9 @@
         const okR = E.canRally(G, G.current);
         return `<button id="btnRally" class="ghost" ${okR ? '' : 'disabled'} title="狂热模式：每回合限 1 次，花 ${G.rules.frenzyRallyBase} 金币征调 +1 AP">征调 +1 AP · ${rc.gold} 金${rc.used ? '（已征调）' : ''}</button>`;
       })() : '';
-      const surrenderBtn = G.surrender ? '' : `<button id="btnSurrender" class="ghost" title="发起投降表决；其他玩家确认后退出并将领土恢复中立">投降</button>`;
-      endRow.innerHTML = rallyBtn + surrenderBtn + `<button id="btnEnd" class="${G.players[G.current].ap > 0 ? '' : 'primary'}">${G.players[G.current].ap > 0 ? `结束行动（休整，剩 ${G.players[G.current].ap} AP 作废）` : '结束行动'}</button>`;
+      endRow.innerHTML = rallyBtn + `<button id="btnEnd" class="${G.players[G.current].ap > 0 ? '' : 'primary'}">${G.players[G.current].ap > 0 ? `结束行动（休整，剩 ${G.players[G.current].ap} AP 作废）` : '结束行动'}</button>`;
       $('#btnEnd').onclick = () => humanEnd();
       const br = $('#btnRally'); if (br) br.onclick = () => humanRally();
-      const bs = $('#btnSurrender'); if (bs) bs.onclick = () => humanSurrender();
     }
     if (!sel) { box.innerHTML = '<h4>区域</h4><div class="hint">点击地图选择一个地区。地图颜色只是状态的显示；所有操作都在这里确认。</div>'; return; }
     const r = RMAP[sel]; const ok = graph.idSet.has(sel);
@@ -892,6 +890,16 @@
     $('#btnSurrenderReject').classList.toggle('hidden', !voter);
     $('#btnSurrenderCancel').classList.toggle('hidden', !canCancel);
     modal.classList.remove('hidden');
+  }
+  function syncSurrenderButton() {
+    const btn = $('#btnSurrender');
+    if (!btn) return;
+    const can = !!(G && G.phase === 'playing' && humanTurn() && !G.surrender && !G.mustChoose);
+    btn.disabled = !can;
+    btn.title = can ? '发起投降表决；其他玩家确认后退出并将领土恢复中立'
+      : G && G.surrender ? '投降表决进行中'
+        : G && G.mustChoose ? '请先选择新首都'
+          : '只有在你的行动阶段才能发起投降';
   }
   function humanEnd(auto) {
     if (!G || G.phase !== 'playing' || !humanTurn()) return;
@@ -1392,6 +1400,7 @@
   };
   setInterval(updateOnlineBar, 1000);
   $('#btnStart').onclick = startGame;
+  $('#btnSurrender').onclick = () => humanSurrender();
   $('#btnSurrenderAccept').onclick = () => humanSurrenderVote(true);
   $('#btnSurrenderReject').onclick = () => humanSurrenderVote(false);
   $('#btnSurrenderCancel').onclick = () => humanSurrenderCancel();
