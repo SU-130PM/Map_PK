@@ -129,7 +129,7 @@ function nonKey(owner) {
   ok(s.epoch.red === 1, '首都陷落 −35（36 → 1）');
   ok(s.players.red.pendingCapital === true, '首都陷落不直接结束，红方需要迁都');
   s.epoch.red = 35;
-  s.current = 'blue'; s.players.blue.ap = 20; s.players.blue.gold = 100;
+  s.current = 'blue'; s.round = 2; s.players.blue.ap = 20; s.players.blue.gold = 100;
   s.owner[cap] = 'red'; s.players.red.capital = cap; s.players.red.pendingCapital = false; s.supplied[cap] = true;
   s.owner[nb] = 'blue'; s.supplied[nb] = true;
   s.players.blue.attackedRound = 0; s.attackedRound[cap] = 0;
@@ -209,7 +209,7 @@ function nonKey(owner) {
   const r = E.perform(s2, 'blue', { type: 'attack', id });
   ok(r.ok && s2.epoch.red === 100 - val, 'A 普通城失守一次性扣分');
   ok(s2.storyLossRound.red === s2.round, 'A 记录本回合发生失地');
-  s2.current = 'red'; s2.players.red.ap = 20; s2.players.red.gold = 100;
+  s2.current = 'red'; s2.players.red.ap = 20; s2.players.red.gold = 100; s2.round = 2;
   s2.owner[nb] = 'red'; s2.supplied[nb] = true;
   s2.players.red.attackedRound = 0; s2.attackedRound[id] = 0;
   const r2 = E.perform(s2, 'red', { type: 'attack', id });
@@ -263,7 +263,9 @@ function nonKey(owner) {
   ok(targets.length > 1, '剧情模式开局有多个进攻目标');
   const r = E.perform(s, 'blue', { type: 'attack', id: targets[0] });
   ok(r.ok, '剧情模式可以执行进攻');
-  ok(E.legalTargets(s, 'blue', 'attack').length > 0, '进攻一次后仍可继续进攻');
+  ok(E.legalTargets(s, 'blue', 'attack').length === 0, '剧情第一回合每方只能进攻一次');
+  s.round = 2;
+  ok(E.legalTargets(s, 'blue', 'attack').length > 0, '剧情第二回合起可多次进攻');
   const std = E.newGame(g, { rules: E.makeRules('v29m'), players: ['red', 'blue'] });
   ok(std.rules.attackOnce === true, '标准模式仍保留每回合一次进攻');
 }

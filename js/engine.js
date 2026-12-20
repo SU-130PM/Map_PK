@@ -55,7 +55,7 @@
     industryLoot: false, industryLootGold: 3, industryLootSteal: 2, industryLootCooldown: 5, industryLootDamage: 1,
     resources: false, energyPairBonus: 1, energyIndustryDiscount: 2, steelDefenseBonus: 1, steelBuildDiscount: 1, grainExpandScale: 14,
     // ---- 剧情模式（世祚）
-    story: false, storyVariant: 'v1', storyStartEpoch: 100, storyCapitalLoss: 35, storyLostScale: 30, storyKeyCap: 6, storyRoundLimit: 0,
+    story: false, storyVariant: 'v1', storyStartEpoch: 100, storyCapitalLoss: 35, storyLostScale: 30, storyKeyCap: 6, storyRoundLimit: 0, storyFirstRoundAttackOnce: true,
     storyCapitalLossA: 25, storyCapitalGainA: 10, storyKeyLossA: 5, storyKeyPressureA: 1, storyKeyCapA: 2, storyStabilityA: 2, storyStabilityCapA: 80, storyCapitalImmunityRounds: 2,
   };
   const V2_RULES = { city: true, capitalPool: false, expandScale: 12, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, regionScoreCap: 4, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 };
@@ -282,9 +282,12 @@
       if (typeof a === 'string') return [a];
       return [name];
     };
-    const owners = {}; const conflicts = []; const missing = []; const colors = [];
+    const owners = {}; const conflicts = []; const missing = [];
+    const colors = [];
+    const factionColors = scenario.factions.map((f) => f.color);
+    const turnOrder = (scenario.turnOrder || factionColors).filter((c) => factionColors.includes(c));
+    for (const c of factionColors) if (!turnOrder.includes(c)) turnOrder.push(c);
     for (const f of scenario.factions) {
-      colors.push(f.color);
       const names = (f.regions || []).concat(f.links || []);
       for (const name of names) {
         for (const short of expand(name)) {
@@ -314,10 +317,15 @@
       const a = byShort[pair[0]], b = byShort[pair[1]];
       if (a && b) supplyLinks.push([a.id, b.id]); else missing.push('补给线:' + pair.join('-'));
     }
+    for (const c of turnOrder) colors.push(c);
+    const orderedFactions = turnOrder.map((c) => {
+      const f = scenario.factions.find((x) => x.color === c);
+      return { color: f.color, name: f.name };
+    });
     return {
       id: scenario.id, name: scenario.name || scenario.id, title: scenario.title || scenario.name || scenario.id,
       description: scenario.description || '', colors, owners, capitals, conflicts, missing,
-      factions: scenario.factions.map((f) => ({ color: f.color, name: f.name })),
+      factions: orderedFactions,
       frontForts,
       supplyLinks,
       roundLimit: scenario.roundLimit || 0,
@@ -1157,6 +1165,7 @@
       case 'attack':
         if (!s.owner[id] || s.owner[id] === p) return '只能进攻敌方地区';
         if (s.rules.attackOnce && s.players[p].attackedRound === s.round) return '本回合已经进攻过一次';
+        if (s.rules.story && s.rules.storyFirstRoundAttackOnce !== false && s.round === 1 && s.players[p].attackedRound === s.round) return '第一回合每方只能进攻一次';
         if (s.attackedRound[id] === s.round) return '该地区本回合已受到过一次攻击';
         if (!hasSuppliedNeighbor(s, id, p)) return '需要与一个“补给正常”的己方地区接壤';
         if (isAllied(s, p, s.owner[id]) && pl.gold < c.gold + betrayalCost(s)) return `背盟并进攻需要 ${betrayalCost(s)} 金币`;
