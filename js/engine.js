@@ -1587,6 +1587,9 @@
       addLog(s, `${PNAME[owner]}收复原属${info(s, id).short}，世祚 +${value}，当前 ${s.epoch[owner]}。`);
     }
   }
+  function storyIsFinalDuel(s) {
+    return !!s.rules.story && !s.rules.storyRoundLimit && s.order.length === 2;
+  }
   function storySettleA(s) {
     // A 版：失地只在易手/收复时结算；此处只保留极轻重镇压制与稳局回血。
     for (const p of s.order.slice()) {
@@ -1603,6 +1606,7 @@
       addLog(s, `${PNAME[p]}回合结算：重镇压制 −${pressure}，世祚 → ${s.epoch[p]}。`);
     }
     for (const p of s.order.slice()) {
+      if (s.storyFinalDuel) break;
       if (s.epoch[p] <= 0 || s.storyLossRound[p] === s.round) continue;
       const cap = s.rules.storyStabilityCapA ?? 80;
       if ((s.epoch[p] ?? 100) >= cap) continue;
@@ -1731,10 +1735,34 @@
       if (s.phase !== 'playing') return;
     }
   }
+  function storyFinalDuelAttrition(s) {
+    if (!s.rules.story || s.phase !== 'playing' || !s.storyFinalDuel || s.order.length !== 2) return;
+    for (const p of s.order.slice()) {
+      s.epoch[p] = Math.max(0, (s.epoch[p] ?? 100) - 1);
+      addLog(s, `${PNAME[p]}终局消耗：世祚 −1，剩余 ${s.epoch[p]}。`);
+    }
+    if (s.order.every((p) => s.epoch[p] <= 0)) {
+      for (const p of s.order.slice()) {
+        s.epoch[p] = 0; s.players[p].out = true; s.players[p].capital = null; s.players[p].pendingCapital = false;
+        if (!s.storyOut.includes(p)) s.storyOut.push(p);
+        clearAllianceFor(s, p);
+        for (const id of s.g.ids) if (s.owner[id] === p) neutralizeCity(s, id);
+      }
+      s.order = [];
+      finish(s, 'draw', '终局消耗耗尽双方世祚');
+      return;
+    }
+    for (const p of s.order.slice()) {
+      if (s.epoch[p] > 0) continue;
+      storyEliminate(s, p, '终局消耗');
+      if (s.phase !== 'playing') return;
+    }
+  }
   function storySettle(s) {
     if (!s.rules.story) return;
-    if (storyIsA(s)) return storySettleA(s);
-    return storySettleOld(s);
+    s.storyFinalDuel = storyIsFinalDuel(s);
+    if (storyIsA(s)) storySettleA(s); else storySettleOld(s);
+    if (s.phase === 'playing') storyFinalDuelAttrition(s);
   }
   function storyRanking(s) {
     const survivors = s.order.slice().sort((a, b) =>

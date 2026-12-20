@@ -270,6 +270,18 @@ function nonKey(owner) {
   ok(std.rules.attackOnce === true, '标准模式仍保留每回合一次进攻');
 }
 
+// 11. 仅剩两方且无回合限制：终局消耗每回合双方 −1 世祚，稳局不再回血
+{
+  const s = game(['blue', 'red'], null, 'a');
+  s.epoch.blue = 10; s.epoch.red = 10;
+  E.storySettle(s);
+  ok(s.storyFinalDuel === true, '两方无限制进入终局');
+  ok(s.epoch.blue === 9 && s.epoch.red === 9, '终局消耗每回合双方 −1');
+  s.epoch.red = 1; s.epoch.blue = 10;
+  E.storySettle(s);
+  ok(s.players.red.out && s.phase === 'over' && s.winner === 'blue', '终局消耗先耗尽者出局');
+}
+
 console.log('Story 262 unit tests passed: ' + passed);
 
 
