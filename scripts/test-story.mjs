@@ -51,11 +51,13 @@ function nonKey(owner) {
   ok(g.ids.length - Object.keys(sc.owners).length === 112, '中立地区数量');
   s.players.blue.gold = 100;
   ok(E.legalTargets(s, 'blue', 'expand').some((id) => !sc.owners[id]), '中立地块可被正常扩张操作');
+  s.players.blue.gold = s.rules.goldCap;
   ok(Object.values(s.epoch).every((x) => x === 100), '开局世祚 100');
   for (const p of s.order) {
     const owned = g.ids.filter((id) => s.owner[id] === p);
     ok(owned.length && owned.every((id) => s.supplied[id]), `${p} 初始领土全部补给正常`);
     ok(s.players[p].capital === sc.capitals[p], `${p} 定都正确`);
+    ok(s.players[p].gold === s.rules.goldCap, `${p} 开局金币给满`);
   }
   ok(sc.conflicts.length === 0, '现代地级市归属无重复冲突');
   ok(sc.missing.length === 0, '剧本地区名全部可解析');

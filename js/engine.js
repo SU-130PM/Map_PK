@@ -334,7 +334,7 @@
     }
     s.pickIdx = s.order.length;
     startPlay(s);
-    for (const p of s.order) s.players[p].controlled = provinceControl(s, p);
+    for (const p of s.order) { s.players[p].controlled = provinceControl(s, p); s.players[p].gold = s.rules.goldCap; }
     s.log = s.log.filter((l) => !/先选择首都/.test(l.text));
     addLog(s, `剧本「${s.storyMeta.name}」开始：${s.order.map((p) => PNAME[p]).join('、')}，世祚 100；世祚归零者出局。`);
     return s;
