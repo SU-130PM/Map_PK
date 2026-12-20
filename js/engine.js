@@ -403,8 +403,7 @@
         for (const n of s.g.nb[c]) {
           if (seen.has(n)) continue;
           const no = s.owner[n];
-          // 剧情模式：中立地块是可通过但不可占用的补给走廊；敌方领土仍会切断补给。
-          if (!(no === p || (s.rules.story && !no))) continue;
+          if (no !== p) continue;
           seen.add(n);
           if (no === p) s.supplied[n] = true;
           q.push(n);

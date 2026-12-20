@@ -65,6 +65,11 @@ function nonKey(owner) {
   ok(s2.current === 'red' && s2.order.join() === 'red,blue,green', '玩家选择一方时该方先手');
   const sAI = game(['blue', 'red', 'green']);
   ok(sAI.current === 'blue', 'AI 对决默认剧本首位先手');
+  const sSupply = game();
+  const cutId = D.regions.find((r) => r.short === '辽阳').id;
+  for (const nb of g.nb[cutId]) sSupply.owner[nb] = null;
+  E.recomputeSupply(sSupply);
+  ok(!sSupply.supplied[cutId], '剧情模式中中立地块同样切断补给');
 }
 
 // 2. 失地：非重镇城市被占，按加权比例扣世祚（每回合结算）
