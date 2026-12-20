@@ -176,7 +176,7 @@
 
   // ------------------------------------------------------------------ 渲染
   function render() {
-    renderMap(); renderTop(); renderPlayers(); renderDiplomacy(); renderRegionPanel(); renderLog(); renderBanner(); syncAllianceModal(); syncSurrenderModal(); syncSurrenderButton();
+    renderMap(); renderTop(); renderPlayers(); renderDiplomacy(); renderAllianceBoard(); renderRegionPanel(); renderLog(); renderBanner(); syncAllianceModal(); syncSurrenderModal(); syncSurrenderButton();
   }
   const RMAP = {}; for (const r of D.regions) RMAP[r.id] = r;
   const ZONE_COLORS = ['#f2c14e', '#4ea3ff', '#7bd389', '#ff8a5c', '#c792ea', '#4dd0e1', '#ff6b9d', '#a3e635', '#f59e0b', '#93c5fd', '#fb7185', '#34d399'];
@@ -541,6 +541,25 @@
     $('#leadMeter').innerHTML = `胜利条件：占领 ≥60% 地区，或领先 ${G.rules.leadDiff} 分并保持 ${G.rules.leadRounds} 个完整回合${L.who ? ` ｜ <b style="color:var(--gold)">${onlineLabel(L.who)}已领先 ${L.count}/${G.rules.leadRounds}</b>` : ''}`;
   }
 
+  function renderAllianceBoard() {
+    const box = $('#allianceBoard');
+    if (!box) return;
+    const totalPlayers = G && G.players ? Object.keys(G.players).length : 0;
+    if (!G || G.phase === 'pick' || totalPlayers < 3) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    const offer = G.allianceOffer;
+    const rows = G.order.map((p) => {
+      const dot = `<i class="ally-dot ${p}"></i>`;
+      const ally = G.alliances && G.alliances[p];
+      let status;
+      if (ally) status = `<span class="ally-arrow">↔</span><i class="ally-dot ${ally}"></i><span>${onlineLabel(ally)}</span>`;
+      else if (offer && offer.by === p) status = `<span class="ally-arrow">→</span><i class="ally-dot ${offer.to}"></i><span>${onlineLabel(offer.to)}（请求中）</span>`;
+      else if (offer && offer.to === p) status = `<span class="ally-arrow">←</span><i class="ally-dot ${offer.by}"></i><span>${onlineLabel(offer.by)}（待确认）</span>`;
+      else status = '<span class="ally-status">无盟友</span>';
+      return `<div class="ally-row">${dot}<span>${onlineLabel(p)}</span><span class="ally-status">${status}</span></div>`;
+    }).join('');
+    box.innerHTML = `<h5>同盟状态</h5>${rows}`;
+  }
   function renderBanner() {
     const b = $('#banner');
     if (!G) return b.classList.add('hidden');
