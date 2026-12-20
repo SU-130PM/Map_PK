@@ -36,10 +36,15 @@ function nonKey(owner) {
   ok(s.phase === 'playing' && s.current === 'blue', '1P 玩家所选势力先手');
   ok(sc.title === '262', '剧本只叫 262');
   ok(s.order.join() === 'blue,red,green', 'AI 对决按剧本顺序');
-  ok(Object.keys(sc.owners).length === 131, '剧本 262 初始领土数量');
-  ok(g.ids.length > Object.keys(sc.owners).length, '未列地块仍在完整地图中');
+  ok(Object.keys(sc.owners).length === 285, '262 现代地级市归属数量');
+  const factionCount = { blue: 0, red: 0, green: 0 };
+  for (const id of Object.keys(sc.owners)) factionCount[sc.owners[id]]++;
+  ok(factionCount.blue === 129 && factionCount.red === 47 && factionCount.green === 109, '魏蜀吴现代城镇数量');
+  ok(g.ids.length === 391, '完整地图所有地区仍存在');
   const neutralId = g.ids.find((id) => !sc.owners[id]);
-  ok(neutralId && s.owner[neutralId] == null, '未列地块为中立');
+  ok(neutralId && s.owner[neutralId] == null, '未列入三国的地区为中立');
+  ok(g.ids.length - Object.keys(sc.owners).length === 106, '中立地区数量');
+  s.players.blue.gold = 100;
   ok(E.legalTargets(s, 'blue', 'expand').some((id) => !sc.owners[id]), '中立地块可被正常扩张操作');
   ok(Object.values(s.epoch).every((x) => x === 100), '开局世祚 100');
   for (const p of s.order) {
@@ -47,7 +52,7 @@ function nonKey(owner) {
     ok(owned.length && owned.every((id) => s.supplied[id]), `${p} 初始领土全部补给正常`);
     ok(s.players[p].capital === sc.capitals[p], `${p} 定都正确`);
   }
-  ok(sc.conflicts.some((x) => x.short === '扬州'), '扬州冲突按先声明方（蓝）结算');
+  ok(sc.conflicts.length === 0, '现代地级市归属无重复冲突');
   ok(sc.missing.length === 0, '剧本地区名全部可解析');
   const s2 = game(['blue', 'red', 'green'], 'red');
   ok(s2.current === 'red' && s2.order.join() === 'red,blue,green', '玩家选择一方时该方先手');
