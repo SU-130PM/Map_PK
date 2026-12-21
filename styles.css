@@ -170,6 +170,7 @@ body.side-resizing{user-select:none;cursor:row-resize}
 .sw{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:4px;vertical-align:-1px;border:1px solid #0005}
 .sw.plain{background:#e7e3cf}.sw.hill{background:#d3cba8}.sw.mountain{background:#b9ae8a}.sw.plateau{background:#c9b7ad}
 .sw.iso{background:repeating-linear-gradient(45deg,#f0a3a5 0 3px,#b3262c 3px 5px)}
+.sw.off{background:repeating-linear-gradient(45deg,#aeb4ba 0 3px,#8b9299 3px 5px)}
 .sw.rail-sw{width:18px;height:3px;vertical-align:3px;border-radius:1px;border:1px solid #161b22;background:repeating-linear-gradient(90deg,#161b22 0 4px,#f7f9fc 4px 8px)}
 
 /* ---- 侧栏 ---- */

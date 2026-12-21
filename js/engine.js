@@ -1198,6 +1198,7 @@
       return null;
     }
     if (!s.g.idSet.has(id)) return '该地区不参与游戏';
+    if (s.rules.story && isStoryScorched(s, id) && (a.type === 'expand' || a.type === 'attack')) return '焦土地区暂时不可用';
     if (pl.ap < c.ap) return `行动力不足（需要 ${c.ap} AP）`;
     if (pl.gold < c.gold) return `金币不足（需要 ${c.gold} 金币）`;
     switch (a.type) {
@@ -1663,10 +1664,12 @@
     const count = (s.storyFlipCount && s.storyFlipCount[id]) || 0;
     if (count >= need) {
       const rounds = s.rules.storyScorchRounds ?? 5;
+      const lastOwner = s.owner[id] || null;
       if (!s.storyScorch) s.storyScorch = {};
-      s.storyScorch[id] = { until: s.round + rounds };
+      s.storyScorch[id] = { until: s.round + rounds, owner: lastOwner };
+      if (lastOwner) s.owner[id] = null;
       delete s.storyCore[id];
-      addLog(s, `${info(s, id).short} 反复易手，进入焦土状态（💀 ${rounds} 回合后恢复中立，期间不产金币）。`);
+      addLog(s, `${info(s, id).short} 反复易手，进入临时不可用状态（💀 ${rounds} 回合后归还${lastOwner ? PNAME[lastOwner] : '中立'}）。`);
     }
   }
   function storyCityCaptureA(s, owner, id, by, kind, wasCapital) {
@@ -1704,22 +1707,30 @@
     return s.round >= (s.rules.storyLateExhaustFrom ?? 50);
   }
   function storySettleA(s) {
-    // 1) 焦土到期恢复中立
+    // 1) 焦土到期：归还给最后占领方
     if (s.storyScorch) {
-      let cleared = 0;
+      let changed = 0;
       for (const id of Object.keys(s.storyScorch)) {
         const sc = s.storyScorch[id];
         if (!sc || s.round < sc.until) continue;
+        const lastOwner = sc.owner;
         delete s.storyScorch[id];
         if (s.storyFlipCount) delete s.storyFlipCount[id];
         if (s.storyCore) delete s.storyCore[id];
-        if (!isStoryAnyCapital(s, id) && s.owner[id]) {
-          neutralizeCity(s, id);
-          cleared++;
-          addLog(s, `${info(s, id).short} 焦土化满 ${s.rules.storyScorchRounds ?? 5} 回合，已恢复中立。`);
+        if (!isStoryAnyCapital(s, id)) {
+          if (lastOwner && s.players[lastOwner] && !s.players[lastOwner].out) {
+            s.owner[id] = lastOwner;
+            s.claimed[id] = true;
+            changed++;
+            addLog(s, `${info(s, id).short} 焦土化满 ${s.rules.storyScorchRounds ?? 5} 回合，归还 ${PNAME[lastOwner]}。`);
+          } else {
+            s.owner[id] = null;
+            changed++;
+            addLog(s, `${info(s, id).short} 焦土化满 ${s.rules.storyScorchRounds ?? 5} 回合，最后占领方已出局，恢复中立。`);
+          }
         }
       }
-      if (cleared > 0) recomputeSupply(s);
+      if (changed > 0) recomputeSupply(s);
     }
     // 2) 动态核心：非焦土且当前所有者连续占领并正常补给满 3 回合后获得核心，失守后重置
     if (!s.storyCore) s.storyCore = {};

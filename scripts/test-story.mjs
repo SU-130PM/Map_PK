@@ -419,11 +419,14 @@ function nonKey(owner) {
   f.round = 6; f.current = 'blue'; f.owner[fnb] = 'blue'; f.supplied[fnb] = true; f.players.blue.attackedRound = 0; f.attackedRound[fid] = 0;
   ok(E.perform(f, 'blue', { type: 'attack', id: fid }).ok, '第 3 次易手触发焦土');
   ok(E.isStoryScorched(f, fid), '易手 3 次后进入焦土状态');
+  ok(f.owner[fid] == null && f.storyScorch[fid].owner === 'blue', '焦土期间临时不可用并记录最后占领方');
   ok(E.cityOutput(f, fid) === 0, '焦土期间不产生金币');
+  const scorchCheck = E.check(f, 'blue', { type: 'expand', id: fid });
+  ok(scorchCheck && /焦土地区暂时不可用/.test(scorchCheck), '焦土期间不能被扩张');
   f.round = 10; E.storySettle(f);
-  ok(E.isStoryScorched(f, fid) && f.owner[fid] === 'blue', '焦土第 4 回合仍未恢复中立');
+  ok(E.isStoryScorched(f, fid) && f.owner[fid] == null, '焦土第 4 回合仍未归还');
   f.round = 11; E.storySettle(f);
-  ok(!E.isStoryScorched(f, fid) && f.owner[fid] == null, '焦土满 5 回合后恢复中立');
+  ok(!E.isStoryScorched(f, fid) && f.owner[fid] === 'blue', '焦土满 5 回合后归还给最后占领方');
 }
 
 // 13. 剧情体量规则：AP 按开局归属占比、重镇豁免、净失核心城稳局
