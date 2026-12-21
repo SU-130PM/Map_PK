@@ -248,6 +248,7 @@
       if ((!G || G.rules.ports) && r.port) mk.push(`<tspan class="mk-port${r.port}">⚓\uFE0E</tspan>`);
       if (r.coast) mk.push('<tspan class="mk-coast">≈</tspan>');
       if (G && G.rules.resources && r.res) mk.push(`<tspan class="mk-res-${r.res}">${E.RES_ICON[r.res]}</tspan>`);
+      if (G && G.rules.story && E.isStoryScorched(G, id)) mk.push('<tspan class="mk-scorch">💀</tspan>');
       if ((ZONES_OF[id] || []).length) mk.push('<tspan class="mk-zone">※</tspan>');
       const html = mk.join('') + (mk.length ? ' ' : '') + r.short;
       if (m.nm._html !== html) { m.nm._html = html; m.nm.innerHTML = html; }
