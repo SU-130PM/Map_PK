@@ -14,11 +14,11 @@
     deadline: null, room: null, active: false, intentionalClose: false,
     reconnectTimer: null, pingTimer: null, rtt: null, status: '', saved: null, graphKey: '',
   };
-  const ALL_PLAYERS = ['red', 'blue', 'green', 'gold', 'brown', 'purple', 'cyan'];
-  const MODE_COUNT = { pve2: 2, eve2: 2, pvp3: 3, pve3: 3, 'pvp3-2h': 3, eve3: 3, pve4: 4, eve4: 4, pve5: 5, eve5: 5, pve6: 6, eve6: 6, pve7: 7, eve7: 7 };
+  const ALL_PLAYERS = ['red', 'blue', 'green', 'gold', 'brown', 'purple', 'cyan', 'pink', 'orange', 'lime', 'white'];
+  const MODE_COUNT = { pve2: 2, eve2: 2, pvp3: 3, pve3: 3, 'pvp3-2h': 3, eve3: 3, pve4: 4, eve4: 4, pve5: 5, eve5: 5, pve6: 6, eve6: 6, pve7: 7, eve7: 7, pve8: 8, eve8: 8, pve9: 9, eve9: 9, pve10: 10, eve10: 10, pve11: 11, eve11: 11 };
   const modePlayers = (mode) => ALL_PLAYERS.slice(0, MODE_COUNT[mode] || 2);
-  const isEveMode = (mode) => mode === 'eve' || /^eve[2-7]$/.test(mode || '');
-  const isAiMode = (mode) => mode === 'pve-red' || mode === 'pvp3-2h' || /^pve[2-7]$/.test(mode || '') || isEveMode(mode);
+  const isEveMode = (mode) => mode === 'eve' || /^eve(?:[2-9]|1[01])$/.test(mode || '');
+  const isAiMode = (mode) => mode === 'pve-red' || mode === 'pvp3-2h' || /^pve(?:[2-9]|1[01])$/.test(mode || '') || isEveMode(mode);
   const isStoryMatch = (mt) => mt === 'story';
   const storyVariantOf = (score) => score === 'a' ? 'a' : 'v1';
   /** 1P VS 2P / 3P / 在线模式：信息全公开 */
@@ -1493,6 +1493,14 @@
     'eve6': '红、蓝、绿、黄、棕、紫六个 AI 自动混战，适合观战或平衡测试。',
     'pve7': '你执红方，对抗蓝、绿、黄、棕、紫、青六个 AI（第 7 方 #00ffe9）；敌方防御等级隐藏，需要侦察。',
     'eve7': '红、蓝、绿、黄、棕、紫、青七个 AI 自动混战，适合观战或平衡测试。',
+    'pve8': '你执红方，对抗蓝、绿、黄、棕、紫、青、粉七个 AI（第 8 方 #ff5fa2）；敌方防御等级隐藏，需要侦察。',
+    'eve8': '红、蓝、绿、黄、棕、紫、青、粉八个 AI 自动混战，适合观战或平衡测试。',
+    'pve9': '你执红方，对抗蓝、绿、黄、棕、紫、青、粉、橙八个 AI（第 9 方 #ff8c42）；敌方防御等级隐藏，需要侦察。',
+    'eve9': '红、蓝、绿、黄、棕、紫、青、粉、橙九个 AI 自动混战，适合观战或平衡测试。',
+    'pve10': '你执红方，对抗蓝、绿、黄、棕、紫、青、粉、橙、黄绿九个 AI（第 10 方 #a6e22e）；敌方防御等级隐藏，需要侦察。',
+    'eve10': '红、蓝、绿、黄、棕、紫、青、粉、橙、黄绿十个 AI 自动混战，适合观战或平衡测试。',
+    'pve11': '你执红方，对抗蓝、绿、黄、棕、紫、青、粉、橙、黄绿、白十个 AI（第 11 方 #eef4fb）；敌方防御等级隐藏，需要侦察。',
+    'eve11': '红、蓝、绿、黄、棕、紫、青、粉、橙、黄绿、白十一个 AI 自动混战，适合观战或平衡测试。',
     'eve': '两位 AI 自动对战，双方信息全公开，适合观战或测试。',
   };
   function updateDifficultyHint() {
@@ -1590,7 +1598,7 @@
     for (const pl of players) ctrl[pl] = 'ai';
     if (cfg.mode === 'pvp-open' || cfg.mode === 'pvp3') for (const pl of players) ctrl[pl] = 'human';
     else if (cfg.mode === 'pvp3-2h') { ctrl.red = 'human'; ctrl.blue = 'human'; }
-    else if (cfg.mode === 'pve-red' || /^pve[2-7]$/.test(cfg.mode)) ctrl.red = 'human';
+    else if (cfg.mode === 'pve-red' || /^pve(?:[2-9]|1[01])$/.test(cfg.mode)) ctrl.red = 'human';
     graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
     const rules = E.makeRules(cfg.preset);
     if (cfg.matchType === 'frenzy') Object.assign(rules, E.FRENZY_RULES);
@@ -1763,15 +1771,15 @@
   }
   function onlineLogText(text) {
     if (online.active) {
-      const names = { 红方: onlineNick('red'), 蓝方: onlineNick('blue'), 绿方: onlineNick('green'), 黄方: onlineNick('gold'), 棕方: onlineNick('brown'), 紫方: onlineNick('purple'), 青方: onlineNick('cyan') };
-      return String(text).replace(/红方|蓝方|绿方|黄方|棕方|紫方|青方/g, (m) => names[m] || m);
+      const names = { 红方: onlineNick('red'), 蓝方: onlineNick('blue'), 绿方: onlineNick('green'), 黄方: onlineNick('gold'), 棕方: onlineNick('brown'), 紫方: onlineNick('purple'), 青方: onlineNick('cyan'), 粉方: onlineNick('pink'), 橙方: onlineNick('orange'), 黄绿方: onlineNick('lime'), 白方: onlineNick('white') };
+      return String(text).replace(/红方|蓝方|绿方|黄方|棕方|紫方|青方|粉方|橙方|黄绿方|白方/g, (m) => names[m] || m);
     }
     const factions = G && G.rules && G.rules.story && G.storyMeta && G.storyMeta.factions;
     if (!factions || !factions.length) return text;
-    const labels = { red: '红方', blue: '蓝方', green: '绿方', gold: '黄方', brown: '棕方', purple: '紫方', cyan: '青方' };
+    const labels = { red: '红方', blue: '蓝方', green: '绿方', gold: '黄方', brown: '棕方', purple: '紫方', cyan: '青方', pink: '粉方', orange: '橙方', lime: '黄绿方', white: '白方' };
     const names = {};
     for (const f of factions) names[labels[f.color]] = f.name;
-    return String(text).replace(/红方|蓝方|绿方|黄方|棕方|紫方|青方/g, (m) => names[m] || m);
+    return String(text).replace(/红方|蓝方|绿方|黄方|棕方|紫方|青方|粉方|橙方|黄绿方|白方/g, (m) => names[m] || m);
   }
   function fillOnlinePresets() {
     const sel = $('#onlinePreset'); if (!sel) return;
