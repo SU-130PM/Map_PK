@@ -59,6 +59,7 @@
     storyCapitalLossA: 25, storyCapitalGainA: 10, storyKeyLossA: 5, storyKeyPressureA: 1, storyKeyCapA: 3, storyStabilityA: 2, storyStabilityCapA: 80, storyCapitalImmunityRounds: 2,
     storyDominanceShare: 0.5, storyDominanceRatio: 1.8, storyDominanceRounds: 2, storyDominanceLoss: 2,
     storyCoreRounds: 3, storyScorchFlips: 3, storyScorchRounds: 5,
+    storyApShare1: 0.2, storyApShare2: 0.4, storyKeyExemptionEvery: 15,
     storyCityIncomeCap: 99, storyCityOutputCap: 12, storyGoldCap: 40, storyLateExhaustFrom: 50, storyFlipDecaySteps: 8, storyFlipDecayPower: 2,
   };
   const V2_RULES = { city: true, capitalPool: false, expandScale: 12, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, regionScoreCap: 4, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 };
@@ -269,7 +270,7 @@
       mustChoose: null, surrender: null, alliances: {}, allianceOffer: null,
       startOwned: null, startCapitals: null, epoch: null, storyOut: [], storyMeta: null,
       storyLossRound: {}, storyCapitalFallen: {}, storyKeyImmunity: {}, storySupplyExtra: null,
-      storyCore: {}, storyScorch: {}, storyDominantWho: null, storyDominantStreak: 0,
+      storyCore: {}, storyScorch: {}, storyDominantWho: null, storyDominantStreak: 0, storyRoundChanges: null,
       _ver: 1, _cache: {},
     };
     for (const p of order) { s.players[p] = newPlayer(); s.zoneCtl[p] = []; s.stratPending[p] = 0; s.polGain[p] = 0; }
@@ -357,6 +358,7 @@
     s.storyOut = [];
     s.storyLossRound = {}; s.storyCapitalFallen = {}; s.storyKeyImmunity = {};
     s.storyCore = {}; s.storyScorch = {}; s.storyDominantWho = null; s.storyDominantStreak = 0;
+    s.storyRoundChanges = null;
     s.storyFreshCapture = {}; s.storyFlipCount = {};
     s.storyFinalDuel = false; s.storyLateExhaust = false;
     s.storySupplyExtra = {};
@@ -423,6 +425,11 @@
       storyKeyImmunity: Object.assign({}, s.storyKeyImmunity || {}),
       storyCore: cloneFac(s.storyCore || {}),
       storyScorch: cloneFac(s.storyScorch || {}),
+      storyRoundChanges: s.storyRoundChanges ? {
+        round: s.storyRoundChanges.round,
+        lost: Object.assign({}, s.storyRoundChanges.lost || {}),
+        gained: Object.assign({}, s.storyRoundChanges.gained || {})
+      } : null,
       storyFreshCapture: Object.assign({}, s.storyFreshCapture || {}),
       storyFlipCount: Object.assign({}, s.storyFlipCount || {}),
       storySupplyExtra: s.storySupplyExtra ? Object.fromEntries(Object.entries(s.storySupplyExtra).map(([k, v]) => [k, v.slice()])) : null,
@@ -1115,10 +1122,22 @@
     beginPhase(s);
     addLog(s, `第 1 回合开始，${PNAME[s.current]}行动。`);
   }
+  function storyApBonus(s, p) {
+    if (!s.rules.story || !s.startOwned) return 0;
+    const total = Object.keys(s.startOwned).length;
+    if (!total) return 0;
+    let supplied = 0;
+    for (const id of s.g.ids) if (s.owner[id] === p && s.supplied[id]) supplied++;
+    const share = supplied / total;
+    if (share >= (s.rules.storyApShare2 ?? 0.4)) return 2;
+    if (share >= (s.rules.storyApShare1 ?? 0.2)) return 1;
+    return 0;
+  }
   function beginPhase(s) {
     for (const id in s.mobilized) if (s.mobilized[id].round < s.round) delete s.mobilized[id];
     const pl = s.players[s.current];
     pl.ap = s.rules.ap;
+    if (s.rules.story) pl.ap += storyApBonus(s, s.current);
     if (s.round === 1 && s.current === s.last) pl.ap += s.rules.secondMoverAp;
     if (s.rules.comebackDiff) {
       const best = Math.max(...s.order.filter((p) => p !== s.current).map((p) => total(s, p)));
@@ -1606,6 +1625,13 @@
     return 0;
   }
   function storyIsA(s) { return s.rules.storyVariant === 'a'; }
+  function storyRecordChange(s, p, kind) {
+    if (!s.storyRoundChanges || s.storyRoundChanges.round !== s.round) {
+      s.storyRoundChanges = { round: s.round, lost: {}, gained: {} };
+    }
+    const c = s.storyRoundChanges;
+    c[kind][p] = (c[kind][p] || 0) + 1;
+  }
   function storyFlipFactor(s, index) {
     const steps = Math.max(1, s.rules.storyFlipDecaySteps ?? 8);
     if (index >= steps) return 0;
@@ -1656,12 +1682,14 @@
     if (kind === 'loss') {
       s.epoch[owner] = Math.max(0, (s.epoch[owner] ?? 100) - value);
       s.storyLossRound[owner] = s.round;
+      storyRecordChange(s, owner, 'lost');
       s.storyFlipCount[id] = losses + 1;
       addLog(s, `${PNAME[by]}攻占${PNAME[owner]}${label}${info(s, id).short}，${PNAME[owner]}世祚 −${value}，剩余 ${s.epoch[owner]}${note}。`);
       if (!wasCapital) maybeScorchCity(s, id);
       if (s.epoch[owner] <= 0) storyEliminate(s, owner, '失地');
     } else if (kind === 'recover') {
       s.epoch[owner] = Math.min(100, (s.epoch[owner] ?? 100) + value);
+      storyRecordChange(s, owner, 'gained');
       addLog(s, `${PNAME[owner]}收复${label}${info(s, id).short}，世祚 +${value}，当前 ${s.epoch[owner]}${note}。`);
     }
   }
@@ -1704,18 +1732,20 @@
       if (prev && prev.owner === o) prev.streak++;
       else s.storyCore[id] = { owner: o, streak: 1 };
     }
-    // 3) 重镇压制（原属重镇且非焦土，上限 3；若处于迁都免疫期则压制为 0）
+    // 3) 重镇压制（原属重镇且非焦土；按开局原属重镇数给予豁免，上限 3；迁都免疫期内不压制）
     const underPressure = {};
     for (const p of s.order.slice()) {
       if (s.storyKeyImmunity && s.storyKeyImmunity[p] && s.round < s.storyKeyImmunity[p]) continue;
-      let keyCount = 0;
+      let keyCount = 0, startKeys = 0;
       for (const id of s.g.ids) {
-        if (isStoryScorched(s, id)) continue;
         if (s.startOwned[id] !== p || storyKeyValue(s, id) <= 0) continue;
+        startKeys++;
+        if (isStoryScorched(s, id)) continue;
         const o = s.owner[id];
         if (o && o !== p && s.supplied[id]) keyCount++;
       }
-      const pressure = Math.min(s.rules.storyKeyCapA ?? 3, keyCount * (s.rules.storyKeyPressureA ?? 1));
+      const exempt = Math.floor(startKeys / (s.rules.storyKeyExemptionEvery ?? 15));
+      const pressure = Math.min(s.rules.storyKeyCapA ?? 3, Math.max(0, keyCount - exempt) * (s.rules.storyKeyPressureA ?? 1));
       if (!pressure) continue;
       underPressure[p] = true;
       s.epoch[p] = Math.max(0, (s.epoch[p] ?? 100) - pressure);
@@ -1753,10 +1783,13 @@
         }
       }
     }
-    // 5) 有条件稳局：本回合无新失地且未受重镇/大势压制时 +2（上限 80）
+    // 5) 有条件稳局：本回合无原属/动态核心净失城且未受重镇/大势压制时 +2（上限 80）
+    const changes = s.storyRoundChanges;
     for (const p of s.order.slice()) {
       if (s.storyFinalDuel || s.storyLateExhaust) break;
-      if (s.epoch[p] <= 0 || s.storyLossRound[p] === s.round || underPressure[p]) continue;
+      const netLoss = changes && changes.round === s.round
+        ? ((changes.lost[p] || 0) - (changes.gained[p] || 0)) : 0;
+      if (s.epoch[p] <= 0 || netLoss > 0 || underPressure[p]) continue;
       const cap = s.rules.storyStabilityCapA ?? 80;
       if ((s.epoch[p] ?? 100) >= cap) continue;
       const gain = Math.min(s.rules.storyStabilityA ?? 2, cap - (s.epoch[p] ?? 100));
@@ -1810,6 +1843,7 @@
       const loss = s.rules.storyCapitalLossA ?? 25;
       s.epoch[victim] = Math.max(0, (s.epoch[victim] ?? 100) - loss);
       s.storyLossRound[victim] = s.round;
+      storyRecordChange(s, victim, 'lost');
       const first = !s.storyCapitalFallen[victim];
       if (first) {
         s.storyCapitalFallen[victim] = true;
@@ -2199,7 +2233,7 @@
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, isPersistentIsolation, isolationRounds, supplyInfo, railExpandSource, railExpandSave, settle,
     requestSurrender, cancelSurrender, voteSurrender,
     isAllied, requestAlliance, respondAlliance, cancelAlliance, breakAlliance,
-    storyDistance, storyKeyValue, storyFlipFactor, storyRanking, storySettle, isStoryScorched, isStoryDynamicCoreOf,
+    storyDistance, storyKeyValue, storyFlipFactor, storyApBonus, storyRanking, storySettle, isStoryScorched, isStoryDynamicCoreOf,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,
   };

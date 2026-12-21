@@ -217,10 +217,11 @@ function nonKey(owner) {
 }
 
 {
-  // A 版不再每回合失地流血；重镇压制 1/座、上限 2；稳局 +2 最高 80
+  // A 版不再每回合失地流血；重镇压制按上限 3；稳局 +2 最高 80
   const s = game(['blue', 'red', 'green'], null, 'a');
   const id = nonKey('red');
   s.owner[id] = 'blue'; s.supplied[id] = true; s.epoch.red = 70; s.storyLossRound.red = s.round;
+  s.storyRoundChanges = { round: s.round, lost: { red: 1 }, gained: {} };
   E.storySettle(s);
   ok(s.epoch.red === 70, 'A 版无每回合失地流血');
   const s2 = game(['blue', 'red', 'green'], null, 'a');
@@ -423,6 +424,43 @@ function nonKey(owner) {
   ok(E.isStoryScorched(f, fid) && f.owner[fid] === 'blue', '焦土第 4 回合仍未恢复中立');
   f.round = 11; E.storySettle(f);
   ok(!E.isStoryScorched(f, fid) && f.owner[fid] == null, '焦土满 5 回合后恢复中立');
+}
+
+// 13. 剧情体量规则：AP 按开局归属占比、重镇豁免、净失核心城稳局
+{
+  const s = game(['blue', 'red', 'green'], null, 'a');
+  ok(E.storyApBonus(s, 'blue') === 2, '魏按 45% 体量获得 +2 AP');
+  ok(E.storyApBonus(s, 'green') === 1, '吴按 39% 体量获得 +1 AP');
+  ok(E.storyApBonus(s, 'red') === 0, '蜀按 16% 体量没有 AP 红利');
+  ok(s.players.blue.ap === s.rules.ap + 2, '开局先手魏实际 AP 已加红利');
+  const w = game(['blue', 'red', 'green'], null, 'a');
+  const wKeys = Object.keys(sc.owners).filter((id) => {
+    if (sc.owners[id] !== 'blue' || id === sc.capitals.blue) return false;
+    const r = D.regions.find((x) => x.id === id);
+    return !!(r.provCap || r.hub || r.res);
+  });
+  for (const id of wKeys.slice(0, 2)) { w.owner[id] = 'red'; w.supplied[id] = true; }
+  w.epoch.blue = 70;
+  E.storySettle(w);
+  ok(w.epoch.blue === 72, '魏 31 座重镇豁免 2 座，失 2 座仍不压制且稳局 +2');
+  const r = game(['blue', 'red', 'green'], null, 'a');
+  const rKeys = Object.keys(sc.owners).filter((id) => {
+    if (sc.owners[id] !== 'red' || id === sc.capitals.red) return false;
+    const rr = D.regions.find((x) => x.id === id);
+    return !!(rr.provCap || rr.hub || rr.res);
+  });
+  for (const id of rKeys.slice(0, 2)) { r.owner[id] = 'blue'; r.supplied[id] = true; }
+  r.epoch.red = 70;
+  E.storySettle(r);
+  ok(r.epoch.red === 68, '蜀 7 座重镇无豁免，失 2 座压制 2 且不能稳局');
+  const n = game(['blue', 'red', 'green'], null, 'a');
+  n.epoch.red = 70; n.storyRoundChanges = { round: n.round, lost: { red: 1 }, gained: { red: 1 } };
+  E.storySettle(n);
+  ok(n.epoch.red === 72, '同回合失一城又收一城，净失 0 可稳局');
+  const n2 = game(['blue', 'red', 'green'], null, 'a');
+  n2.epoch.red = 70; n2.storyRoundChanges = { round: n2.round, lost: { red: 1 }, gained: {} };
+  E.storySettle(n2);
+  ok(n2.epoch.red === 70, '净失原属/核心城时不能稳局');
 }
 
 console.log('Story 262 unit tests passed: ' + passed);
