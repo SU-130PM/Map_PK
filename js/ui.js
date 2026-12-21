@@ -8,6 +8,7 @@
 
   let G = null, graph = null, cfg = null, ctrl = { red: 'human', blue: 'human' };
   let sel = null, aiTimer = null, showSpecial = false, showTargets = false, spectatorOver = false;
+  let aiWorker = null, aiPending = null, aiRequestId = 0, aiWorkerBroken = false;
   const online = {
     ws: null, code: null, token: null, you: null, host: false,
     deadline: null, room: null, active: false, intentionalClose: false,
@@ -1126,8 +1127,16 @@
         }
       }
     }
+    if (cfg.aiDifficulty === 'high' && !online.active && !aiWorkerBroken && typeof Worker !== 'undefined') {
+      startHighAi(p, openInfo() || isEveMode(cfg.mode));
+      return;
+    }
     const a = AIx.chooseAction(G, p, undefined, cfg.aiDifficulty || 'low', openInfo() || isEveMode(cfg.mode));
-    if (a.type === 'end') { finishPhase(p); return; }
+    processAiAction(p, a);
+  }
+  function processAiAction(p, a) {
+    if (!G || G.current !== p) return;
+    if (!a || a.type === 'end') { finishPhase(p); return; }
     const r = E.perform(G, p, a);
     if (!r.ok) { finishPhase(p); return; }
     if (isEveMode(cfg.mode) || viewerSeesAction(p, a)) reportResult(p, r);
@@ -1137,9 +1146,73 @@
     tick();
   }
   function viewerSeesAction(p, a) { const v = viewer(); return !v || v === p || a.type === 'expand' || a.type === 'attack'; }
+  function cancelAiPending() {
+    aiRequestId++;
+    const had = aiPending;
+    aiPending = null;
+    if (had && aiWorker) { try { aiWorker.terminate(); } catch {} aiWorker = null; }
+  }
+  function getAiWorker() {
+    if (aiWorkerBroken || typeof Worker === 'undefined') return null;
+    if (!aiWorker) {
+      try {
+        aiWorker = new Worker('js/ai-worker.js');
+        aiWorker.onmessage = onAiWorkerMessage;
+        aiWorker.onerror = onAiWorkerError;
+      } catch (err) {
+        aiWorker = null; aiWorkerBroken = true;
+        return null;
+      }
+    }
+    return aiWorker;
+  }
+  function onAiWorkerMessage(ev) {
+    const m = ev.data || {};
+    if (!aiPending || m.id !== aiPending.id || m.id !== aiRequestId) return;
+    const pending = aiPending;
+    aiPending = null;
+    if (!G || G !== pending.game || G.current !== pending.p) return;
+    if (m.error) {
+      aiWorkerBroken = true;
+      if (aiWorker) { try { aiWorker.terminate(); } catch {} aiWorker = null; }
+      processAiAction(pending.p, AIx.chooseAction(G, pending.p, undefined, 'high', pending.openInfo));
+      return;
+    }
+    processAiAction(pending.p, m.action || { type: 'end' });
+  }
+  function onAiWorkerError() {
+    aiWorkerBroken = true;
+    const pending = aiPending;
+    aiPending = null;
+    if (aiWorker) { try { aiWorker.terminate(); } catch {} aiWorker = null; }
+    if (pending && pending.id === aiRequestId && G && G === pending.game && G.current === pending.p) {
+      processAiAction(pending.p, AIx.chooseAction(G, pending.p, undefined, 'high', pending.openInfo));
+    }
+  }
+  function startHighAi(p, open) {
+    if (aiPending) return;
+    const worker = getAiWorker();
+    if (!worker) {
+      processAiAction(p, AIx.chooseAction(G, p, undefined, 'high', open));
+      return;
+    }
+    const id = ++aiRequestId;
+    const game = G;
+    aiPending = { id, game, p, openInfo: open };
+    try {
+      const state = Object.assign({}, G);
+      delete state.g; delete state._cache;
+      state.log = []; state.events = [];
+      worker.postMessage({ id, state, options: { sea: !!(G.g.opts && G.g.opts.sea), sar: !!(G.g.opts && G.g.opts.sar) }, p, openInfo: open });
+    } catch (err) {
+      aiPending = null;
+      processAiAction(p, AIx.chooseAction(G, p, undefined, 'high', open));
+    }
+  }
 
   // ------------------------------------------------------------------ 结束
   function showGameOver() {
+    cancelAiPending();
     clearLocalGame();
     const sm = $('#surrenderModal'); if (sm) sm.classList.add('hidden');
     const am = $('#allianceModal'); if (am) am.classList.add('hidden');
@@ -1278,6 +1351,7 @@
     const sv = loadLocalSave();
     if (!sv || !sv.snap || !sv.cfg) return toast('没有可恢复的存档', 'warn');
     clearTimeout(aiTimer);
+    cancelAiPending();
     cfg = sv.cfg; ctrl = sv.ctrl;
     graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
     G = sv.snap; G.g = graph; G._cache = {};
@@ -1463,6 +1537,7 @@
   }
   function startGame() {
     clearTimeout(aiTimer);
+    cancelAiPending();
     cfg = { mode: $('#optMode').value, matchType: $('#optMatchType').value, preset: $('#optPreset').value, rounds: +$('#optRounds').value, first: $('#optFirst').value, sea: $('#optSea').checked, sar: $('#optSar').checked, aiDifficulty: $('#optAiDifficulty').value };
     if (isStoryMatch(cfg.matchType)) {
       const sc = storyData($('#optStoryScenario').value);
@@ -1602,6 +1677,7 @@
   }
   function applyOnlineSnapshot(m) {
     const first = !online.active;
+    cancelAiPending();
     cfg = { mode: 'online', preset: m.options.preset, rounds: m.options.rounds, sea: !!m.options.sea, sar: !!m.options.sar };
     const gk = `${cfg.sea ? 1 : 0}|${cfg.sar ? 1 : 0}`;
     if (!graph || online.graphKey !== gk) graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
@@ -1830,7 +1906,7 @@
     <ul>
       <li><b>模式</b>：1P VS AI（你执红，可选先手/后手，敌方防御等级隐藏）；1P VS 2P（同屏双人，信息全公开，不可侦察）；AI VS AI（观战）；1P VS 2P VS 3P（三人同屏，信息全公开）；1P VS AI VS AI（单人对双 AI）；1P VS 2P VS AI（双人对 AI）；AI VS AI VS AI（三 AI 观战）。</li>
       <li><b>玩法</b>：选「标准模式」保留全部防滚雪球上限；选「狂热模式」每回合基础 <b>4 AP</b>、后手首回合 <b>+1 AP</b>，取消金币上限（25）和收入上限（12），改为<b>囤积税</b>（超过 25 金的部分每回合损耗 25%）；新增<b>征调</b>（每回合限 1 次，花 8 金换 +1 AP）；产销配对上限放宽到 6 组，第 4 组起每组只给 +1 金；城市产出上限从 6 放宽到 12。区域分、省域分、围攻等上限仍保留。</li>
-      <li><b>AI 难度</b>：场上有 AI 时可选。难度低保持原单步启发式；难度中在行动阶段内搜索最多 5 步连招，并对前列终局模拟对手一个行动阶段；难度高使用 MCTS（UCT 选择 + 低难度 rollout）反复模拟，思考明显更慢。隐藏信息模式仍按已侦察/可知信息估计敌方工事。</li>
+      <li><b>AI 难度</b>：场上有 AI 时可选。难度低保持原单步启发式；难度中在行动阶段内搜索最多 5 步连招，并对前列终局模拟对手一个行动阶段；难度高使用 MCTS（UCT 选择 + 低难度 rollout）反复模拟，思考更慢；本地对局的 MCTS 会放到 Web Worker 后台计算，避免阻塞界面。隐藏信息模式仍按已侦察/可知信息估计敌方工事。</li>
       <li><b>首都</b>：任意可参与地区；各首都之间至少相隔 3 条邻接边。勾选港澳台后台湾 22 县市与港澳可选；海南、舟山、三沙需开跨海渡口；三沙用右下角卡片选择，可作首都，先扩张三亚。</li>
       <li><b>渡口</b>：跨海 13 条（湛江–海口、宁波–舟山、上海–舟山、大连–烟台、上海–宁波、威海–大连、天津–大连、北海–海口、深圳–珠海、三亚–三沙、青岛–连云港、大连–连云港、青岛–上海）；港澳台 9 条（深圳–香港、福州–基隆、泉州–台中、高雄–澎湖、福州–连江、厦门–金门、香港–澳门、厦门–澎湖、泉州–金门）自动接入。</li>
     </ul>
