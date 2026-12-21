@@ -22,14 +22,15 @@ ok(sc.colors.join(',') === 'red,green,brown,purple,cyan,blue', '六方颜色');
 ok(sc.conflicts.length === 0 && sc.missing.length === 0, '地级市无冲突且名称可解析');
 const counts = {};
 for (const id of Object.keys(sc.owners)) counts[sc.owners[id]] = (counts[sc.owners[id]] || 0) + 1;
-ok(counts.red === 168 && counts.green === 129 && counts.brown === 8 && counts.purple === 19 && counts.cyan === 1 && counts.blue === 1, '六方开局数量');
-ok(Object.keys(sc.owners).length === 326 && g.ids.length - Object.keys(sc.owners).length === 65, '326 城、65 中立');
+ok(counts.red === 178 && counts.green === 129 && counts.brown === 8 && counts.purple === 3 && counts.cyan === 1 && counts.blue === 1, '六方开局数量');
+ok(Object.keys(sc.owners).length === 320 && g.ids.length - Object.keys(sc.owners).length === 71, '320 城、71 中立');
 ok(sc.noCapitalFactions.join() === 'purple', '高句丽为无首都势力');
 ok(!sc.capitals.purple && sc.capitals.red === by['西安'].id && sc.capitals.green === by['南京'].id && sc.capitals.brown === by['海南州'].id && sc.capitals.cyan === by['阿克苏'].id && sc.capitals.blue === by['和田'].id, '五国首都');
 const expected = {
   北京: 'red', 西安: 'red', 成都: 'red', 昆明: 'red', 贵阳: 'red', 襄阳: 'red', 十堰: 'red', 随州: 'red', 呼和浩特: 'red', 朝阳: 'red',
   南京: 'green', 杭州: 'green', 广州: 'green', 武汉: 'green', 荆州: 'green', 宜昌: 'green', 恩施: 'green', 神农架: 'green', 荆门: 'green', 海口: 'green', 金门: 'green', 连江: 'green', 香港: 'green', 澳门: 'green',
-  沈阳: 'purple', 长春: 'purple',
+  沈阳: 'red', 通化: 'purple', 白山: 'purple', 辽源: 'purple',
+  长春: 'neutral', 吉林: 'neutral',
   海南州: 'brown', 巴州: 'brown', 铁门关: 'brown',
   吐鲁番: 'red', 哈密: 'red',
   阿克苏: 'cyan',
@@ -44,7 +45,7 @@ for (const p of s.order) {
   const owned = g.ids.filter((id) => s.owner[id] === p);
   ok(owned.every((id) => s.supplied[id]), `${p} 开局全境补给`);
 }
-ok(E.storyApBonus(s, 'red') === 2 && E.storyApBonus(s, 'green') === 1, '前秦 +2 AP、东晋 +1 AP');
+ok(E.storyApBonus(s, 'red') === 2 && E.storyApBonus(s, 'green') === 2, '前秦 +2 AP、东晋 +2 AP');
 s.current = 'purple'; s.mustChoose = 'purple';
 const pickId = g.ids.find((id) => s.owner[id] === 'purple');
 ok(E.chooseCapital(s, 'purple', pickId).ok, '高句丽开局自选首都');

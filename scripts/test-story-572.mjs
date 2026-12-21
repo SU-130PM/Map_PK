@@ -23,15 +23,16 @@ ok(sc.colors.join(',') === 'blue,gold,green,brown,red,purple,cyan', '七方颜�
 ok(sc.conflicts.length === 0 && sc.missing.length === 0, '地级市无冲突且名称可解析');
 const counts = {};
 for (const id of Object.keys(sc.owners)) counts[sc.owners[id]] = (counts[sc.owners[id]] || 0) + 1;
-ok(counts.blue === 81 && counts.gold === 89 && counts.green === 121 && counts.brown === 8 && counts.red === 28 && counts.purple === 19 && counts.cyan === 4, '七方开局数量');
-ok(Object.keys(sc.owners).length === 350 && g.ids.length - Object.keys(sc.owners).length === 41, '350 城、41 中立');
+ok(counts.blue === 81 && counts.gold === 89 && counts.green === 121 && counts.brown === 8 && counts.red === 28 && counts.purple === 13 && counts.cyan === 4, '七方开局数量');
+ok(Object.keys(sc.owners).length === 344 && g.ids.length - Object.keys(sc.owners).length === 47, '344 城、47 中立');
 ok(sc.noCapitalFactions.join() === 'red,purple', '突厥和高句丽为无首都势力');
 ok(!sc.capitals.red && !sc.capitals.purple && sc.capitals.blue === by['邯郸'].id && sc.capitals.gold === by['西安'].id && sc.capitals.green === by['南京'].id && sc.capitals.brown === by['海南州'].id && sc.capitals.cyan === by['荆州'].id, '五国首都');
 const expected = {
   北京: 'blue', 邯郸: 'blue', 太原: 'blue', 洛阳: 'blue', 呼和浩特: 'blue', 锦州: 'blue', 徐州: 'blue', 合肥: 'blue',
   西安: 'gold', 南阳: 'gold', 成都: 'gold', 昆明: 'gold', 贵阳: 'gold', 西宁: 'gold', 襄阳: 'gold', 鄂尔多斯: 'gold',
   南京: 'green', 武汉: 'green', 广州: 'green', 海口: 'green', 香港: 'green', 澳门: 'green', 金门: 'green', 连江: 'green', 杭州: 'green',
-  沈阳: 'purple', 长春: 'purple', 大连: 'purple',
+  沈阳: 'purple', 大连: 'purple', 通化: 'purple', 白山: 'purple', 辽源: 'purple',
+  长春: 'neutral', 吉林: 'neutral',
   海南州: 'brown', 巴州: 'brown', 铁门关: 'brown',
   乌鲁木齐: 'red', 哈密: 'red', 阿拉善盟: 'red', 锡林郭勒盟: 'red', 赤峰: 'red',
   荆州: 'cyan', 潜江: 'cyan', 天门: 'cyan', 仙桃: 'cyan',
@@ -42,7 +43,7 @@ for (const [name, color] of Object.entries(expected)) {
   ok(actual === color, `${name} 归 ${color}`);
 }
 const neutral = D.regions.filter((r) => !sc.owners[r.id]);
-ok(neutral.every((r) => ['西藏自治区', '黑龙江省', '台湾省'].includes(r.prov) || r.short === '三沙'), '中立地区为西藏、黑龙江、台湾及三沙');
+ok(neutral.every((r) => ['西藏自治区', '黑龙江省', '台湾省', '吉林省'].includes(r.prov) || r.short === '三沙'), '中立地区为西藏、黑龙江、吉林、台湾及三沙');
 
 const rules = E.makeRules('v31');
 rules.story = true; rules.rounds = 9999;

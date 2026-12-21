@@ -22,8 +22,8 @@ ok(sc.colors.join(',') === 'red,green,blue,gold,cyan,brown,purple', '七方颜�
 ok(sc.conflicts.length === 0 && sc.missing.length === 0, '地级市无冲突且名称可解析');
 const counts = {};
 for (const id of Object.keys(sc.owners)) counts[sc.owners[id]] = (counts[sc.owners[id]] || 0) + 1;
-ok(counts.red === 139 && counts.green === 157 && counts.blue === 18 && counts.gold === 4 && counts.cyan === 1 && counts.brown === 6 && counts.purple === 19, '七方开局数量');
-ok(Object.keys(sc.owners).length === 344 && g.ids.length - Object.keys(sc.owners).length === 47, '344 城、47 中立');
+ok(counts.red === 149 && counts.green === 157 && counts.blue === 18 && counts.gold === 4 && counts.cyan === 1 && counts.brown === 6 && counts.purple === 3, '七方开局数量');
+ok(Object.keys(sc.owners).length === 338 && g.ids.length - Object.keys(sc.owners).length === 53, '338 城、53 中立');
 ok(sc.noCapitalFactions.join() === 'purple', '高句丽为无首都势力');
 ok(!sc.capitals.purple && sc.capitals.red === by['西安'].id && sc.capitals.green === by['南京'].id && sc.capitals.blue === by['郑州'].id && sc.capitals.gold === by['铜川'].id && sc.capitals.cyan === by['渭南'].id && sc.capitals.brown === by['海南州'].id, '六国首都');
 const expected = {
@@ -33,7 +33,8 @@ const expected = {
   铜川: 'gold', 延安: 'gold', 庆阳: 'gold', 平凉: 'gold',
   渭南: 'cyan',
   海西: 'brown', 海北: 'brown', 海南州: 'brown', 黄南: 'brown', 果洛: 'brown', 玉树: 'brown',
-  沈阳: 'purple', 长春: 'purple',
+  沈阳: 'red', 通化: 'purple', 白山: 'purple', 辽源: 'purple',
+  长春: 'neutral', 吉林: 'neutral',
   拉萨: 'neutral', 哈尔滨: 'neutral', 台北: 'neutral', 三沙: 'neutral', 阿拉善盟: 'neutral', 锡林郭勒盟: 'neutral'
 };
 for (const [name, color] of Object.entries(expected)) ok((sc.owners[by[name].id] || 'neutral') === color, `${name} 归 ${color}`);
