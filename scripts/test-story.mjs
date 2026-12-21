@@ -258,9 +258,9 @@ function nonKey(owner) {
 // 9b. 剧情战时经济：收入/金币/产出上限高于标准模式
 {
   const s = game();
-  ok(s.rules.cityIncomeCap === 20, '剧情收入上限提高到 20');
-  ok(s.rules.cityOutputCap === 10, '剧情单城产出上限提高到 10');
-  ok(s.rules.goldCap === 40, '剧情金币上限提高到 40');
+  ok(s.rules.cityIncomeCap === 99, '剧情收入上限放开到 99（类似狂热收入）');
+  ok(s.rules.cityOutputCap === 12, '剧情单城产出上限提高到 12');
+  ok(s.rules.goldCap === 40, '剧情金币上限仍为 40');
   const std = E.makeRules('v31');
   ok(std.cityIncomeCap === 12 && std.cityOutputCap === 6 && std.goldCap === 25, '标准模式经济上限不变');
 }

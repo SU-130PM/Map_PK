@@ -57,7 +57,7 @@
     // ---- 剧情模式（世祚）
     story: false, storyVariant: 'v1', storyStartEpoch: 100, storyCapitalLoss: 35, storyLostScale: 30, storyKeyCap: 6, storyRoundLimit: 0, storyFirstRoundAttackOnce: true, storyFinalDuelTwoStartRound: 50,
     storyCapitalLossA: 25, storyCapitalGainA: 10, storyKeyLossA: 5, storyKeyPressureA: 1, storyKeyCapA: 2, storyStabilityA: 2, storyStabilityCapA: 80, storyCapitalImmunityRounds: 2,
-    storyCityIncomeCap: 20, storyCityOutputCap: 10, storyGoldCap: 40, storyLateExhaustFrom: 50, storyFlipDecaySteps: 8, storyFlipDecayPower: 2,
+    storyCityIncomeCap: 99, storyCityOutputCap: 12, storyGoldCap: 40, storyLateExhaustFrom: 50, storyFlipDecaySteps: 8, storyFlipDecayPower: 2,
   };
   const V2_RULES = { city: true, capitalPool: false, expandScale: 12, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, regionScoreCap: 4, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 };
   const PRESETS = {
@@ -342,8 +342,8 @@
     s.rules.story = true;
     s.rules.storyVariant = s.rules.storyVariant || 'v1';
     s.rules.attackOnce = false; // 剧情模式允许每回合多次进攻；标准模式仍按规则版本执行。
-    s.rules.cityIncomeCap = s.rules.storyCityIncomeCap ?? 20;
-    s.rules.cityOutputCap = s.rules.storyCityOutputCap ?? 10;
+    s.rules.cityIncomeCap = s.rules.storyCityIncomeCap ?? 99;
+    s.rules.cityOutputCap = s.rules.storyCityOutputCap ?? 12;
     s.rules.goldCap = s.rules.storyGoldCap ?? 40;
     s.startOwned = Object.assign({}, story.owners || {});
     const activeSet = new Set(s.order);
