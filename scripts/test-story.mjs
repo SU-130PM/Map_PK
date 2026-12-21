@@ -255,6 +255,77 @@ function nonKey(owner) {
   ok(s.players.red.pendingCapital, 'A 首都陷落后仍可迁都');
 }
 
+// 9b. 剧情战时经济：收入/金币/产出上限高于标准模式
+{
+  const s = game();
+  ok(s.rules.cityIncomeCap === 20, '剧情收入上限提高到 20');
+  ok(s.rules.cityOutputCap === 10, '剧情单城产出上限提高到 10');
+  ok(s.rules.goldCap === 40, '剧情金币上限提高到 40');
+  const std = E.makeRules('v31');
+  ok(std.cityIncomeCap === 12 && std.cityOutputCap === 6 && std.goldCap === 25, '标准模式经济上限不变');
+}
+
+// 9c. 新占领城市本回合不能作为进攻跳板
+{
+  const s = game(['blue', 'red', 'green'], null, 'a');
+  const x = D.regions.find((r) => r.short === '达州');
+  const y = D.regions.find((r) => r.short === '南充');
+  const a = D.regions.find((r) => r.short === '安康');
+  ok(x && y && a && g.nb[x.id].includes(a.id) && g.nb[x.id].includes(y.id), '测试链 安康—达州—南充');
+  s.round = 2; s.current = 'blue'; s.phase = 'playing';
+  s.players.blue.ap = 20; s.players.blue.gold = 100;
+  s.owner[x.id] = 'red'; s.owner[y.id] = 'red'; s.owner[a.id] = 'blue';
+  s.supplied[a.id] = true; s.rules.cityAtkBase = 99; s.rules.attackOnce = false;
+  const r = E.perform(s, 'blue', { type: 'attack', id: x.id });
+  ok(r.ok && s.owner[x.id] === 'blue', '先攻下达州');
+  ok(s.storyFreshCapture[x.id] === s.round, '记录本回合新占城市');
+  const blocked = E.check(s, 'blue', { type: 'attack', id: y.id });
+  ok(blocked && /新占领的城市.*进攻跳板/.test(blocked), '新占领城市不能当回合继续进攻');
+  s.round = 3; s.attackedRound[y.id] = 0; s.players.blue.attackedRound = 0;
+  const allowed = E.check(s, 'blue', { type: 'attack', id: y.id });
+  ok(allowed === null, '下一回合恢复作为进攻跳板');
+}
+
+// 9d. 同城多次易手：世祚按递减凸函数衰减，首次失守/收复仍按全额
+{
+  const s = game(['blue', 'red', 'green'], null, 'a');
+  const id = D.regions.find((r) => r.short === '重庆').id;
+  const nb = D.regions.find((r) => r.short === '十堰').id;
+  s.round = 2; s.current = 'blue'; s.players.blue.ap = 20; s.players.blue.gold = 100;
+  s.owner[nb] = 'blue'; s.supplied[nb] = true; s.rules.cityAtkBase = 99; s.rules.attackOnce = false;
+  s.attackedRound[id] = 0;
+  ok(E.perform(s, 'blue', { type: 'attack', id }).ok && s.epoch.red === 95, '重镇首次失守 −5');
+  s.round = 3; s.current = 'red'; s.players.red.ap = 20; s.players.red.gold = 100;
+  s.owner[nb] = 'red'; s.supplied[nb] = true; s.players.red.attackedRound = 0; s.attackedRound[id] = 0;
+  ok(E.perform(s, 'red', { type: 'attack', id }).ok && s.epoch.red === 100, '首次收复回满 5');
+  s.round = 4; s.current = 'blue'; s.owner[nb] = 'blue'; s.supplied[nb] = true;
+  s.players.blue.attackedRound = 0; s.attackedRound[id] = 0;
+  ok(E.perform(s, 'blue', { type: 'attack', id }).ok && s.epoch.red === 96, '同一重镇第二次失守衰减为 −4');
+  s.round = 5; s.current = 'red'; s.owner[nb] = 'red'; s.supplied[nb] = true;
+  s.players.red.attackedRound = 0; s.attackedRound[id] = 0;
+  ok(E.perform(s, 'red', { type: 'attack', id }).ok && s.epoch.red === 100, '第二次收复同样为 +4');
+  const factors = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => E.storyFlipFactor(s, k));
+  ok(factors[0] === 1 && factors[8] === 0, '凸衰减首项 1、第 8 次后归零');
+  ok(factors.every((v, i) => i === 0 || v < factors[i - 1]), '衰减系数严格递减');
+  ok(factors[0] - factors[1] > factors[2] - factors[3], '衰减为凸函数：前段下降快、后段趋缓，直至归零');
+}
+
+// 9e. 三人以上无回合限制：第 50 回合起进入天下疲敝
+{
+  const s = game();
+  s.round = 49; s.epoch = { blue: 70, red: 70, green: 70 };
+  E.storySettle(s);
+  ok(!s.storyLateExhaust && s.epoch.blue === 70, '第 49 回合尚未疲敝');
+  s.round = 50; s.epoch = { blue: 70, red: 70, green: 70 };
+  E.storySettle(s);
+  ok(s.storyLateExhaust, '第 50 回合进入天下疲敝');
+  ok(s.epoch.blue === 69 && s.epoch.red === 69 && s.epoch.green === 69, '天下疲敝每方每回合 −1');
+  const a = game(['blue', 'red', 'green'], null, 'a');
+  a.round = 50; a.epoch = { blue: 70, red: 70, green: 70 };
+  E.storySettle(a);
+  ok(a.storyLateExhaust && a.epoch.blue === 69, 'A 版天下疲敝同样生效且不回血');
+}
+
 // 10. 剧情模式关闭每回合一次进攻限制；标准模式不变
 {
   const s = game();

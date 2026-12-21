@@ -57,6 +57,7 @@
     // ---- 剧情模式（世祚）
     story: false, storyVariant: 'v1', storyStartEpoch: 100, storyCapitalLoss: 35, storyLostScale: 30, storyKeyCap: 6, storyRoundLimit: 0, storyFirstRoundAttackOnce: true, storyFinalDuelTwoStartRound: 50,
     storyCapitalLossA: 25, storyCapitalGainA: 10, storyKeyLossA: 5, storyKeyPressureA: 1, storyKeyCapA: 2, storyStabilityA: 2, storyStabilityCapA: 80, storyCapitalImmunityRounds: 2,
+    storyCityIncomeCap: 20, storyCityOutputCap: 10, storyGoldCap: 40, storyLateExhaustFrom: 50, storyFlipDecaySteps: 8, storyFlipDecayPower: 2,
   };
   const V2_RULES = { city: true, capitalPool: false, expandScale: 12, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, regionScoreCap: 4, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 };
   const PRESETS = {
@@ -341,6 +342,9 @@
     s.rules.story = true;
     s.rules.storyVariant = s.rules.storyVariant || 'v1';
     s.rules.attackOnce = false; // 剧情模式允许每回合多次进攻；标准模式仍按规则版本执行。
+    s.rules.cityIncomeCap = s.rules.storyCityIncomeCap ?? 20;
+    s.rules.cityOutputCap = s.rules.storyCityOutputCap ?? 10;
+    s.rules.goldCap = s.rules.storyGoldCap ?? 40;
     s.startOwned = Object.assign({}, story.owners || {});
     const activeSet = new Set(s.order);
     for (const id of Object.keys(s.startOwned)) if (!activeSet.has(s.startOwned[id])) delete s.startOwned[id];
@@ -349,6 +353,8 @@
     for (const p of s.order) s.epoch[p] = s.rules.storyStart ?? 100;
     s.storyOut = [];
     s.storyLossRound = {}; s.storyCapitalFallen = {}; s.storyKeyImmunity = {};
+    s.storyFreshCapture = {}; s.storyFlipCount = {};
+    s.storyFinalDuel = false; s.storyLateExhaust = false;
     s.storySupplyExtra = {};
     for (const pair of (story.supplyLinks || [])) {
       const a = pair[0], b = pair[1];
@@ -411,6 +417,8 @@
       storyLossRound: Object.assign({}, s.storyLossRound || {}),
       storyCapitalFallen: Object.assign({}, s.storyCapitalFallen || {}),
       storyKeyImmunity: Object.assign({}, s.storyKeyImmunity || {}),
+      storyFreshCapture: Object.assign({}, s.storyFreshCapture || {}),
+      storyFlipCount: Object.assign({}, s.storyFlipCount || {}),
       storySupplyExtra: s.storySupplyExtra ? Object.fromEntries(Object.entries(s.storySupplyExtra).map(([k, v]) => [k, v.slice()])) : null,
     });
   }
@@ -1129,6 +1137,10 @@
     return null;
   }
   function hasSuppliedNeighbor(s, id, p) { return s.g.nb[id].some((n) => s.owner[n] === p && s.supplied[n]); }
+  function hasAttackSource(s, id, p) {
+    const fresh = s.rules.story && s.storyFreshCapture;
+    return s.g.nb[id].some((n) => s.owner[n] === p && s.supplied[n] && !(fresh && fresh[n] === s.round));
+  }
 
   /** 返回 null 表示可执行，否则返回原因 */
   function check(s, p, a) {
@@ -1172,7 +1184,10 @@
         if (s.rules.attackOnce && s.players[p].attackedRound === s.round) return '本回合已经进攻过一次';
         if (s.rules.story && s.rules.storyFirstRoundAttackOnce !== false && s.round === 1 && s.players[p].attackedRound === s.round) return '第一回合每方只能进攻一次';
         if (s.attackedRound[id] === s.round) return '该地区本回合已受到过一次攻击';
-        if (!hasSuppliedNeighbor(s, id, p)) return '需要与一个“补给正常”的己方地区接壤';
+        if (!hasAttackSource(s, id, p)) {
+          if (s.rules.story && s.storyFreshCapture && s.g.nb[id].some((n) => s.owner[n] === p && s.supplied[n] && s.storyFreshCapture[n] === s.round)) return '新占领的城市本回合不能作为进攻跳板';
+          return '需要与一个“补给正常”的己方地区接壤';
+        }
         if (isAllied(s, p, s.owner[id]) && pl.gold < c.gold + betrayalCost(s)) return `背盟并进攻需要 ${betrayalCost(s)} 金币`;
         return null;
       case 'build':
@@ -1369,6 +1384,7 @@
         const wasCapital = s.players[defender].capital === id;
         const lootStatus = industryLootReady(s, id);
         s.owner[id] = p; s.level[id] = Math.max(0, s.level[id] - 1);
+        if (s.rules.story) { if (!s.storyFreshCapture) s.storyFreshCapture = {}; s.storyFreshCapture[id] = s.round; }
         delete s.mobilized[id];
         delete s.isolatedSince[id];
         if (lootStatus && lootStatus.ready) {
@@ -1575,22 +1591,35 @@
     return 0;
   }
   function storyIsA(s) { return s.rules.storyVariant === 'a'; }
-  function storyCityValueA(s, owner, id) {
-    if (storyKeyValue(s, id) > 0) return s.rules.storyKeyLossA ?? 5;
-    const dist = storyDistance(s, id, s.startCapitals && s.startCapitals[owner]);
-    return Math.max(1, 4 - Math.min(3, dist));
+  function storyFlipFactor(s, index) {
+    const steps = Math.max(1, s.rules.storyFlipDecaySteps ?? 8);
+    if (index >= steps) return 0;
+    const t = Math.max(0, 1 - index / steps);
+    return Math.pow(t, s.rules.storyFlipDecayPower ?? 2);
+  }
+  function storyCityValueA(s, owner, id, stage) {
+    const base = storyKeyValue(s, id) > 0
+      ? (s.rules.storyKeyLossA ?? 5)
+      : Math.max(1, 4 - Math.min(3, storyDistance(s, id, s.startCapitals && s.startCapitals[owner])));
+    const k = stage == null ? (s.storyFlipCount && s.storyFlipCount[id]) || 0 : stage;
+    return Math.max(0, Math.round(base * storyFlipFactor(s, k)));
   }
   function storyCityCaptureA(s, owner, id, by, kind) {
     if (!storyIsA(s) || !s.players[owner]) return;
-    const value = storyCityValueA(s, owner, id);
+    const losses = (s.storyFlipCount && s.storyFlipCount[id]) || 0;
+    const stage = kind === 'loss' ? losses : Math.max(0, losses - 1);
+    const value = storyCityValueA(s, owner, id, stage);
+    const note = value > 0 ? '' : '（反复易手，世祚不再变化）';
     if (kind === 'loss') {
       s.epoch[owner] = Math.max(0, (s.epoch[owner] ?? 100) - value);
       s.storyLossRound[owner] = s.round;
-      addLog(s, `${PNAME[by]}攻占${PNAME[owner]}原属${info(s, id).short}，${PNAME[owner]}世祚 −${value}，剩余 ${s.epoch[owner]}。`);
+      if (!s.storyFlipCount) s.storyFlipCount = {};
+      s.storyFlipCount[id] = losses + 1;
+      addLog(s, `${PNAME[by]}攻占${PNAME[owner]}原属${info(s, id).short}，${PNAME[owner]}世祚 −${value}，剩余 ${s.epoch[owner]}${note}。`);
       if (s.epoch[owner] <= 0) storyEliminate(s, owner, '失地');
     } else if (kind === 'recover') {
       s.epoch[owner] = Math.min(100, (s.epoch[owner] ?? 100) + value);
-      addLog(s, `${PNAME[owner]}收复原属${info(s, id).short}，世祚 +${value}，当前 ${s.epoch[owner]}。`);
+      addLog(s, `${PNAME[owner]}收复原属${info(s, id).short}，世祚 +${value}，当前 ${s.epoch[owner]}${note}。`);
     }
   }
   function storyIsFinalDuel(s) {
@@ -1598,6 +1627,10 @@
     const initial = Object.keys(s.players).length;
     if (initial >= 3) return true;
     return s.round >= (s.rules.storyFinalDuelTwoStartRound ?? 50);
+  }
+  function storyIsLateExhaust(s) {
+    if (!s.rules.story || s.rules.storyRoundLimit || s.order.length < 3) return false;
+    return s.round >= (s.rules.storyLateExhaustFrom ?? 50);
   }
   function storySettleA(s) {
     // A 版：失地只在易手/收复时结算；此处只保留极轻重镇压制与稳局回血。
@@ -1615,7 +1648,7 @@
       addLog(s, `${PNAME[p]}回合结算：重镇压制 −${pressure}，世祚 → ${s.epoch[p]}。`);
     }
     for (const p of s.order.slice()) {
-      if (s.storyFinalDuel) break;
+      if (s.storyFinalDuel || s.storyLateExhaust) break;
       if (s.epoch[p] <= 0 || s.storyLossRound[p] === s.round) continue;
       const cap = s.rules.storyStabilityCapA ?? 80;
       if ((s.epoch[p] ?? 100) >= cap) continue;
@@ -1767,11 +1800,36 @@
       if (s.phase !== 'playing') return;
     }
   }
+  function storyLateExhaustAttrition(s) {
+    if (!s.rules.story || s.phase !== 'playing' || !s.storyLateExhaust || s.order.length < 3) return;
+    for (const p of s.order.slice()) {
+      s.epoch[p] = Math.max(0, (s.epoch[p] ?? 100) - 1);
+      addLog(s, `${PNAME[p]}天下疲敝：世祚 −1，剩余 ${s.epoch[p]}。`);
+    }
+    if (s.order.every((p) => s.epoch[p] <= 0)) {
+      for (const p of s.order.slice()) {
+        s.epoch[p] = 0; s.players[p].out = true; s.players[p].capital = null; s.players[p].pendingCapital = false;
+        if (!s.storyOut.includes(p)) s.storyOut.push(p);
+        clearAllianceFor(s, p);
+        for (const id of s.g.ids) if (s.owner[id] === p) neutralizeCity(s, id);
+      }
+      s.order = [];
+      finish(s, 'draw', '天下疲敝耗尽各方世祚');
+      return;
+    }
+    for (const p of s.order.slice()) {
+      if (s.epoch[p] > 0) continue;
+      storyEliminate(s, p, '天下疲敝');
+      if (s.phase !== 'playing') return;
+    }
+  }
   function storySettle(s) {
     if (!s.rules.story) return;
     s.storyFinalDuel = storyIsFinalDuel(s);
+    s.storyLateExhaust = storyIsLateExhaust(s);
     if (storyIsA(s)) storySettleA(s); else storySettleOld(s);
     if (s.phase === 'playing') storyFinalDuelAttrition(s);
+    if (s.phase === 'playing') storyLateExhaustAttrition(s);
   }
   function storyRanking(s) {
     const survivors = s.order.slice().sort((a, b) =>
@@ -2033,7 +2091,7 @@
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, isPersistentIsolation, isolationRounds, supplyInfo, railExpandSource, railExpandSave, settle,
     requestSurrender, cancelSurrender, voteSurrender,
     isAllied, requestAlliance, respondAlliance, cancelAlliance, breakAlliance,
-    storyDistance, storyKeyValue, storyRanking, storySettle,
+    storyDistance, storyKeyValue, storyFlipFactor, storyRanking, storySettle,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,
   };
