@@ -309,6 +309,7 @@
       if (r && owners[r.id] === f.color) capitals[f.color] = r.id;
       else missing.push('首都:' + f.capital);
     }
+    noCapitalFactions.sort((a, b) => turnOrder.indexOf(a) - turnOrder.indexOf(b));
     const frontForts = [];
     for (const name of (scenario.frontForts || [])) {
       const r = byShort[name];
