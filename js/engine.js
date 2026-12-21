@@ -56,7 +56,9 @@
     resources: false, energyPairBonus: 1, energyIndustryDiscount: 2, steelDefenseBonus: 1, steelBuildDiscount: 1, grainExpandScale: 14,
     // ---- 剧情模式（世祚）
     story: false, storyVariant: 'v1', storyStartEpoch: 100, storyCapitalLoss: 35, storyLostScale: 30, storyKeyCap: 6, storyRoundLimit: 0, storyFirstRoundAttackOnce: true, storyFinalDuelTwoStartRound: 50,
-    storyCapitalLossA: 25, storyCapitalGainA: 10, storyKeyLossA: 5, storyKeyPressureA: 1, storyKeyCapA: 2, storyStabilityA: 2, storyStabilityCapA: 80, storyCapitalImmunityRounds: 2,
+    storyCapitalLossA: 25, storyCapitalGainA: 10, storyKeyLossA: 5, storyKeyPressureA: 1, storyKeyCapA: 3, storyStabilityA: 2, storyStabilityCapA: 80, storyCapitalImmunityRounds: 2,
+    storyDominanceShare: 0.5, storyDominanceRatio: 1.8, storyDominanceRounds: 2, storyDominanceLoss: 2,
+    storyCoreRounds: 3, storyScorchFlips: 3, storyScorchRounds: 5,
     storyCityIncomeCap: 99, storyCityOutputCap: 12, storyGoldCap: 40, storyLateExhaustFrom: 50, storyFlipDecaySteps: 8, storyFlipDecayPower: 2,
   };
   const V2_RULES = { city: true, capitalPool: false, expandScale: 12, pointsByS: true, pointsBySBase: 2, provinceScoreCap: 3, regionScoreCap: 4, zoneCap: 1, strategicCap: 1, politicalEvery: 2, politicalCap: 8, cityAtkBase: 5, cityDefBonusCap: 4, siege: true, siegeBonus: 2, capitalLevel: 1, maxLevel: 2, goldCap: 25, startGold: 6, secondMoverAp: 1, comebackDiff: 12, comebackAp: 1 };
@@ -267,6 +269,7 @@
       mustChoose: null, surrender: null, alliances: {}, allianceOffer: null,
       startOwned: null, startCapitals: null, epoch: null, storyOut: [], storyMeta: null,
       storyLossRound: {}, storyCapitalFallen: {}, storyKeyImmunity: {}, storySupplyExtra: null,
+      storyCore: {}, storyScorch: {}, storyDominantWho: null, storyDominantStreak: 0,
       _ver: 1, _cache: {},
     };
     for (const p of order) { s.players[p] = newPlayer(); s.zoneCtl[p] = []; s.stratPending[p] = 0; s.polGain[p] = 0; }
@@ -353,6 +356,7 @@
     for (const p of s.order) s.epoch[p] = s.rules.storyStart ?? 100;
     s.storyOut = [];
     s.storyLossRound = {}; s.storyCapitalFallen = {}; s.storyKeyImmunity = {};
+    s.storyCore = {}; s.storyScorch = {}; s.storyDominantWho = null; s.storyDominantStreak = 0;
     s.storyFreshCapture = {}; s.storyFlipCount = {};
     s.storyFinalDuel = false; s.storyLateExhaust = false;
     s.storySupplyExtra = {};
@@ -417,6 +421,8 @@
       storyLossRound: Object.assign({}, s.storyLossRound || {}),
       storyCapitalFallen: Object.assign({}, s.storyCapitalFallen || {}),
       storyKeyImmunity: Object.assign({}, s.storyKeyImmunity || {}),
+      storyCore: cloneFac(s.storyCore || {}),
+      storyScorch: cloneFac(s.storyScorch || {}),
       storyFreshCapture: Object.assign({}, s.storyFreshCapture || {}),
       storyFlipCount: Object.assign({}, s.storyFlipCount || {}),
       storySupplyExtra: s.storySupplyExtra ? Object.fromEntries(Object.entries(s.storySupplyExtra).map(([k, v]) => [k, v.slice()])) : null,
@@ -554,6 +560,7 @@
   }
   function cityOutput(s, id) {
     if (!s.supplied[id]) return 0;
+    if (s.storyScorch && s.storyScorch[id]) return 0;
     const r = info(s, id); const f = s.fac[id];
     const base = Math.floor((effE(s, id) + 1) / 2);
     return (s.rules.economyCap ? Math.min(2, base) : base) + (f.com ? 1 + (r.attr.P >= 4 ? 1 : 0) : 0);
@@ -1423,8 +1430,16 @@
         }
         if (s.rules.story && storyIsA(s)) {
           const orig = s.startOwned && s.startOwned[id];
-          if (orig === p) storyCityCaptureA(s, p, id, defender, 'recover');
-          else if (!wasCapital && orig === defender) storyCityCaptureA(s, defender, id, p, 'loss');
+          const wasDynCore = isStoryDynamicCoreOf(s, defender, id);
+          if (!s.storyCore) s.storyCore = {};
+          delete s.storyCore[id];
+          if (orig === p) storyCityCaptureA(s, p, id, defender, 'recover', wasCapital);
+          else if (!wasCapital && (orig === defender || wasDynCore)) storyCityCaptureA(s, defender, id, p, 'loss', wasCapital);
+          else if (!wasCapital && !(s.storyScorch && s.storyScorch[id])) {
+            if (!s.storyFlipCount) s.storyFlipCount = {};
+            s.storyFlipCount[id] = (s.storyFlipCount[id] || 0) + 1;
+            maybeScorchCity(s, id);
+          }
         }
         recomputeSupply(s);
         if (s.phase === 'playing' && !s.players[defender].out && territory(s, defender) === 0) {
@@ -1604,22 +1619,50 @@
     const k = stage == null ? (s.storyFlipCount && s.storyFlipCount[id]) || 0 : stage;
     return Math.max(0, Math.round(base * storyFlipFactor(s, k)));
   }
-  function storyCityCaptureA(s, owner, id, by, kind) {
+  function isStoryAnyCapital(s, id) {
+    return Object.keys(s.players || {}).some((p) => s.players[p] && s.players[p].capital === id);
+  }
+  function isStoryDynamicCoreOf(s, p, id) {
+    const c = s.storyCore && s.storyCore[id];
+    const need = s.rules.storyCoreRounds ?? 3;
+    return !!(c && c.owner === p && c.streak >= need);
+  }
+  function isStoryScorched(s, id) {
+    return !!(s.storyScorch && s.storyScorch[id] && s.round < s.storyScorch[id].until);
+  }
+  function maybeScorchCity(s, id) {
+    if (!storyIsA(s) || isStoryAnyCapital(s, id)) return;
+    if (s.storyScorch && s.storyScorch[id]) return;
+    const need = s.rules.storyScorchFlips ?? 3;
+    const count = (s.storyFlipCount && s.storyFlipCount[id]) || 0;
+    if (count >= need) {
+      const rounds = s.rules.storyScorchRounds ?? 5;
+      if (!s.storyScorch) s.storyScorch = {};
+      s.storyScorch[id] = { until: s.round + rounds };
+      delete s.storyCore[id];
+      addLog(s, `${info(s, id).short} 反复易手，进入焦土状态（💀 ${rounds} 回合后恢复中立，期间不产金币）。`);
+    }
+  }
+  function storyCityCaptureA(s, owner, id, by, kind, wasCapital) {
     if (!storyIsA(s) || !s.players[owner]) return;
-    const losses = (s.storyFlipCount && s.storyFlipCount[id]) || 0;
+    if (!s.storyFlipCount) s.storyFlipCount = {};
+    const losses = s.storyFlipCount[id] || 0;
     const stage = kind === 'loss' ? losses : Math.max(0, losses - 1);
-    const value = storyCityValueA(s, owner, id, stage);
-    const note = value > 0 ? '' : '（反复易手，世祚不再变化）';
+    const scorched = isStoryScorched(s, id);
+    const value = scorched ? 0 : storyCityValueA(s, owner, id, stage);
+    const note = scorched ? '（焦土，世祚不变）' : (value > 0 ? '' : '（反复易手，世祚不再变化）');
+    const isOrig = s.startOwned && s.startOwned[id] === owner;
+    const label = isOrig ? '原属' : '核心';
     if (kind === 'loss') {
       s.epoch[owner] = Math.max(0, (s.epoch[owner] ?? 100) - value);
       s.storyLossRound[owner] = s.round;
-      if (!s.storyFlipCount) s.storyFlipCount = {};
       s.storyFlipCount[id] = losses + 1;
-      addLog(s, `${PNAME[by]}攻占${PNAME[owner]}原属${info(s, id).short}，${PNAME[owner]}世祚 −${value}，剩余 ${s.epoch[owner]}${note}。`);
+      addLog(s, `${PNAME[by]}攻占${PNAME[owner]}${label}${info(s, id).short}，${PNAME[owner]}世祚 −${value}，剩余 ${s.epoch[owner]}${note}。`);
+      if (!wasCapital) maybeScorchCity(s, id);
       if (s.epoch[owner] <= 0) storyEliminate(s, owner, '失地');
     } else if (kind === 'recover') {
       s.epoch[owner] = Math.min(100, (s.epoch[owner] ?? 100) + value);
-      addLog(s, `${PNAME[owner]}收复原属${info(s, id).short}，世祚 +${value}，当前 ${s.epoch[owner]}${note}。`);
+      addLog(s, `${PNAME[owner]}收复${label}${info(s, id).short}，世祚 +${value}，当前 ${s.epoch[owner]}${note}。`);
     }
   }
   function storyIsFinalDuel(s) {
@@ -1633,23 +1676,87 @@
     return s.round >= (s.rules.storyLateExhaustFrom ?? 50);
   }
   function storySettleA(s) {
-    // A 版：失地只在易手/收复时结算；此处只保留极轻重镇压制与稳局回血。
+    // 1) 焦土到期恢复中立
+    if (s.storyScorch) {
+      let cleared = 0;
+      for (const id of Object.keys(s.storyScorch)) {
+        const sc = s.storyScorch[id];
+        if (!sc || s.round < sc.until) continue;
+        delete s.storyScorch[id];
+        if (s.storyFlipCount) delete s.storyFlipCount[id];
+        if (s.storyCore) delete s.storyCore[id];
+        if (!isStoryAnyCapital(s, id) && s.owner[id]) {
+          neutralizeCity(s, id);
+          cleared++;
+          addLog(s, `${info(s, id).short} 焦土化满 ${s.rules.storyScorchRounds ?? 5} 回合，已恢复中立。`);
+        }
+      }
+      if (cleared > 0) recomputeSupply(s);
+    }
+    // 2) 动态核心：非焦土且当前所有者连续占领并正常补给满 3 回合后获得核心，失守后重置
+    if (!s.storyCore) s.storyCore = {};
+    const coreNeed = s.rules.storyCoreRounds ?? 3;
+    for (const id of s.g.ids) {
+      if (isStoryScorched(s, id)) { delete s.storyCore[id]; continue; }
+      const o = s.owner[id];
+      if (!o || !s.supplied[id]) { delete s.storyCore[id]; continue; }
+      const prev = s.storyCore[id];
+      if (prev && prev.owner === o) prev.streak++;
+      else s.storyCore[id] = { owner: o, streak: 1 };
+    }
+    // 3) 重镇压制（原属重镇且非焦土，上限 3；若处于迁都免疫期则压制为 0）
+    const underPressure = {};
     for (const p of s.order.slice()) {
       if (s.storyKeyImmunity && s.storyKeyImmunity[p] && s.round < s.storyKeyImmunity[p]) continue;
       let keyCount = 0;
       for (const id of s.g.ids) {
+        if (isStoryScorched(s, id)) continue;
         if (s.startOwned[id] !== p || storyKeyValue(s, id) <= 0) continue;
         const o = s.owner[id];
         if (o && o !== p && s.supplied[id]) keyCount++;
       }
-      const pressure = Math.min(s.rules.storyKeyCapA ?? 2, keyCount * (s.rules.storyKeyPressureA ?? 1));
+      const pressure = Math.min(s.rules.storyKeyCapA ?? 3, keyCount * (s.rules.storyKeyPressureA ?? 1));
       if (!pressure) continue;
+      underPressure[p] = true;
       s.epoch[p] = Math.max(0, (s.epoch[p] ?? 100) - pressure);
       addLog(s, `${PNAME[p]}回合结算：重镇压制 −${pressure}，世祚 → ${s.epoch[p]}。`);
     }
+    // 4) 大势压制：以开局有归属地区数为分母，连续 2 回合 ≥50% 或对第二名 ≥1.8×，落后方 −2 且禁稳局
+    const startTotal = Object.keys(s.startOwned || {}).length;
+    if (startTotal > 0 && s.order.length >= 2) {
+      const supCnt = {};
+      for (const p of s.order) supCnt[p] = 0;
+      for (const id of s.g.ids) {
+        const o = s.owner[id];
+        if (o && supCnt[o] != null && s.supplied[id] && !isStoryScorched(s, id)) supCnt[o]++;
+      }
+      const ranked = s.order.slice().sort((a, b) => supCnt[b] - supCnt[a]);
+      const top = ranked[0], second = ranked[1];
+      const topN = supCnt[top], secN = supCnt[second];
+      const share = s.rules.storyDominanceShare ?? 0.5;
+      const ratio = s.rules.storyDominanceRatio ?? 1.8;
+      const isDom = topN > secN && (topN / startTotal >= share || (secN > 0 && topN >= secN * ratio));
+      if (isDom) {
+        if (s.storyDominantWho === top) s.storyDominantStreak = (s.storyDominantStreak || 0) + 1;
+        else { s.storyDominantWho = top; s.storyDominantStreak = 1; }
+      } else {
+        s.storyDominantWho = null; s.storyDominantStreak = 0;
+      }
+      const needRounds = s.rules.storyDominanceRounds ?? 2;
+      if (s.storyDominantWho && s.storyDominantStreak >= needRounds) {
+        const dLoss = s.rules.storyDominanceLoss ?? 2;
+        for (const p of s.order.slice()) {
+          if (p === s.storyDominantWho) continue;
+          underPressure[p] = true;
+          s.epoch[p] = Math.max(0, (s.epoch[p] ?? 100) - dLoss);
+          addLog(s, `${PNAME[p]}回合结算：大势压制（${PNAME[s.storyDominantWho]}连续 ${s.storyDominantStreak} 回合主导） −${dLoss}，世祚 → ${s.epoch[p]}。`);
+        }
+      }
+    }
+    // 5) 有条件稳局：本回合无新失地且未受重镇/大势压制时 +2（上限 80）
     for (const p of s.order.slice()) {
       if (s.storyFinalDuel || s.storyLateExhaust) break;
-      if (s.epoch[p] <= 0 || s.storyLossRound[p] === s.round) continue;
+      if (s.epoch[p] <= 0 || s.storyLossRound[p] === s.round || underPressure[p]) continue;
       const cap = s.rules.storyStabilityCapA ?? 80;
       if ((s.epoch[p] ?? 100) >= cap) continue;
       const gain = Math.min(s.rules.storyStabilityA ?? 2, cap - (s.epoch[p] ?? 100));
@@ -1901,6 +2008,7 @@
     delete s.builtRound[id];
     delete s.attackedRound[id];
     delete s.lootedRound[id];
+    if (s.storyCore) delete s.storyCore[id];
   }
   /** 连续断供达到上限的城市失去控制，回到中立。设施、工事和工业清空；首都永久豁免。 */
   function resolveIsolationCollapse(s) {
@@ -2091,7 +2199,7 @@
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, isPersistentIsolation, isolationRounds, supplyInfo, railExpandSource, railExpandSave, settle,
     requestSurrender, cancelSurrender, voteSurrender,
     isAllied, requestAlliance, respondAlliance, cancelAlliance, breakAlliance,
-    storyDistance, storyKeyValue, storyFlipFactor, storyRanking, storySettle,
+    storyDistance, storyKeyValue, storyFlipFactor, storyRanking, storySettle, isStoryScorched, isStoryDynamicCoreOf,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,
   };

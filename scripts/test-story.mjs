@@ -362,6 +362,69 @@ function nonKey(owner) {
   ok(s2.storyFinalDuel === true && s2.epoch.blue === 9 && s2.epoch.red === 9, '纯双人第 50 回合起进入终局');
 }
 
+// 12. 剧情 A 版新增 4 项规则：有条件稳局 + 重镇上限 3 + 大势压制 + 动态核心 + 焦土 5 回合恢复中立
+{
+  // (a) 重镇压制上限 3 + 受重镇压制时禁止稳局 +2
+  const s = game(['blue', 'red', 'green'], null, 'a');
+  const redKeys = Object.keys(sc.owners).filter((id) => {
+    if (sc.owners[id] !== 'red' || id === sc.capitals.red) return false;
+    const r = D.regions.find((x) => x.id === id);
+    return !!(r.provCap || r.hub || r.res);
+  });
+  ok(redKeys.length >= 4, '红方有足够非首都重镇测试上限 3');
+  for (const id of redKeys.slice(0, 4)) { s.owner[id] = 'blue'; s.supplied[id] = true; }
+  s.epoch.red = 70; s.storyLossRound.red = 0; s.round = 2;
+  E.storySettle(s);
+  ok(s.epoch.red === 67, '重镇压制上限为 3 且禁止稳局 +2（期望 67，实际 ' + s.epoch.red + '）');
+
+  // (b) 大势压制：连续 2 回合 ≥50%（开局有归属 279 的一半 = 140）才触发，落后方 −2 且禁稳局
+  const d = game(['blue', 'red', 'green'], null, 'a');
+  const neutrals = g.ids.filter((id) => !sc.owners[id]);
+  for (const id of neutrals.slice(0, 20)) { d.owner[id] = 'blue'; d.supplied[id] = true; }
+  d.epoch.red = 70; d.epoch.green = 70; d.epoch.blue = 70; d.round = 2;
+  E.storySettle(d);
+  ok(d.storyDominantWho === 'blue' && d.storyDominantStreak === 1, '第 1 回合主导仅累计 streak=1');
+  ok(d.epoch.red === 72 && d.epoch.green === 72, '第 1 回合尚未触发大势压制，正常稳局 +2');
+  d.round = 3;
+  E.storySettle(d);
+  ok(d.storyDominantStreak === 2, '第 2 回合主导 streak=2 触发大势压制');
+  ok(d.epoch.red === 70 && d.epoch.green === 70, '大势压制扣除落后方 −2 且禁止稳局');
+
+  // (c) 动态核心：中立地连续占领并正常补给满 3 回合成为核心；失守后扣世祚并重置
+  const c = game(['blue', 'red', 'green'], null, 'a');
+  const testNeutral = g.ids.find((id) => !sc.owners[id] && g.nb[id].some((n) => sc.owners[n] === 'blue'));
+  ok(!!testNeutral, '存在相邻蓝方的中立地');
+  c.owner[testNeutral] = 'blue'; c.supplied[testNeutral] = true; c.round = 2;
+  E.storySettle(c);
+  ok(!E.isStoryDynamicCoreOf(c, 'blue', testNeutral), '连续 1 回合尚未成为动态核心');
+  c.round = 3; E.storySettle(c);
+  ok(!E.isStoryDynamicCoreOf(c, 'blue', testNeutral), '连续 2 回合尚未成为动态核心');
+  c.round = 4; E.storySettle(c);
+  ok(E.isStoryDynamicCoreOf(c, 'blue', testNeutral), '连续 3 回合成为动态核心');
+
+  // (d) 焦土化：同一非首都城易手 3 次进入焦土（不产金币），5 回合后恢复中立
+  const f = game(['blue', 'red', 'green'], null, 'a');
+  const fid = D.regions.find((r) => r.short === '重庆').id;
+  const fnb = D.regions.find((r) => r.short === '十堰').id;
+  f.rules.cityAtkBase = 99; f.rules.attackOnce = false;
+  f.round = 2; f.current = 'blue'; f.players.blue.ap = 20; f.players.blue.gold = 100; f.owner[fnb] = 'blue'; f.supplied[fnb] = true; f.attackedRound[fid] = 0;
+  ok(E.perform(f, 'blue', { type: 'attack', id: fid }).ok, '第 1 次易手');
+  f.round = 3; f.current = 'red'; f.players.red.ap = 20; f.players.red.gold = 100; f.owner[fnb] = 'red'; f.supplied[fnb] = true; f.players.red.attackedRound = 0; f.attackedRound[fid] = 0;
+  ok(E.perform(f, 'red', { type: 'attack', id: fid }).ok, '第 1 次收复');
+  f.round = 4; f.current = 'blue'; f.owner[fnb] = 'blue'; f.supplied[fnb] = true; f.players.blue.attackedRound = 0; f.attackedRound[fid] = 0;
+  ok(E.perform(f, 'blue', { type: 'attack', id: fid }).ok, '第 2 次易手');
+  f.round = 5; f.current = 'red'; f.owner[fnb] = 'red'; f.supplied[fnb] = true; f.players.red.attackedRound = 0; f.attackedRound[fid] = 0;
+  ok(E.perform(f, 'red', { type: 'attack', id: fid }).ok, '第 2 次收复');
+  f.round = 6; f.current = 'blue'; f.owner[fnb] = 'blue'; f.supplied[fnb] = true; f.players.blue.attackedRound = 0; f.attackedRound[fid] = 0;
+  ok(E.perform(f, 'blue', { type: 'attack', id: fid }).ok, '第 3 次易手触发焦土');
+  ok(E.isStoryScorched(f, fid), '易手 3 次后进入焦土状态');
+  ok(E.cityOutput(f, fid) === 0, '焦土期间不产生金币');
+  f.round = 10; E.storySettle(f);
+  ok(E.isStoryScorched(f, fid) && f.owner[fid] === 'blue', '焦土第 4 回合仍未恢复中立');
+  f.round = 11; E.storySettle(f);
+  ok(!E.isStoryScorched(f, fid) && f.owner[fid] == null, '焦土满 5 回合后恢复中立');
+}
+
 console.log('Story 262 unit tests passed: ' + passed);
 
 

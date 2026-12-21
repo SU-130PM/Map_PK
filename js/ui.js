@@ -246,6 +246,7 @@
       if ((!G || G.rules.ports) && r.port) mk.push(`<tspan class="mk-port${r.port}">⚓\uFE0E</tspan>`);
       if (r.coast) mk.push('<tspan class="mk-coast">≈</tspan>');
       if (G && G.rules.resources && r.res) mk.push(`<tspan class="mk-res-${r.res}">${E.RES_ICON[r.res]}</tspan>`);
+      if (G && G.rules.story && E.isStoryScorched(G, id)) mk.push('<tspan class="mk-scorch">💀</tspan>');
       if ((ZONES_OF[id] || []).length) mk.push('<tspan class="mk-zone">※</tspan>');
       const html = mk.join('') + (mk.length ? ' ' : '') + r.short;
       if (m.nm._html !== html) { m.nm._html = html; m.nm.innerHTML = html; }
@@ -634,6 +635,12 @@
     if (G.rules.city) h += chip('', 'T' + r.tier + ' 城市') + r.traits.map((t) => chip('sp', E.TRAIT_NAME[t])).join('');
     h += o ? chip(o, onlineLabel(o) + (G.players[o].capital === sel ? ' 首都' : '')) : chip('', '中立');
     if (o && !G.supplied[sel]) h += chip('', E.isPersistentIsolation(G, sel) ? '持续孤立' : '孤立');
+    if (G.rules.story && E.isStoryScorched(G, sel)) {
+      const left = Math.max(0, (G.storyScorch[sel]?.until || 0) - G.round);
+      h += chip('scorch', `💀 焦土（剩 ${left} 回合中立）`);
+    } else if (G.rules.story && o && E.isStoryDynamicCoreOf(G, o, sel) && (!G.startOwned || G.startOwned[sel] !== o)) {
+      h += chip('sp', '核心（动态）');
+    }
     const spx = [];
     if (G.rules.city && G.rules.pointsByS) {
       const sp = Math.max(0, r.attr.S - G.rules.pointsBySBase);
@@ -1069,7 +1076,7 @@
     const lateExhaust = !G.rules.storyRoundLimit && G.order.length >= 3
       && G.round >= (G.rules.storyLateExhaustFrom ?? 50);
     h += (variantA
-      ? '<div class="hint" style="margin-top:6px">失地/收复按易手结算；同城重复易手按凸衰减递减至 0；新占城当回合不能当进攻跳板；首都被陷后 2 回合免重镇压制；稳局回 2（最高 80）。金边=原属重镇。</div>'
+      ? '<div class="hint" style="margin-top:6px">失地/收复按易手结算；同城重复易手按凸衰减递减至 0；新占城当回合不能当进攻跳板；首都被陷后 2 回合免重镇压制；重镇压制最多 3，受重镇/大势压制时不能稳局；动态核心 3 回合，焦土 5 回合。金边=原属重镇。</div>'
       : '<div class="hint" style="margin-top:6px">世祚归零出局；失地、重镇每回合结算，首都陷落即时扣减。金边=原属重镇。</div>')
       + (finalDuel ? '<div class="hint" style="margin-top:4px">终局消耗：双方每回合 −1 世祚，稳局回血失效。</div>'
         : duelPending ? `<div class="hint" style="margin-top:4px">纯双人对局：第 ${G.rules.storyFinalDuelTwoStartRound ?? 50} 回合起进入终局消耗。</div>`
@@ -1902,7 +1909,7 @@
     <p><b>剧情模式（世祚）</b>：在预设剧本中开局，每个阵营初始世祚 100；对局长度可选 30/50/无回合限制。双人时把对手打到 0 即胜；多方时世祚归零直接出局，最后存活者或回合耗尽时剩余世祚最高者胜（世祚相同按总分、再按领土排序），按留存顺序排名。未列地块保持中立，可在完整地图上扩张/进攻；补给按标准规则，只有己方连续领土能传导，敌方和中立地块都会切断补给；未列地块本身不直接产生世祚扣减。剧情模式第一回合每方限进攻一次，第二回合起可连续多次进攻（每次仍按规则版本消耗攻击 AP/金币）；标准模式保持原规则。剧情战时经济采用类似狂热模式的收入计算：收入上限放开到 99、单城产出上限提高到 12，但金币上限仍为 40，不引入囤积税/征调/AP 改动；新占领的城市本回合不能作为进攻跳板。仅剩两方且选择无回合限制时，进入终局消耗（三人及以上开局减员到两方立即进入；纯双人开局到第 50 回合起进入）：每回合双方各 −1 世祚，稳局回血失效，直到一方归零。三人及以上仍存活且无回合限制时，第 50 回合起进入“天下疲敝”：所有存活方每回合 −1 世祚，稳局回血失效。世祚结算事件：<br>
       世祚有「持续扣分」和「易手即扣」两种可选规则：<br>
       <b>持续扣分</b>：① 失守原属领土：每回合结算时，对开局属于自己的城市按距离原首都加权（5−距离，最低 1），每回合最多扣 30，丢得越靠近老家扣得越多；② 首都每被攻陷一次立即扣 35（可迁都反扑，不直接结束）；③ 重镇易手：原属自己的省会/枢纽/资源城被敌方控制且补给正常，每座每回合扣 2（省会）或 3（枢纽/资源），同一名被扣方每回合最多扣 6。失地、重镇均在回合结算时扣减，没有回血。<br>
-      <b>易手即扣</b>：① 失地/收复只按易手一次结算：原属城被敌方夺走时按距原首都越近扣得越多（1～3），重镇扣 5；己方收复原属城/重镇首次同值回血；同一城市反复易手时按递减凸函数衰减，失守次数越多分越低，8 次后归零；② 首都每次被攻陷 −25，攻方 +10；首次失都后 2 回合免重镇压制；③ 重镇每回合每座压制 1，同一被扣方每回合最多 −2；④ 本回合没有新增原属城失守则稳局 +2，最高回到 80；不设每回合失地流血。易手即扣中汉中、襄阳、合肥、荆州开局预设 1 级工事。<br>
+      <b>易手即扣</b>：① 失地/收复只按易手一次结算：原属城被敌方夺走时按距原首都越近扣得越多（1～3），重镇扣 5；己方收复原属城/重镇首次同值回血；同一城市反复易手时按递减凸函数衰减，失守次数越多分越低，8 次后归零；② 首都每次被攻陷 −25，攻方 +10；首次失都后 2 回合免重镇压制；③ 重镇每回合每座压制 1，同一被扣方每回合最多 −3；④ 本回合没有新增失地且未受重镇/大势压制则稳局 +2，最高回到 80；不设每回合失地流血。新占领的城市连续归己方且正常补给满 3 回合成为动态核心，失守时按核心地扣世祚；连续 2 回合达到开局归属地区 50% 或对第二名 1.8 倍触发大势压制，落后方每回合 −2 且不能稳局；非首都城市反复易手达到 3 次进入焦土 5 回合，期间不产金币，到期恢复中立。易手即扣中汉中、襄阳、合肥、荆州开局预设 1 级工事。<br>
       世祚归零立即出局，领土恢复中立。同盟、收入、AP、胜利条件均不影响世祚公式。剧情 AI 按世祚差判断局势，优先首都、原属城市和重镇，更重视己方首都与原属城市防守；结盟时也按世祚判断领先者。现有剧本：262（三国）、-280（战国七雄）、1208（金南宋时期）。</p>
 
     <h3>2. 开局</h3>
