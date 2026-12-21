@@ -1,4 +1,4 @@
-﻿/** 剧情模式 386/12：十方并立。node scripts/test-story-386-12.mjs */
+/** 剧情模式 386/12：十方并立。node scripts/test-story-386-12.mjs */
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -22,19 +22,19 @@ ok(sc.colors.join(',') === 'red,gold,blue,cyan,green,orange,pink,lime,brown,purp
 ok(sc.conflicts.length === 0 && sc.missing.length === 0, '地级市无冲突且名称可解析');
 const counts = {};
 for (const id of Object.keys(sc.owners)) counts[sc.owners[id]] = (counts[sc.owners[id]] || 0) + 1;
-ok(counts.red === 5 && counts.gold === 12 && counts.blue === 17 && counts.cyan === 9 && counts.green === 233 && counts.orange === 29 && counts.pink === 8 && counts.lime === 6 && counts.brown === 6 && counts.purple === 19, '十方开局数量');
+ok(counts.red === 3 && counts.gold === 14 && counts.blue === 17 && counts.cyan === 9 && counts.green === 233 && counts.orange === 31 && counts.pink === 8 && counts.lime === 4 && counts.brown === 6 && counts.purple === 19, '十方开局数量');
 ok(Object.keys(sc.owners).length === 344 && g.ids.length - Object.keys(sc.owners).length === 47, '344 城、47 中立');
 ok(sc.noCapitalFactions.join() === 'purple', '高句丽为无首都势力');
 ok(!sc.capitals.purple && sc.capitals.red === by['定西'].id && sc.capitals.gold === by['西安'].id && sc.capitals.blue === by['保定'].id && sc.capitals.cyan === by['长治'].id && sc.capitals.green === by['南京'].id && sc.capitals.orange === by['武威'].id && sc.capitals.pink === by['呼和浩特'].id && sc.capitals.lime === by['兰州'].id && sc.capitals.brown === by['海南州'].id, '九国首都');
 const expected = {
-  天水: 'red', 定西: 'red', 陇南: 'red', 平凉: 'red', 庆阳: 'red',
-  西安: 'gold', 铜川: 'gold', 延安: 'gold', 咸阳: 'gold', 宝鸡: 'gold', 渭南: 'gold', 榆林: 'gold', 银川: 'gold',
+  天水: 'red', 定西: 'red', 陇南: 'red',
+  平凉: 'gold', 庆阳: 'gold', 西安: 'gold', 铜川: 'gold', 延安: 'gold', 咸阳: 'gold', 宝鸡: 'gold', 渭南: 'gold', 榆林: 'gold', 银川: 'gold',
   北京: 'blue', 保定: 'blue',
   长治: 'cyan', 太原: 'cyan', 临汾: 'cyan',
   南京: 'green', 成都: 'green', 重庆: 'green', 汉中: 'green', 郑州: 'green', 济南: 'green', 徐州: 'green', 合肥: 'green', 武汉: 'green', 昆明: 'green',
-  武威: 'orange', 兰州: 'lime', 乌鲁木齐: 'orange', 吐鲁番: 'orange', 阿克苏: 'orange', 和田: 'orange',
+  西宁: 'orange', 海东: 'orange', 武威: 'orange', 兰州: 'lime', 乌鲁木齐: 'orange', 吐鲁番: 'orange', 阿克苏: 'orange', 和田: 'orange',
   呼和浩特: 'pink', 包头: 'pink', 大同: 'pink', 朔州: 'pink',
-  白银: 'lime', 临夏: 'lime', 甘南: 'lime', 西宁: 'lime', 海东: 'lime',
+  白银: 'lime', 临夏: 'lime', 甘南: 'lime',
   海南州: 'brown', 海西: 'brown', 玉树: 'brown',
   沈阳: 'purple', 长春: 'purple',
   拉萨: 'neutral', 哈尔滨: 'neutral', 台北: 'neutral', 三沙: 'neutral', 阿拉善盟: 'neutral', 锡林郭勒盟: 'neutral'
