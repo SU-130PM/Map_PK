@@ -17,21 +17,21 @@ const by = Object.fromEntries(D.regions.map((r) => [r.short, r]));
 let passed = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); passed++; };
 ok(raw && raw.title === '383' && raw.name === '383', '剧本只叫 383');
-ok(sc.factions.map((f) => f.name).join(',') === '前秦,东晋,吐谷浑,高句丽,高昌,龟兹,于阗', '七方顺序与名称');
-ok(sc.colors.join(',') === 'red,green,brown,purple,gold,cyan,blue', '七方颜色');
+ok(sc.factions.map((f) => f.name).join(',') === '前秦,东晋,吐谷浑,高句丽,龟兹,于阗', '六方顺序与名称');
+ok(sc.colors.join(',') === 'red,green,brown,purple,cyan,blue', '六方颜色');
 ok(sc.conflicts.length === 0 && sc.missing.length === 0, '地级市无冲突且名称可解析');
 const counts = {};
 for (const id of Object.keys(sc.owners)) counts[sc.owners[id]] = (counts[sc.owners[id]] || 0) + 1;
-ok(counts.red === 166 && counts.green === 129 && counts.brown === 8 && counts.purple === 19 && counts.gold === 2 && counts.cyan === 1 && counts.blue === 1, '七方开局数量');
+ok(counts.red === 168 && counts.green === 129 && counts.brown === 8 && counts.purple === 19 && counts.cyan === 1 && counts.blue === 1, '六方开局数量');
 ok(Object.keys(sc.owners).length === 326 && g.ids.length - Object.keys(sc.owners).length === 65, '326 城、65 中立');
 ok(sc.noCapitalFactions.join() === 'purple', '高句丽为无首都势力');
-ok(!sc.capitals.purple && sc.capitals.red === by['西安'].id && sc.capitals.green === by['南京'].id && sc.capitals.brown === by['海南州'].id && sc.capitals.gold === by['吐鲁番'].id && sc.capitals.cyan === by['阿克苏'].id && sc.capitals.blue === by['和田'].id, '六国首都');
+ok(!sc.capitals.purple && sc.capitals.red === by['西安'].id && sc.capitals.green === by['南京'].id && sc.capitals.brown === by['海南州'].id && sc.capitals.cyan === by['阿克苏'].id && sc.capitals.blue === by['和田'].id, '五国首都');
 const expected = {
   北京: 'red', 西安: 'red', 成都: 'red', 昆明: 'red', 贵阳: 'red', 襄阳: 'red', 十堰: 'red', 随州: 'red', 呼和浩特: 'red', 朝阳: 'red',
   南京: 'green', 杭州: 'green', 广州: 'green', 武汉: 'green', 荆州: 'green', 宜昌: 'green', 恩施: 'green', 神农架: 'green', 荆门: 'green', 海口: 'green', 金门: 'green', 连江: 'green', 香港: 'green', 澳门: 'green',
   沈阳: 'purple', 长春: 'purple',
   海南州: 'brown', 巴州: 'brown', 铁门关: 'brown',
-  吐鲁番: 'gold', 哈密: 'gold',
+  吐鲁番: 'red', 哈密: 'red',
   阿克苏: 'cyan',
   和田: 'blue',
   拉萨: 'neutral', 哈尔滨: 'neutral', 台北: 'neutral', 三沙: 'neutral', 阿拉善盟: 'neutral', 锡林郭勒盟: 'neutral', 乌鲁木齐: 'neutral', 喀什: 'neutral'
