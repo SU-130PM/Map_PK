@@ -25,7 +25,7 @@ function game(players = ['red', 'blue']) {
   return s;
 }
 
-// 1. 双人：对方接受，直接结束；投降方领土中立
+// 1. 双人：对方接受，直接结束；最后两方地图色块保留供查看
 {
   const s = game();
   const red = s.players.red.capital;
@@ -35,7 +35,7 @@ function game(players = ['red', 'blue']) {
   const r = E.voteSurrender(s, 'blue', true);
   ok(r.passed && s.phase === 'over', '双人模式对方接受后直接结束');
   ok(s.winner === 'blue' && s.players.red.out, '投降方出局，对方获胜');
-  ok(s.owner[red] === null && s.level[red] === 0 && s.fac[red].tr === 0, '投降方领土恢复中立并清空设施');
+  ok(s.owner[red] === 'red' && s.level[red] === 1 && s.fac[red].tr === 1, '最后两方保留投降方地图色块与设施供查看');
 }
 
 // 2. 双人：拒绝则表决失败
@@ -62,6 +62,12 @@ function game(players = ['red', 'blue']) {
   ok(!s.order.includes('red') && s.players.red.out, '投降方被移除');
   ok(s.owner[s.players.blue.capital] === 'blue' && s.owner[s.players.green.capital] === 'green', '其余玩家领土保留');
   ok(s.current === 'blue', '当前行动方投降后轮到下一位');
+  const blueCap = s.players.blue.capital;
+  const blueLevel = s.level[blueCap];
+  ok(E.requestSurrender(s, 'blue').ok, '三人局减员后当前方可再次投降');
+  const final = E.voteSurrender(s, 'green', true);
+  ok(final.passed && s.phase === 'over' && s.winner === 'green', '最后两方投降后直接结束');
+  ok(s.owner[blueCap] === 'blue' && s.owner[s.players.green.capital] === 'green' && s.level[blueCap] === blueLevel, '最后两方保留双方终局色块');
 }
 
 // 4. 非当前行动方不能发起，发起者不能投票
@@ -71,6 +77,21 @@ function game(players = ['red', 'blue']) {
   E.requestSurrender(s, 'red');
   ok(!E.voteSurrender(s, 'red', true).ok, '发起者不能投票');
   ok(E.cancelSurrender(s, 'red').ok && !s.surrender, '发起者可以取消表决');
+}
+
+// 5. 最后两方：世祚归零也保留终局色块
+{
+  const sc = E.resolveStoryScenario(D, { id: 't', name: 't', factions: [
+    { color: 'red', name: '红', capital: '西安', regions: ['西安', '成都'] },
+    { color: 'blue', name: '蓝', capital: '北京', regions: ['北京', '天津'] }
+  ] });
+  const rules = E.makeRules('v31'); rules.story = true; rules.rounds = 9999;
+  const s = E.newStoryGame(g, { rules, players: ['red', 'blue'], first: 'red', story: sc });
+  const redCap = s.players.red.capital;
+  s.epoch.red = 0;
+  E.storySettle(s);
+  ok(s.phase === 'over' && s.players.red.out && s.winner === 'blue', '双人剧情世祚归零直接结束');
+  ok(s.owner[redCap] === 'red', '剧情最后两方保留终局色块');
 }
 
 console.log('Surrender unit tests passed: ' + passed);

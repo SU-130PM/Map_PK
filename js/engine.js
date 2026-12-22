@@ -1828,13 +1828,16 @@
   }
   function storyEliminate(s, p, reason) {
     if (!s.players[p] || s.players[p].out) return;
+    const keepFinalBoard = s.order.length === 2;
     s.epoch[p] = 0;
     s.players[p].out = true;
-    s.players[p].capital = null;
-    s.players[p].pendingCapital = false;
     if (s.mustChoose === p) s.mustChoose = null;
     clearAllianceFor(s, p);
-    for (const id of s.g.ids) if (s.owner[id] === p) neutralizeCity(s, id);
+    if (!keepFinalBoard) {
+      s.players[p].capital = null;
+      s.players[p].pendingCapital = false;
+      for (const id of s.g.ids) if (s.owner[id] === p) neutralizeCity(s, id);
+    }
     if (!s.storyOut.includes(p)) s.storyOut.push(p);
     s.order = s.order.filter((x) => x !== p);
     enforceAllianceEligibility(s);
@@ -2127,17 +2130,20 @@
   function applySurrender(s, by) {
     const old = s.order.slice();
     const wasLast = s.last === by;
+    const keepFinalBoard = old.length === 2;
     if (s.rules.story) {
       s.epoch[by] = 0;
       if (!s.storyOut.includes(by)) s.storyOut.push(by);
     }
     clearAllianceFor(s, by);
-    for (const id of s.g.ids) if (s.owner[id] === by) neutralizeCity(s, id);
+    if (!keepFinalBoard) for (const id of s.g.ids) if (s.owner[id] === by) neutralizeCity(s, id);
     s.players[by].out = true;
-    s.players[by].capital = null;
-    s.players[by].pendingCapital = false;
-    s.players[by].controlled = [];
-    s.players[by].zones = [];
+    if (!keepFinalBoard) {
+      s.players[by].capital = null;
+      s.players[by].pendingCapital = false;
+      s.players[by].controlled = [];
+      s.players[by].zones = [];
+    }
     s.order = old.filter((p) => p !== by);
     enforceAllianceEligibility(s);
     delete s.surrender;
@@ -2146,7 +2152,7 @@
       return { ok: true, resolved: true, passed: true, winner: 'draw' };
     }
     s.first = s.order[0]; s.second = s.order[1] || null; s.last = s.order[s.order.length - 1];
-    recomputeSupply(s);
+    if (!keepFinalBoard) recomputeSupply(s);
     if (s.order.length === 1) {
       finish(s, s.order[0], `${PNAME[by]}投降`);
       return { ok: true, resolved: true, passed: true, winner: s.order[0] };
