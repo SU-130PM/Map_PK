@@ -45,5 +45,5 @@ for (const p of s.order) {
   const owned = g.ids.filter((id) => s.owner[id] === p);
   ok(owned.every((id) => s.supplied[id]), `${p} 开局全境补给`);
 }
-ok(globalThis.window.STORY_DATA.scenarios.map((x) => x.id).join(',') === '-280,262,383,384/6,386/12,395/12,572,1208', '剧本下拉按年月递增');
+ok(globalThis.window.STORY_DATA.scenarios.map((x) => x.id).join(',') === '-280,262,327,383,384/6,386/12,395/12,409,497,572,943,1208,2026', '剧本下拉按年月递增');
 console.log('Story 395/12 unit tests passed: ' + passed);

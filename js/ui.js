@@ -7,18 +7,19 @@
   const PN = E.PNAME;
 
   let G = null, graph = null, cfg = null, ctrl = { red: 'human', blue: 'human' };
-  let sel = null, aiTimer = null, showSpecial = false, showTargets = false, spectatorOver = false;
+  let sel = null, aiTimer = null, showSpecial = false, showTargets = false, spectatorOver = false, showAllPlayers = false;
+  const playerCardOpen = {};
   let aiWorker = null, aiPending = null, aiRequestId = 0, aiWorkerBroken = false;
   const online = {
     ws: null, code: null, token: null, you: null, host: false,
     deadline: null, room: null, active: false, intentionalClose: false,
     reconnectTimer: null, pingTimer: null, rtt: null, status: '', saved: null, graphKey: '',
   };
-  const ALL_PLAYERS = ['red', 'blue', 'green', 'gold', 'brown', 'purple', 'cyan', 'pink', 'orange', 'lime'];
-  const MODE_COUNT = { pve2: 2, eve2: 2, pvp3: 3, pve3: 3, 'pvp3-2h': 3, eve3: 3, pve4: 4, eve4: 4, pve5: 5, eve5: 5, pve6: 6, eve6: 6, pve7: 7, eve7: 7, pve8: 8, eve8: 8, pve9: 9, eve9: 9, pve10: 10, eve10: 10 };
+  const ALL_PLAYERS = ['red', 'blue', 'green', 'gold', 'brown', 'purple', 'cyan', 'pink', 'orange', 'lime', 'teal', 'indigo', 'maroon', 'slate', 'sky', 'olive'];
+  const MODE_COUNT = { pve2: 2, eve2: 2, pvp3: 3, pve3: 3, 'pvp3-2h': 3, eve3: 3, pve4: 4, eve4: 4, pve5: 5, eve5: 5, pve6: 6, eve6: 6, pve7: 7, eve7: 7, pve8: 8, eve8: 8, pve9: 9, eve9: 9, pve10: 10, eve10: 10, pve11: 11, eve11: 11, pve12: 12, eve12: 12, pve13: 13, eve13: 13, pve14: 14, eve14: 14, pve15: 15, eve15: 15, pve16: 16, eve16: 16 };
   const modePlayers = (mode) => ALL_PLAYERS.slice(0, MODE_COUNT[mode] || 2);
-  const isEveMode = (mode) => mode === 'eve' || /^eve(?:[2-9]|10)$/.test(mode || '');
-  const isAiMode = (mode) => mode === 'pve-red' || mode === 'pvp3-2h' || /^pve(?:[2-9]|10)$/.test(mode || '') || isEveMode(mode);
+  const isEveMode = (mode) => mode === 'eve' || /^eve(?:[2-9]|1[0-6])$/.test(mode || '');
+  const isAiMode = (mode) => mode === 'pve-red' || mode === 'pvp3-2h' || /^pve(?:[2-9]|1[0-6])$/.test(mode || '') || isEveMode(mode);
   const isStoryMatch = (mt) => mt === 'story';
   const storyVariantOf = (score) => score === 'a' ? 'a' : 'v1';
   /** 1P VS 2P / 3P / 在线模式：信息全公开 */
@@ -71,6 +72,7 @@
   let labelK = null, labelRaf = 0;
   function applyView() {
     vp.setAttribute('transform', `translate(${view.x} ${view.y}) scale(${view.k})`);
+    positionRadialMenu();
     if (labelK === view.k) return;
     if (labelRaf) return;
     labelRaf = requestAnimationFrame(() => {
@@ -104,11 +106,11 @@
   }
   svg.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.18 : 1 / 1.18, e.clientX, e.clientY); }, { passive: false });
   let drag = null;
-  svg.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false, id: e.pointerId }; });
+  svg.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false, id: e.pointerId, target: e.target }; });
   window.addEventListener('pointermove', (e) => {
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (!drag.moved && Math.hypot(dx, dy) > 5) { drag.moved = true; svg.classList.add('dragging'); hideTip(); }
+    if (!drag.moved && Math.hypot(dx, dy) > 5) { drag.moved = true; svg.classList.add('dragging'); hideTip(); closeRadialMenu(); }
     if (drag.moved) {
       const a = toSvg(drag.x, drag.y), b = toSvg(e.clientX, e.clientY);
       view.x = drag.vx + (b.x - a.x); view.y = drag.vy + (b.y - a.y); applyView();
@@ -117,7 +119,12 @@
   window.addEventListener('pointerup', (e) => {
     if (!drag) return;
     const d = drag; drag = null; svg.classList.remove('dragging');
-    if (!d.moved) { const t = document.elementFromPoint(e.clientX, e.clientY); if (t && t.dataset && t.dataset.id && t.closest('#regLayer, #sanshaInset')) selectRegion(t.dataset.id); else if (t && t.closest('#map')) selectRegion(null); }
+    if (!d.moved) {
+      let t = document.elementFromPoint(e.clientX, e.clientY);
+      if (!(t && t.dataset && t.dataset.id && t.closest('#regLayer, #sanshaInset'))) t = d.target;
+      if (t && t.dataset && t.dataset.id && t.closest('#regLayer, #sanshaInset')) selectRegion(t.dataset.id);
+      else if (t && t.closest('#map')) selectRegion(null);
+    }
   });
   $('#zIn').onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(1.4, r.left + r.width / 2, r.top + r.height / 2); };
   $('#zOut').onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(1 / 1.4, r.left + r.width / 2, r.top + r.height / 2); };
@@ -191,7 +198,7 @@
 
   // ------------------------------------------------------------------ 渲染
   function render() {
-    renderMap(); renderTop(); renderPlayers(); renderDiplomacy(); renderAllianceBoard(); renderEpochBoard(); renderRegionPanel(); renderLog(); renderBanner(); syncAllianceModal(); syncSurrenderModal(); syncSurrenderButton();
+    renderMap(); renderTop(); renderPlayers(); renderDiplomacy(); renderAllianceBoard(); renderEpochBoard(); renderRegionPanel(); renderRadialMenu(); renderLog(); renderBanner(); syncAllianceModal(); syncSurrenderModal(); syncSurrenderButton();
   }
   const RMAP = {}; for (const r of D.regions) RMAP[r.id] = r;
   const ZONE_COLORS = ['#f2c14e', '#4ea3ff', '#7bd389', '#ff8a5c', '#c792ea', '#4dd0e1', '#ff6b9d', '#a3e635', '#f59e0b', '#93c5fd', '#fb7185', '#34d399'];
@@ -529,8 +536,13 @@
   }
   function renderPlayers() {
     const box = $('#players'); if (!G) { box.innerHTML = ''; return; }
-    let h = '';
-    for (const p of G.order) {
+    const collapse = G.order.length >= 4;
+    const keep = new Set([G.current]);
+    const hv = viewer();
+    if (hv && G.order.includes(hv)) keep.add(hv);
+    const primary = collapse ? G.order.filter((p) => keep.has(p)) : G.order;
+    const rest = collapse ? G.order.filter((p) => !keep.has(p)) : [];
+    const buildCard = (p) => {
       const pl = G.players[p], sc = E.scoreParts(G, p);
       const cap = pl.capital ? RMAP[pl.capital].short : '—';
       const active = G.phase !== 'over' && G.current === p;
@@ -551,7 +563,7 @@
         const tip = cnt ? `已点亮（${names}）：${desc}` : `未点亮（需占领${E.RES_NAME[k]}产地并通过铁水通道连回首都）：${desc}`;
         return `<span class="res-pill ${k}${cnt ? ' on' : ''}" title="${tip}">${E.RES_ICON[k]} ${E.RES_NAME[k]}${cnt ? '×' + cnt : ''}</span>`;
       }).join('')}</div>` : '';
-      h += `<div class="pcard ${p} ${active ? 'active' : ''}"><i class="dot"></i>
+      return `<div class="pcard ${p} ${active ? 'active' : ''}" data-ptoggle="${p}" title="点击切换为缩略"><i class="dot"></i>
         <div class="hd"><b>${onlineLabel(p)}</b><span class="tag">${PN[p]} · ${role}${ctrl[p] === 'ai' ? ' · AI' : ''}</span><span class="big" title="${G.rules.story ? '世祚' : '总分 = 领土 + 区域 + 战略'}">${G.rules.story ? (G.epoch ? (G.epoch[p] ?? 0) : 0) : sc.total}</span></div>
         <div class="row"><span>领土 <b>${sc.s1}</b></span><span>区域分 <b>${sc.s2}</b></span><span>战略分 <b>${sc.s3}</b></span></div>
         <div class="row"><span>金币 <b>${pl.gold}</b>/${G.rules.goldCap}</span><span>首都 <b>${cap}</b></span><span>省域 <b>${E.provinceControl(G, p).length}</b></span></div>
@@ -559,8 +571,32 @@
         ${ci ? `<div class="row"><span>每回合收入 <b>+${ci.income}</b>（城市产出 ${ci.output}/${G.rules.cityOutputCap}${ci.marketGold ? ` + 产销 ${ci.marketGold}` : ''}）</span><span>战略区域 <b>${(pl.zones || []).length}</b></span></div>` : ''}
         ${ml ? `<div class="row"><span>产销配对 <b>${ml.pairs}/${ml.pairCap || G.rules.marketPairCap}</b>（工 ${ml.indTotal} × 商 ${ml.mktTotal}${ml.seaUsed ? ' · 铁水联运' : ''}）</span>${ml.score ? `<span>产销 <b>+${ml.score}分</b></span>` : ''}${ml.mobilizedReady ? `<span style="color:var(--ok)">动员可用（-1 AP）</span>` : ''}</div>` : ''}
         ${resHtml}</div>`;
+    };
+    const isCardOpen = (p) => (p in playerCardOpen ? playerCardOpen[p] : keep.has(p));
+    const renderOne = (p) => {
+      if (isCardOpen(p)) return buildCard(p);
+      const pl = G.players[p], sc = E.scoreParts(G, p);
+      const active = G.phase !== 'over' && G.current === p;
+      const scoreVal = G.rules.story ? (G.epoch ? (G.epoch[p] ?? 0) : 0) : sc.total;
+      return `<div class="pcard-mini ${p}${active ? ' active' : ''}" data-ptoggle="${p}" title="点击展开详情"><i class="dot"></i><b>${onlineLabel(p)}</b><span class="pm-sub">${sc.s1}城 · ${pl.gold}金</span><span class="pm-sc">${scoreVal}</span></div>`;
+    };
+    let h = primary.map(renderOne).join('');
+    if (rest.length) {
+      h += `<button type="button" id="btnPlayersToggle" class="players-toggle">${showAllPlayers ? `收起其余 ${rest.length} 方 ▲` : `展开其余 ${rest.length} 方 ▼`}</button>`;
+      if (showAllPlayers) {
+        h += `<div class="players-more">` + rest.map(renderOne).join('') + `</div>`;
+      }
     }
     box.innerHTML = h;
+    box.querySelectorAll('[data-ptoggle]').forEach((el) => {
+      el.onclick = () => {
+        const p = el.dataset.ptoggle;
+        playerCardOpen[p] = !isCardOpen(p);
+        renderPlayers();
+      };
+    });
+    const bt = $('#btnPlayersToggle');
+    if (bt) bt.onclick = () => { showAllPlayers = !showAllPlayers; renderPlayers(); };
     const L = G.lead;
     $('#leadMeter').innerHTML = G.rules.story
       ? (G.rules.storyVariant === 'a'
@@ -829,11 +865,123 @@
       const ls = E.industryLootReady(G, id);
       const lootHint = ls ? (ls.ready ? `｜攻占可缴获 +${G.rules.industryLootGold} 金（扣敌最多 ${G.rules.industryLootSteal} 金）` : `｜缴获冷却中（剩 ${ls.cooldownLeft} 回合）`) : '';
       d = (G.rules.city ? `攻击 ${pv.atk}（基础 ${G.rules.cityAtkBase} + 交通支援 ${pv.atkSupport}${pv.atkRail ? '（含铁路 ' + pv.atkRail + '）' : ''}${pv.atkNaval ? '（含海运 ' + pv.atkNaval + '）' : ''}${pv.surround ? '+包围' + pv.surround : ''}${pv.siege ? '+围攻' + pv.siege : ''}） vs 防御 ${pv.def}（基础 ${G.rules.cityDefBase} + 天然 ${pv.terrain}${pv.barrier ? ' + 屏障 ' + pv.barrier : ''} + 工事 ${pv.level}${pv.steelDef ? ' + ⚙钢铁 ' + pv.steelDef : ''} + 支援 ${pv.defSupport}${pv.defRail ? '（含铁路 ' + pv.defRail + '）' : ''}${pv.defNaval ? '（含海运 ' + pv.defNaval + '）' : ''}${pv.rarePierce ? ' - 💎稀土破甲 ' + pv.rarePierce + '（' + (pv.rarePierceParts && pv.rarePierceParts.length ? pv.rarePierceParts.join('、') : (pv.rarePierceFrom === 'steel' ? '钢铁' : '地形')) + '）' : ''}${G.rules.cityDefBonusCap < 6 ? '，加成上限 +' + G.rules.cityDefBonusCap : ''}）${pv.autoReveal ? '（💎稀土透视）' : pv.exact ? '' : '（估算）'} → ${pv.win ? '预计成功' : '预计失败'}` : `攻击 ${pv.atk}（支援 ${pv.atkSupport}${pv.siege ? '+围攻' : ''}） vs 防御 ${pv.def}${pv.exact ? '' : '（估算，等级按已知情报）'} → ${pv.win ? '预计成功' : '预计失败'}`) + lootHint;
-      if (E.isAllied(G, p, o)) d += `｜进攻盟友会自动背盟，并额外扣除 ${G.rules.betrayalCost ?? 10} 金`;
+      if (E.isAllied(G, p, G.owner[id])) d += `｜进攻盟友会自动背盟，并额外扣除 ${G.rules.betrayalCost ?? 10} 金`;
       cls = pv.win ? 'good' : '';
     }
     const label = type === 'transport' && G.rules.rail ? '铁路站点/枢纽' : ACT_NAME[type];
     return `<button class="act ${cls}" data-act="${type}" ${disabled ? 'disabled' : ''}><span class="t"><span>${label}</span><span class="c">${c.ap} AP · ${c.gold} 金币</span></span><span class="d">${d}</span></button>`;
+  }
+  const RADIAL_ICON = { pick: '★', relocate: '★', expand: '⚑', attack: '⚔', scout: '👁', build: '🛡', commerce: '💰', transport: '🚆', fort: '🛡', fortress: '🏰', industry: '🏭', repair: '🔧', mobilize: '⚡' };
+  const RADIAL_SHORT = { pick: '定都', relocate: '迁都', expand: '扩张', attack: '进攻', scout: '侦察', build: '建设', commerce: '商业', transport: '铁路', fort: '工事', fortress: '要塞', industry: '工业', repair: '抢修', mobilize: '动员' };
+  let radialCenter = null, radialCloseTimer = 0;
+  function closeRadialMenu(immediate) {
+    const box = $('#radialMenu');
+    if (!box) return;
+    if (radialCloseTimer) { clearTimeout(radialCloseTimer); radialCloseTimer = 0; }
+    if (immediate || box.classList.contains('hidden') || !box.children.length) {
+      box.classList.remove('closing'); box.classList.add('hidden'); box.innerHTML = ''; return;
+    }
+    box.classList.add('closing');
+    radialCloseTimer = setTimeout(() => {
+      radialCloseTimer = 0;
+      box.classList.remove('closing'); box.classList.add('hidden'); box.innerHTML = '';
+    }, 150);
+  }
+  function getRegionScreenCenter(id) {
+    const r = RMAP[id];
+    if (!r || !vp || !svg) return null;
+    const ctm = vp.getScreenCTM();
+    if (!ctm) return null;
+    const pt = svg.createSVGPoint();
+    pt.x = r.lx; pt.y = r.ly;
+    const sp = pt.matrixTransform(ctm);
+    const wrap = $('#mapWrap').getBoundingClientRect();
+    return { x: sp.x - wrap.left, y: sp.y - wrap.top, w: wrap.width, h: wrap.height };
+  }
+  function positionRadialMenu() {
+    const box = $('#radialMenu');
+    if (!box || box.classList.contains('hidden') || !sel) return;
+    const c = getRegionScreenCenter(sel);
+    if (!c) return;
+    const btns = box.querySelectorAll('.radial-btn');
+    const n = btns.length;
+    const radius = n <= 1 ? 0 : n === 2 ? 56 : n <= 4 ? 68 : 78;
+    const pad = 42;
+    const cx = Math.max(pad + radius, Math.min(c.w - pad - radius, c.x));
+    const cy = Math.max(pad + radius, Math.min(c.h - 72 - radius, c.y));
+    radialCenter = { x: cx, y: cy, w: c.w, h: c.h, radius };
+    const ring = box.querySelector('.radial-ring');
+    if (ring) { ring.style.left = c.x + 'px'; ring.style.top = c.y + 'px'; }
+    btns.forEach((b, i) => {
+      const ang = n === 1 ? -Math.PI / 2 : (n === 2 ? (i === 0 ? Math.PI : 0) : (-Math.PI / 2 + (Math.PI * 2 * i) / n));
+      const bx = n === 1 ? c.x : cx + Math.cos(ang) * radius;
+      const by = n === 1 ? Math.max(pad, c.y - 52) : cy + Math.sin(ang) * radius;
+      b.style.left = bx + 'px';
+      b.style.top = by + 'px';
+    });
+  }
+  function renderRadialMenu() {
+    const box = $('#radialMenu');
+    if (!box) return;
+    if (!G || !sel || !graph || !graph.idSet.has(sel) || !humanTurn() || G.phase === 'over' || G.surrender || G.allianceOffer) {
+      return closeRadialMenu();
+    }
+    const p = G.current;
+    const o = G.owner[sel];
+    let items = [];
+    if (G.phase === 'pick') {
+      const err = E.capitalCheck(G, p, sel);
+      items.push({ type: 'pick', icon: '★', short: '定都', cost: '免费', cls: err ? 'bad' : 'good', disabled: !!err, detail: err || `设为${onlineLabel(p)}首都（初始防御 ${G.rules.capitalLevel}，每回合 +${G.rules.capitalIncome} 金）` });
+    } else if (G.mustChoose === p) {
+      const can = o === p;
+      const initial = !!(G.players[p] && G.players[p].initialCapital);
+      items.push({ type: 'relocate', icon: '★', short: initial ? '定都' : '迁都', cost: '免费', cls: can ? 'good' : 'bad', disabled: !can, detail: can ? '点击将此城设为首都（免费）' : '必须选择己方地区' });
+    } else {
+      const types = !o ? ['expand'] : o === p ? (G.rules.city ? ['commerce', 'transport', 'fort', 'fortress'] : ['build']) : (openInfo() ? ['attack'] : ['attack', 'scout']);
+      if (G.rules.industry && o === p) types.push('industry');
+      if (G.rules.railRepair && o === p) types.push('repair');
+      if (G.rules.mobilize && o === p) types.push('mobilize');
+      for (const t of types) {
+        const c = E.costOf(G, p, { type: t, id: sel });
+        const err = E.check(G, p, { type: t, id: sel });
+        const tmp = document.createElement('div');
+        tmp.innerHTML = actButton(t, p, sel);
+        const btn = tmp.firstChild;
+        const dEl = btn && btn.querySelector('.d');
+        const cls = err ? 'bad' : (btn && btn.classList.contains('good') ? 'good' : '');
+        const costTxt = c.ap ? `${c.ap}A·${c.gold}金` : `${c.gold}金`;
+        items.push({ type: t, icon: RADIAL_ICON[t] || '●', short: t === 'transport' && G.rules.rail ? '铁路' : (RADIAL_SHORT[t] || ACT_NAME[t]), cost: costTxt, cls, disabled: !!err, detail: dEl ? dEl.textContent : '' });
+      }
+    }
+    if (!items.length) return closeRadialMenu();
+    if (radialCloseTimer) { clearTimeout(radialCloseTimer); radialCloseTimer = 0; }
+    box.classList.remove('closing', 'hidden');
+    box.innerHTML = `<div class="radial-ring"></div>` +
+      items.map((it, i) => `<button type="button" class="radial-btn ${it.cls}" style="--i:${i}" data-ract="${it.type}" ${it.disabled ? 'disabled' : ''} data-detail="${escapeHtml(it.detail)}" data-label="${escapeHtml(it.short)}"><span class="ri">${it.icon}</span><span class="rn">${it.short}</span><span class="rc">${it.cost}</span></button>`).join('') +
+      `<div id="radialTip" class="radial-tip hidden"></div>`;
+    positionRadialMenu();
+    const tipEl = $('#radialTip');
+    box.querySelectorAll('.radial-btn').forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        const t = b.dataset.ract;
+        if (t === 'pick') humanPick(sel);
+        else if (t === 'relocate') humanRelocate(sel);
+        else humanAct(t, sel);
+      };
+      b.onmouseenter = () => {
+        if (!tipEl || !radialCenter) return;
+        tipEl.innerHTML = `<b>${escapeHtml(b.dataset.label)}</b><br>${escapeHtml(b.dataset.detail)}`;
+        tipEl.classList.remove('hidden');
+        const tx = Math.max(12, Math.min(radialCenter.w - 300, radialCenter.x - 100));
+        const ty = radialCenter.y + radialCenter.radius + 36 > radialCenter.h - 70
+          ? Math.max(12, radialCenter.y - radialCenter.radius - 82)
+          : radialCenter.y + radialCenter.radius + 34;
+        tipEl.style.left = tx + 'px';
+        tipEl.style.top = ty + 'px';
+      };
+      b.onmouseleave = () => { if (tipEl) tipEl.classList.add('hidden'); };
+    });
   }
   function renderLog() {
     const box = $('#log'); if (!G) { box.innerHTML = ''; return; }
@@ -861,7 +1009,7 @@
   }
 
   // ------------------------------------------------------------------ 玩家输入
-  function selectRegion(id) { sel = id; render(); }
+  function selectRegion(id) { sel = (id && sel === id) ? null : id; render(); }
 
   function humanPick(id) {
     if (!humanTurn()) return;
@@ -1496,6 +1644,18 @@
     'eve9': '红、蓝、绿、黄、棕、紫、青、粉、橙九个 AI 自动混战，适合观战或平衡测试。',
     'pve10': '你执红方，对抗蓝、绿、黄、棕、紫、青、粉、橙、黄绿九个 AI（第 10 方 #a6e22e）；敌方防御等级隐藏，需要侦察。',
     'eve10': '红、蓝、绿、黄、棕、紫、青、粉、橙、黄绿十个 AI 自动混战，适合观战或平衡测试。',
+    'pve11': '你执红方，对抗其余十个 AI（第 11 方深青 #0f766e）；敌方防御等级隐藏，需要侦察。',
+    'eve11': '十一个 AI 自动混战，适合观战或平衡测试。',
+    'pve12': '你执红方，对抗其余十一个 AI（第 12 方靛蓝 #3831b2）；敌方防御等级隐藏，需要侦察。',
+    'eve12': '十二个 AI 自动混战，适合观战或平衡测试。',
+    'pve13': '你执红方，对抗其余十二个 AI（第 13 方栗红 #881337）；敌方防御等级隐藏，需要侦察。',
+    'eve13': '十三个 AI 自动混战，适合观战或平衡测试。',
+    'pve14': '你执红方，对抗其余十三个 AI（第 14 方钢灰 #64748b）；敌方防御等级隐藏，需要侦察。',
+    'eve14': '十四个 AI 自动混战，适合观战或平衡测试。',
+    'pve15': '你执红方，对抗其余十四个 AI（第 15 方冰蓝 #90d5f4）；敌方防御等级隐藏，需要侦察。',
+    'eve15': '十五个 AI 自动混战，适合观战或平衡测试。',
+    'pve16': '你执红方，对抗其余十五个 AI（第 16 方橄榄 #477502）；敌方防御等级隐藏，需要侦察。',
+    'eve16': '十六个 AI 自动混战，适合观战或平衡测试。',
     'eve': '两位 AI 自动对战，双方信息全公开，适合观战或测试。',
   };
   function updateDifficultyHint() {
@@ -1593,7 +1753,7 @@
     for (const pl of players) ctrl[pl] = 'ai';
     if (cfg.mode === 'pvp-open' || cfg.mode === 'pvp3') for (const pl of players) ctrl[pl] = 'human';
     else if (cfg.mode === 'pvp3-2h') { ctrl.red = 'human'; ctrl.blue = 'human'; }
-    else if (cfg.mode === 'pve-red' || /^pve(?:[2-9]|10)$/.test(cfg.mode)) ctrl.red = 'human';
+    else if (cfg.mode === 'pve-red' || /^pve(?:[2-9]|1[0-6])$/.test(cfg.mode)) ctrl.red = 'human';
     graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
     const rules = E.makeRules(cfg.preset);
     if (cfg.matchType === 'frenzy') Object.assign(rules, E.FRENZY_RULES);
@@ -1766,15 +1926,15 @@
   }
   function onlineLogText(text) {
     if (online.active) {
-      const names = { 红方: onlineNick('red'), 蓝方: onlineNick('blue'), 绿方: onlineNick('green'), 黄方: onlineNick('gold'), 棕方: onlineNick('brown'), 紫方: onlineNick('purple'), 青方: onlineNick('cyan'), 粉方: onlineNick('pink'), 橙方: onlineNick('orange'), 黄绿方: onlineNick('lime') };
-      return String(text).replace(/红方|蓝方|绿方|黄方|棕方|紫方|青方|粉方|橙方|黄绿方/g, (m) => names[m] || m);
+      const names = { 红方: onlineNick('red'), 蓝方: onlineNick('blue'), 绿方: onlineNick('green'), 黄方: onlineNick('gold'), 棕方: onlineNick('brown'), 紫方: onlineNick('purple'), 青方: onlineNick('cyan'), 粉方: onlineNick('pink'), 橙方: onlineNick('orange'), 黄绿方: onlineNick('lime'), 深青方: onlineNick('teal'), 靛蓝方: onlineNick('indigo'), 栗红方: onlineNick('maroon'), 钢灰方: onlineNick('slate'), 冰蓝方: onlineNick('sky'), 橄榄方: onlineNick('olive') };
+      return String(text).replace(/红方|蓝方|绿方|黄方|棕方|紫方|青方|粉方|橙方|黄绿方|深青方|靛蓝方|栗红方|钢灰方|冰蓝方|橄榄方/g, (m) => names[m] || m);
     }
     const factions = G && G.rules && G.rules.story && G.storyMeta && G.storyMeta.factions;
     if (!factions || !factions.length) return text;
-    const labels = { red: '红方', blue: '蓝方', green: '绿方', gold: '黄方', brown: '棕方', purple: '紫方', cyan: '青方', pink: '粉方', orange: '橙方', lime: '黄绿方' };
+    const labels = { red: '红方', blue: '蓝方', green: '绿方', gold: '黄方', brown: '棕方', purple: '紫方', cyan: '青方', pink: '粉方', orange: '橙方', lime: '黄绿方', teal: '深青方', indigo: '靛蓝方', maroon: '栗红方', slate: '钢灰方', sky: '冰蓝方', olive: '橄榄方' };
     const names = {};
     for (const f of factions) names[labels[f.color]] = f.name;
-    return String(text).replace(/红方|蓝方|绿方|黄方|棕方|紫方|青方|粉方|橙方|黄绿方/g, (m) => names[m] || m);
+    return String(text).replace(/红方|蓝方|绿方|黄方|棕方|紫方|青方|粉方|橙方|黄绿方|深青方|靛蓝方|栗红方|钢灰方|冰蓝方|橄榄方/g, (m) => names[m] || m);
   }
   function fillOnlinePresets() {
     const sel = $('#onlinePreset'); if (!sel) return;
@@ -1944,7 +2104,7 @@
       <li><b>焦土</b>：非首都城市反复易手达到 3 次，进入 5 回合临时不可用；期间不产金币、不计核心，期满归还最后占领方；若最后占领方已出局则恢复中立。</li>
       <li>易手即扣规则下，汉中、襄阳、合肥、荆州开局预设 1 级工事。</li>
     </ul>
-    <p><b>AI 与剧本</b>：剧情 AI 按世祚差判断局势，优先首都、原属城市和重镇，更重视己方首都与原属城市防守；结盟时也按世祚判断领先者。现有剧本：-280（战国七雄）、262（三国）、383（东晋前秦·淝水战前）、384/6（东晋前秦·西域峰值，后燕暂驻荥阳）、386/12（十方并立）、395/12（后秦后燕并立）、572（陈齐周时期）、1208（金南宋时期）。</p>
+    <p><b>AI 与剧本</b>：剧情 AI 按世祚差判断局势，优先首都、原属城市和重镇，更重视己方首都与原属城市防守；结盟时也按世祚判断领先者。现有剧本：-280（战国七雄）、262（三国）、327（东晋前赵后赵）、383（东晋前秦·淝水战前）、384/6（东晋前秦·西域峰值，后燕暂驻荥阳）、386/12（十方并立）、395/12（后秦后燕并立）、409（东晋北魏十方并立）、497（宋魏对峙）、572（陈齐周时期）、943（五代十国）、1208（金南宋时期）、2026（台海剧本）。</p>
 
     <h3>2. 开局</h3>
     <ul>

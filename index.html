@@ -36,6 +36,12 @@
         <pattern id="hatch-pink" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#ffe3f7"/><rect width="2.6" height="6" fill="#b34c93"/></pattern>
         <pattern id="hatch-orange" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#ffd0a6"/><rect width="2.6" height="6" fill="#b54a00"/></pattern>
         <pattern id="hatch-lime" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#e0f7a6"/><rect width="2.6" height="6" fill="#5f7a00"/></pattern>
+        <pattern id="hatch-teal" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#99e2db"/><rect width="2.6" height="6" fill="#094f49"/></pattern>
+        <pattern id="hatch-indigo" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#c2bef7"/><rect width="2.6" height="6" fill="#231d7a"/></pattern>
+        <pattern id="hatch-maroon" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f5b3c4"/><rect width="2.6" height="6" fill="#580a22"/></pattern>
+        <pattern id="hatch-slate" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#cbd5e1"/><rect width="2.6" height="6" fill="#334155"/></pattern>
+        <pattern id="hatch-sky" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#dbf3fd"/><rect width="2.6" height="6" fill="#13749e"/></pattern>
+        <pattern id="hatch-olive" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#cde3a4"/><rect width="2.6" height="6" fill="#2d4a01"/></pattern>
         <pattern id="hatch-off" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#aeb4ba"/><rect width="1.2" height="6" fill="#8b9299"/></pattern>
       </defs>
       <g id="viewport">
@@ -61,6 +67,7 @@
       <span id="onlineBarTimer"></span>
     </div>
     <div id="tip" class="tip hidden"></div>
+    <div id="radialMenu" class="radial-menu hidden"></div>
     <div class="zoom">
       <button id="zIn" title="放大">＋</button><button id="zOut" title="缩小">－</button><button id="zReset" title="回到全国">⌂</button>
     </div>
@@ -139,6 +146,18 @@
           <option value="eve9">AIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAI</option>
           <option value="pve10">1PVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAI</option>
           <option value="eve10">AIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAI</option>
+          <option value="pve11">1PVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAI</option>
+          <option value="eve11">AIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAI</option>
+          <option value="pve12">1PVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAI</option>
+          <option value="eve12">AIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAI</option>
+          <option value="pve13">1PVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAI</option>
+          <option value="eve13">AIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAI</option>
+          <option value="pve14">1PVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAI</option>
+          <option value="eve14">AIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAI</option>
+          <option value="pve15">1PVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAI</option>
+          <option value="eve15">AIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAI</option>
+          <option value="pve16">1PVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAI</option>
+          <option value="eve16">AIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAIVSAI</option>
         </select>
         <div id="modeDesc" class="hint"></div>
       </label>
@@ -163,7 +182,7 @@
         <div id="roundsHint" class="hint">只影响回合上限；60% 领土、领先 25 分保持 3 回合仍会提前结束。</div>
       </label>
       <label id="firstWrap">先后手
-        <select id="optFirst"><option value="random">随机</option><option value="red">红方先手</option><option value="blue">蓝方先手</option><option value="green">绿方先手</option><option value="gold">黄方先手</option><option value="brown">棕方先手</option><option value="purple">紫方先手</option><option value="cyan">青方先手</option></select>
+        <select id="optFirst"><option value="random">随机</option><option value="red">红方先手</option><option value="blue">蓝方先手</option><option value="green">绿方先手</option><option value="gold">黄方先手</option><option value="brown">棕方先手</option><option value="purple">紫方先手</option><option value="cyan">青方先手</option><option value="pink">粉方先手</option><option value="orange">橙方先手</option><option value="lime">黄绿方先手</option><option value="teal">深青方先手</option><option value="indigo">靛蓝方先手</option><option value="maroon">栗红方先手</option><option value="slate">钢灰方先手</option><option value="sky">冰蓝方先手</option><option value="olive">橄榄方先手</option></select>
       </label>
       <label class="check"><input type="checkbox" id="optSea" checked> 开启跨海渡口（跨海 13 条：湛江–海口、宁波/上海–舟山、大连–烟台、上海–宁波、威海/天津–大连、北海–海口、深圳–珠海、三亚–三沙、青岛–连云港、大连–连云港、青岛–上海）</label>
       <label class="check"><input type="checkbox" id="optSar" checked> 纳入港澳台（香港、澳门、台湾 22 县市；自动接入 9 条港澳台渡口）</label>
