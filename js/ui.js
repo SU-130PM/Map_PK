@@ -106,8 +106,60 @@
   }
   svg.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.18 : 1 / 1.18, e.clientX, e.clientY); }, { passive: false });
   let drag = null;
-  svg.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false, id: e.pointerId, target: e.target }; });
+  const activePointers = new Map();
+  let pinch = null;
+  function startPinch() {
+    if (activePointers.size < 2) return;
+    const pts = [...activePointers.values()];
+    const a = pts[0], b = pts[1];
+    const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+    const p = toSvg(cx, cy);
+    pinch = {
+      dist: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+      px: p.x, py: p.y, x: view.x, y: view.y, k: view.k
+    };
+    drag = null;
+    svg.classList.add('dragging');
+    hideTip();
+    closeRadialMenu();
+  }
+  function finishPinch(keepPointer) {
+    pinch = null;
+    if (keepPointer && activePointers.size === 1) {
+      const [id, p] = activePointers.entries().next().value;
+      drag = { x: p.x, y: p.y, vx: view.x, vy: view.y, moved: true, id, target: null };
+    } else {
+      drag = null;
+      svg.classList.remove('dragging');
+    }
+  }
+  svg.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointers.size === 1) {
+      drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false, id: e.pointerId, target: e.target };
+    } else if (activePointers.size === 2) {
+      startPinch();
+    } else {
+      drag = null;
+    }
+  });
   window.addEventListener('pointermove', (e) => {
+    if (activePointers.has(e.pointerId)) activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && activePointers.size >= 2) {
+      const pts = [...activePointers.values()];
+      const a = pts[0], b = pts[1];
+      const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+      const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const nk = Math.max(0.9, Math.min(14, pinch.k * (dist / pinch.dist)));
+      const factor = nk / pinch.k;
+      const p = toSvg(cx, cy);
+      view.k = nk;
+      view.x = p.x - (pinch.px - pinch.x) * factor;
+      view.y = p.y - (pinch.py - pinch.y) * factor;
+      applyView();
+      return;
+    }
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) > 5) { drag.moved = true; svg.classList.add('dragging'); hideTip(); closeRadialMenu(); }
@@ -116,16 +168,27 @@
       view.x = drag.vx + (b.x - a.x); view.y = drag.vy + (b.y - a.y); applyView();
     }
   });
-  window.addEventListener('pointerup', (e) => {
-    if (!drag) return;
-    const d = drag; drag = null; svg.classList.remove('dragging');
-    if (!d.moved) {
-      let t = document.elementFromPoint(e.clientX, e.clientY);
-      if (!(t && t.dataset && t.dataset.id && t.closest('#regLayer, #sanshaInset'))) t = d.target;
-      if (t && t.dataset && t.dataset.id && t.closest('#regLayer, #sanshaInset')) selectRegion(t.dataset.id);
-      else if (t && t.closest('#map')) selectRegion(null);
+  function endPointer(e, cancelled) {
+    if (!activePointers.has(e.pointerId)) return;
+    activePointers.delete(e.pointerId);
+    if (pinch) {
+      if (activePointers.size >= 2) {
+        startPinch();
+        return;
+      }
+      finishPinch(activePointers.size === 1);
+      return;
     }
-  });
+    if (!drag || drag.id !== e.pointerId) return;
+    const d = drag; drag = null; svg.classList.remove('dragging');
+    if (d.moved || cancelled) return;
+    let t = document.elementFromPoint(e.clientX, e.clientY);
+    if (!(t && t.dataset && t.dataset.id && t.closest('#regLayer, #sanshaInset'))) t = d.target;
+    if (t && t.dataset && t.dataset.id && t.closest('#regLayer, #sanshaInset')) selectRegion(t.dataset.id);
+    else if (t && t.closest('#map')) selectRegion(null);
+  }
+  window.addEventListener('pointerup', (e) => endPointer(e, false));
+  window.addEventListener('pointercancel', (e) => endPointer(e, true));
   $('#zIn').onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(1.4, r.left + r.width / 2, r.top + r.height / 2); };
   $('#zOut').onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(1 / 1.4, r.left + r.width / 2, r.top + r.height / 2); };
   $('#zReset').onclick = () => { view = { k: 1, x: 0, y: 0 }; applyView(); };
