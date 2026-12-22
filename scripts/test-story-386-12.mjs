@@ -22,8 +22,8 @@ ok(sc.colors.join(',') === 'red,gold,blue,cyan,green,orange,pink,lime,brown,purp
 ok(sc.conflicts.length === 0 && sc.missing.length === 0, '地级市无冲突且名称可解析');
 const counts = {};
 for (const id of Object.keys(sc.owners)) counts[sc.owners[id]] = (counts[sc.owners[id]] || 0) + 1;
-ok(counts.red === 2 && counts.gold === 15 && counts.blue === 25 && counts.cyan === 9 && counts.green === 225 && counts.orange === 8 && counts.pink === 8 && counts.lime === 4 && counts.brown === 6 && counts.purple === 13, '十方开局数量');
-ok(Object.keys(sc.owners).length === 315 && g.ids.length - Object.keys(sc.owners).length === 76, '315 城、76 中立');
+ok(counts.red === 2 && counts.gold === 15 && counts.blue === 25 && counts.cyan === 9 && counts.green === 225 && counts.orange === 10 && counts.pink === 8 && counts.lime === 4 && counts.brown === 6 && counts.purple === 13, '十方开局数量');
+ok(Object.keys(sc.owners).length === 317 && g.ids.length - Object.keys(sc.owners).length === 74, '317 城、74 中立');
 ok(sc.noCapitalFactions.join() === 'purple', '高句丽为无首都势力');
 ok(!sc.capitals.purple && sc.capitals.red === by['定西'].id && sc.capitals.gold === by['西安'].id && sc.capitals.blue === by['保定'].id && sc.capitals.cyan === by['长治'].id && sc.capitals.green === by['南京'].id && sc.capitals.orange === by['武威'].id && sc.capitals.pink === by['呼和浩特'].id && sc.capitals.lime === by['兰州'].id && sc.capitals.brown === by['海南州'].id, '九国首都');
 const expected = {
@@ -32,13 +32,13 @@ const expected = {
   北京: 'blue', 保定: 'blue', 安阳: 'blue', 德州: 'blue',
   长治: 'cyan', 太原: 'cyan', 临汾: 'cyan',
   南京: 'green', 成都: 'green', 重庆: 'green', 汉中: 'green', 郑州: 'green', 济南: 'green', 徐州: 'green', 合肥: 'green', 武汉: 'green', 昆明: 'green',
-  西宁: 'orange', 海东: 'orange', 武威: 'orange', 吐鲁番: 'orange', 兰州: 'lime',
+  西宁: 'orange', 海东: 'orange', 武威: 'orange', 吐鲁番: 'orange', 哈密: 'orange', 阿拉善盟: 'orange', 兰州: 'lime',
   呼和浩特: 'pink', 包头: 'pink', 大同: 'pink', 朔州: 'pink',
   白银: 'lime', 临夏: 'lime', 甘南: 'lime',
   海南州: 'brown', 海西: 'brown', 玉树: 'brown',
   沈阳: 'purple', 通化: 'purple', 白山: 'purple', 辽源: 'purple',
   长春: 'neutral', 吉林: 'neutral', 乌鲁木齐: 'neutral', 阿克苏: 'neutral', 和田: 'neutral',
-  拉萨: 'neutral', 哈尔滨: 'neutral', 台北: 'neutral', 三沙: 'neutral', 阿拉善盟: 'neutral', 锡林郭勒盟: 'neutral'
+  拉萨: 'neutral', 哈尔滨: 'neutral', 台北: 'neutral', 三沙: 'neutral', 锡林郭勒盟: 'neutral'
 };
 for (const [name, color] of Object.entries(expected)) ok((sc.owners[by[name].id] || 'neutral') === color, `${name} 归 ${color}`);
 const rules = E.makeRules('v31');
@@ -52,5 +52,5 @@ s.current = 'purple'; s.mustChoose = 'purple';
 const pickId = g.ids.find((id) => s.owner[id] === 'purple');
 ok(E.chooseCapital(s, 'purple', pickId).ok, '高句丽开局自选首都');
 ok(g.ids.filter((id) => s.owner[id] === 'purple').every((id) => s.supplied[id]), '高句丽选都后全境补给');
-ok(globalThis.window.STORY_DATA.scenarios.map((x) => x.id).join(',') === '-280,262,383,384/6,386/12,572,1208', '剧本下拉按年月递增');
+ok(globalThis.window.STORY_DATA.scenarios.map((x) => x.id).join(',') === '-280,262,383,384/6,386/12,395/12,572,1208', '剧本下拉按年月递增');
 console.log('Story 386/12 unit tests passed: ' + passed);
