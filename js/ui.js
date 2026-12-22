@@ -636,13 +636,13 @@
     const need = G.rules.storyDominanceRounds ?? 2;
     const streak = G.storyDominantStreak || 0;
     if (streak < need) return null;
-    return { who: G.storyDominantWho, streak, need, loss: G.rules.storyDominanceLoss ?? 2 };
+    return { who: G.storyDominantWho, streak, need, loss: E.storyDominanceLoss(G), max: G.rules.storyDominanceLossMax ?? 5 };
   }
   function renderBanner() {
     const b = $('#banner');
     if (!G) return b.classList.add('hidden');
     const dom = storyDominance();
-    const domText = dom ? `天命所归：${onlineLabel(dom.who)}（连续 ${dom.streak} 回合）· 所有落后方每回合 −${dom.loss} 且不能稳局` : '';
+    const domText = dom ? `天命所归：${onlineLabel(dom.who)}（连续 ${dom.streak} 回合，当前每回合 −${dom.loss}，最高 −${dom.max}）· 所有落后方不能稳局` : '';
     if (online.active && G.phase !== 'over' && G.current !== online.you) {
       const wait = `等待 ${onlineNick(G.current)} ${G.phase === 'pick' ? '选择首都' : G.mustChoose === G.current ? '选择新首都' : '行动'}…`;
       b.textContent = domText ? `${domText} ｜ ${wait}` : wait;
@@ -1232,7 +1232,7 @@
     }
     const dom = storyDominance();
     if (dom) {
-      h += `<div class="dominance-badge"><b>✦ 天命所归</b><span class="dominance-who">${onlineLabel(dom.who)}</span><small>连续 ${dom.streak} 回合主导 · 所有落后方每回合 −${dom.loss} 且不能稳局</small></div>`;
+      h += `<div class="dominance-badge"><b>✦ 天命所归</b><span class="dominance-who">${onlineLabel(dom.who)}</span><small>连续 ${dom.streak} 回合主导 · 所有落后方每回合 −${dom.loss}（最高 −${dom.max}）且不能稳局</small></div>`;
     }
     const initialPlayers = Object.keys(G.players).length;
     const finalDuel = !G.rules.storyRoundLimit && G.order.length === 2
@@ -2115,7 +2115,7 @@
       <li><b>重镇压制</b>：敌方控制且补给正常的原属重镇每座每回合 −1，同一方最多 −3；每 15 座原属重镇豁免 1 座。</li>
       <li><b>稳局</b>：本回合无原属/动态核心净失城，且未受重镇/大势压制时 +2，最高回到 80；没有每回合失地流血。</li>
       <li><b>动态核心</b>：非焦土城市连续归己方且正常补给满 3 回合成为动态核心；失守时按核心扣世祚。</li>
-      <li><b>天命所归（大势压制）</b>：连续 2 回合达到开局归属地区 50%，或达到第二名 1.8 倍；所有落后方每回合 −2 且不能稳局。触发后地图顶部横幅与世祚栏会持续显示“天命所归”。此规则只在“易手即扣”策略下生效。</li>
+      <li><b>天命所归（大势压制）</b>：连续 2 回合达到开局归属地区 50%，或达到第二名 1.8 倍；触发后所有落后方不能稳局，每回合扣分从 −2 起，主导方每多连续主导 1 回合再 −1，最高 −5。地图顶部横幅与世祚栏会显示当前连续回合和扣分。此规则只在“易手即扣”策略下生效。</li>
       <li><b>焦土</b>：非首都城市反复易手达到 3 次，进入 5 回合临时不可用；期间不产金币、不计核心，期满归还最后占领方；若最后占领方已出局则恢复中立。</li>
       <li>易手即扣规则下，汉中、襄阳、合肥、荆州开局预设 1 级工事。</li>
     </ul>

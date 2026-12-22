@@ -57,7 +57,7 @@
     // ---- 剧情模式（世祚）
     story: false, storyVariant: 'v1', storyStartEpoch: 100, storyCapitalLoss: 35, storyLostScale: 30, storyKeyCap: 6, storyRoundLimit: 0, storyFirstRoundAttackOnce: true, storyFinalDuelTwoStartRound: 50,
     storyCapitalLossA: 25, storyCapitalGainA: 10, storyKeyLossA: 5, storyKeyPressureA: 1, storyKeyCapA: 3, storyStabilityA: 2, storyStabilityCapA: 80, storyCapitalImmunityRounds: 2,
-    storyDominanceShare: 0.5, storyDominanceRatio: 1.8, storyDominanceRounds: 2, storyDominanceLoss: 2,
+    storyDominanceShare: 0.5, storyDominanceRatio: 1.8, storyDominanceRounds: 2, storyDominanceLoss: 2, storyDominanceLossStep: 1, storyDominanceLossMax: 5,
     storyCoreRounds: 3, storyScorchFlips: 3, storyScorchRounds: 5,
     storyApShare1: 0.2, storyApShare2: 0.4, storyKeyExemptionEvery: 15,
     storyCityIncomeCap: 99, storyCityOutputCap: 12, storyGoldCap: 40, storyLateExhaustFrom: 50, storyFlipDecaySteps: 8, storyFlipDecayPower: 2,
@@ -1706,6 +1706,14 @@
     if (!s.rules.story || s.rules.storyRoundLimit || s.order.length < 3) return false;
     return s.round >= (s.rules.storyLateExhaustFrom ?? 50);
   }
+  function storyDominanceLoss(s) {
+    const base = s.rules.storyDominanceLoss ?? 2;
+    const step = s.rules.storyDominanceLossStep ?? 1;
+    const max = s.rules.storyDominanceLossMax ?? 5;
+    const need = s.rules.storyDominanceRounds ?? 2;
+    const streak = s.storyDominantStreak || 0;
+    return Math.min(max, base + Math.max(0, streak - need) * step);
+  }
   function storySettleA(s) {
     // 1) 焦土到期：归还给最后占领方
     if (s.storyScorch) {
@@ -1785,7 +1793,7 @@
       }
       const needRounds = s.rules.storyDominanceRounds ?? 2;
       if (s.storyDominantWho && s.storyDominantStreak >= needRounds) {
-        const dLoss = s.rules.storyDominanceLoss ?? 2;
+        const dLoss = storyDominanceLoss(s);
         if (s.storyDominantStreak === needRounds) {
           addLog(s, `天命所归：${PNAME[s.storyDominantWho]}连续 ${s.storyDominantStreak} 回合主导，所有落后方每回合 −${dLoss} 且不能稳局。`);
         }
@@ -2253,7 +2261,7 @@
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, isPersistentIsolation, isolationRounds, supplyInfo, railExpandSource, railExpandSave, settle,
     requestSurrender, cancelSurrender, voteSurrender,
     isAllied, requestAlliance, respondAlliance, cancelAlliance, breakAlliance,
-    storyDistance, storyKeyValue, storyFlipFactor, storyApBonus, storyRanking, storySettle, isStoryScorched, isStoryDynamicCoreOf,
+    storyDistance, storyKeyValue, storyFlipFactor, storyApBonus, storyRanking, storySettle, storyDominanceLoss, isStoryScorched, isStoryDynamicCoreOf,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,
   };

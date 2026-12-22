@@ -391,6 +391,14 @@ function nonKey(owner) {
   ok(d.storyDominantStreak === 2, '第 2 回合主导 streak=2 触发大势压制');
   ok(d.epoch.red === 70 && d.epoch.green === 70, '大势压制扣除落后方 −2 且禁止稳局');
   ok(d.log.some((x) => /天命所归/.test(x.text)), '触发天命所归后写入日志');
+  d.round = 4; E.storySettle(d);
+  ok(d.storyDominantStreak === 3 && d.epoch.red === 67, '连续 3 回合天命所归扣分升至 −3');
+  d.round = 5; E.storySettle(d);
+  ok(d.storyDominantStreak === 4 && d.epoch.red === 63, '连续 4 回合天命所归扣分升至 −4');
+  d.round = 6; E.storySettle(d);
+  ok(d.storyDominantStreak === 5 && d.epoch.red === 58, '连续 5 回合天命所归扣分升至 −5');
+  d.round = 7; E.storySettle(d);
+  ok(d.storyDominantStreak === 6 && d.epoch.red === 53, '连续 6 回合天命所归扣分封顶 −5');
 
   // (c) 动态核心：中立地连续占领并正常补给满 3 回合成为核心；失守后扣世祚并重置
   const c = game(['blue', 'red', 'green'], null, 'a');
