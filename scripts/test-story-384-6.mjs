@@ -22,19 +22,19 @@ ok(sc.colors.join(',') === 'red,green,blue,gold,cyan,brown,purple', '七方颜�
 ok(sc.conflicts.length === 0 && sc.missing.length === 0, '地级市无冲突且名称可解析');
 const counts = {};
 for (const id of Object.keys(sc.owners)) counts[sc.owners[id]] = (counts[sc.owners[id]] || 0) + 1;
-ok(counts.red === 128 && counts.green === 157 && counts.blue === 18 && counts.gold === 4 && counts.cyan === 1 && counts.brown === 6 && counts.purple === 3, '七方开局数量');
-ok(Object.keys(sc.owners).length === 317 && g.ids.length - Object.keys(sc.owners).length === 74, '317 城、74 中立');
+ok(counts.red === 137 && counts.green === 157 && counts.blue === 18 && counts.gold === 4 && counts.cyan === 1 && counts.brown === 6 && counts.purple === 3, '七方开局数量');
+ok(Object.keys(sc.owners).length === 326 && g.ids.length - Object.keys(sc.owners).length === 65, '326 城、65 中立');
 ok(sc.noCapitalFactions.join() === 'purple', '高句丽为无首都势力');
 ok(!sc.capitals.purple && sc.capitals.red === by['西安'].id && sc.capitals.green === by['南京'].id && sc.capitals.blue === by['郑州'].id && sc.capitals.gold === by['铜川'].id && sc.capitals.cyan === by['渭南'].id && sc.capitals.brown === by['海南州'].id, '六国首都');
 const expected = {
-  郑州: 'blue', 北京: 'blue', 锦州: 'blue', 朝阳: 'blue', 西安: 'red', 成都: 'red', 汉中: 'red', 呼和浩特: 'red', 阿拉善盟: 'red', 吐鲁番: 'red', 哈密: 'red',
+  郑州: 'blue', 北京: 'blue', 锦州: 'blue', 朝阳: 'blue', 西安: 'red', 成都: 'red', 汉中: 'red', 呼和浩特: 'red', 阿拉善盟: 'red', 吐鲁番: 'red', 哈密: 'red', 巴州: 'red', 阿克苏: 'red', 克州: 'red', 喀什: 'red', 和田: 'red', 阿拉尔: 'red', 图木舒克: 'red', 铁门关: 'red', 昆玉: 'red',
   南京: 'green', 杭州: 'green', 广州: 'green', 武汉: 'green', 荆州: 'green', 襄阳: 'green', 十堰: 'green', 随州: 'green', 昆明: 'green', 贵阳: 'green', 海口: 'green', 金门: 'green', 连江: 'green', 香港: 'green', 澳门: 'green',
   石家庄: 'blue', 保定: 'blue',
   铜川: 'gold', 延安: 'gold', 庆阳: 'gold', 平凉: 'gold',
   渭南: 'cyan',
   海西: 'brown', 海北: 'brown', 海南州: 'brown', 黄南: 'brown', 果洛: 'brown', 玉树: 'brown',
   沈阳: 'red', 通化: 'purple', 白山: 'purple', 辽源: 'purple',
-  长春: 'neutral', 吉林: 'neutral', 阿克苏: 'neutral', 和田: 'neutral', 巴州: 'neutral', 乌鲁木齐: 'neutral', 喀什: 'neutral',
+  长春: 'neutral', 吉林: 'neutral', 乌鲁木齐: 'neutral',
   拉萨: 'neutral', 哈尔滨: 'neutral', 台北: 'neutral', 三沙: 'neutral', 锡林郭勒盟: 'neutral'
 };
 for (const [name, color] of Object.entries(expected)) ok((sc.owners[by[name].id] || 'neutral') === color, `${name} 归 ${color}`);
