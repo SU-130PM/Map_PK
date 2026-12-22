@@ -49,6 +49,6 @@ s.current = 'purple'; s.mustChoose = 'purple';
 const pickId = g.ids.find((id) => s.owner[id] === 'purple');
 ok(E.chooseCapital(s, 'purple', pickId).ok, '高句丽开局自选首都');
 ok(g.ids.filter((id) => s.owner[id] === 'purple').every((id) => s.supplied[id]), '高句丽选都后全境补给');
-ok(globalThis.window.STORY_DATA.scenarios.map((x) => x.id).join(',') === '-280,262,327,383,384/6,386/12,395/12,409,497,572,943,1208,2026', '剧本下拉按年月递增');
+ok(globalThis.window.STORY_DATA.scenarios.map((x) => x.id).join(',') === '-280,262,327,383,384/6,386/12,395/12,409,449,572,943,1208,2026', '剧本下拉按年月递增');
 console.log('Story 384/6 unit tests passed: ' + passed);
 
