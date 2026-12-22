@@ -22,12 +22,12 @@ ok(sc.colors.join(',') === 'red,green,brown,purple,cyan,blue', '六方颜色');
 ok(sc.conflicts.length === 0 && sc.missing.length === 0, '地级市无冲突且名称可解析');
 const counts = {};
 for (const id of Object.keys(sc.owners)) counts[sc.owners[id]] = (counts[sc.owners[id]] || 0) + 1;
-ok(counts.red === 178 && counts.green === 129 && counts.brown === 8 && counts.purple === 3 && counts.cyan === 1 && counts.blue === 1, '六方开局数量');
-ok(Object.keys(sc.owners).length === 320 && g.ids.length - Object.keys(sc.owners).length === 71, '320 城、71 中立');
+ok(counts.red === 179 && counts.green === 129 && counts.brown === 8 && counts.purple === 3 && counts.cyan === 1 && counts.blue === 1, '六方开局数量');
+ok(Object.keys(sc.owners).length === 321 && g.ids.length - Object.keys(sc.owners).length === 70, '321 城、70 中立');
 ok(sc.noCapitalFactions.join() === 'purple', '高句丽为无首都势力');
 ok(!sc.capitals.purple && sc.capitals.red === by['西安'].id && sc.capitals.green === by['南京'].id && sc.capitals.brown === by['海南州'].id && sc.capitals.cyan === by['阿克苏'].id && sc.capitals.blue === by['和田'].id, '五国首都');
 const expected = {
-  北京: 'red', 西安: 'red', 成都: 'red', 昆明: 'red', 贵阳: 'red', 襄阳: 'red', 十堰: 'red', 随州: 'red', 呼和浩特: 'red', 朝阳: 'red',
+  北京: 'red', 西安: 'red', 成都: 'red', 昆明: 'red', 贵阳: 'red', 襄阳: 'red', 十堰: 'red', 随州: 'red', 呼和浩特: 'red', 阿拉善盟: 'red', 朝阳: 'red',
   南京: 'green', 杭州: 'green', 广州: 'green', 武汉: 'green', 荆州: 'green', 宜昌: 'green', 恩施: 'green', 神农架: 'green', 荆门: 'green', 海口: 'green', 金门: 'green', 连江: 'green', 香港: 'green', 澳门: 'green',
   沈阳: 'red', 通化: 'purple', 白山: 'purple', 辽源: 'purple',
   长春: 'neutral', 吉林: 'neutral',
@@ -35,7 +35,7 @@ const expected = {
   吐鲁番: 'red', 哈密: 'red',
   阿克苏: 'cyan',
   和田: 'blue',
-  拉萨: 'neutral', 哈尔滨: 'neutral', 台北: 'neutral', 三沙: 'neutral', 阿拉善盟: 'neutral', 锡林郭勒盟: 'neutral', 乌鲁木齐: 'neutral', 喀什: 'neutral'
+  拉萨: 'neutral', 哈尔滨: 'neutral', 台北: 'neutral', 三沙: 'neutral', 锡林郭勒盟: 'neutral', 乌鲁木齐: 'neutral', 喀什: 'neutral'
 };
 for (const [name, color] of Object.entries(expected)) ok((sc.owners[by[name].id] || 'neutral') === color, `${name} 归 ${color}`);
 const rules = E.makeRules('v31');
