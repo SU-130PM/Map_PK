@@ -1786,11 +1786,14 @@
       const needRounds = s.rules.storyDominanceRounds ?? 2;
       if (s.storyDominantWho && s.storyDominantStreak >= needRounds) {
         const dLoss = s.rules.storyDominanceLoss ?? 2;
+        if (s.storyDominantStreak === needRounds) {
+          addLog(s, `天命所归：${PNAME[s.storyDominantWho]}连续 ${s.storyDominantStreak} 回合主导，所有落后方每回合 −${dLoss} 且不能稳局。`);
+        }
         for (const p of s.order.slice()) {
           if (p === s.storyDominantWho) continue;
           underPressure[p] = true;
           s.epoch[p] = Math.max(0, (s.epoch[p] ?? 100) - dLoss);
-          addLog(s, `${PNAME[p]}回合结算：大势压制（${PNAME[s.storyDominantWho]}连续 ${s.storyDominantStreak} 回合主导） −${dLoss}，世祚 → ${s.epoch[p]}。`);
+          addLog(s, `${PNAME[p]}回合结算：天命所归（${PNAME[s.storyDominantWho]}连续 ${s.storyDominantStreak} 回合主导） −${dLoss}，世祚 → ${s.epoch[p]}。`);
         }
       }
     }

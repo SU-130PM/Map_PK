@@ -259,6 +259,10 @@ body.side-resizing{user-select:none;cursor:row-resize}
 #epochBoard .epoch-row.red .epoch-fill{background:var(--red)}#epochBoard .epoch-row.blue .epoch-fill{background:var(--blue)}#epochBoard .epoch-row.green .epoch-fill{background:var(--green)}#epochBoard .epoch-row.gold .epoch-fill{background:var(--p-gold)}#epochBoard .epoch-row.brown .epoch-fill{background:var(--p-brown)}#epochBoard .epoch-row.purple .epoch-fill{background:var(--p-purple)}#epochBoard .epoch-row.cyan .epoch-fill{background:var(--p-cyan)}
 #epochBoard .epoch-value{width:27px;flex:none;text-align:right;color:#e9f1fb;font-variant-numeric:tabular-nums}
 #epochBoard .epoch-row.out{opacity:.42}
+#epochBoard .dominance-badge{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;margin:8px 0 4px;padding:7px 9px;border:1px solid #ffd166;border-radius:8px;background:linear-gradient(135deg,#4a3818ee,#2a2110ee);color:#ffe9a8;font-size:11px;line-height:1.35;box-shadow:0 0 18px #ffc94a33}
+#epochBoard .dominance-badge b{flex-basis:100%;font-size:12px;letter-spacing:1px;color:#fff2bf}
+#epochBoard .dominance-badge .dominance-who{font-weight:700;color:#ffe07a}
+#epochBoard .dominance-badge small{flex-basis:100%;color:#e5d7a8;font-size:10px}
 #rulesBody h3{margin:16px 0 6px;font-size:15px;color:var(--gold)}
 #rulesBody p,#rulesBody li{color:#cbd6e2;font-size:13.5px;margin:3px 0}
 #rulesBody ul{margin:4px 0;padding-left:20px}
