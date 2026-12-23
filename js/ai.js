@@ -10,6 +10,33 @@
   const power = (s, p) => (s.rules.story ? (s.epoch?.[p] ?? 0) : E.total(s, p));
   const diploPower = (s, p) => (s.rules.story ? ((s.epoch?.[p] ?? 0) + E.territory(s, p) * 0.5) : E.total(s, p));
 
+  /** AI 只结“有共同边界”的邻国关系；远交在现行规则里既不能借道补给，也不会自动参战。 */
+  function sharesBorder(s, a, b) {
+    if (!a || !b || a === b) return false;
+    for (const id of s.g.ids) {
+      if (s.owner[id] !== a) continue;
+      for (const nb of s.g.land[id]) if (s.owner[nb] === b) return true;
+    }
+    return false;
+  }
+  /** 目标方当前最危险的陆上邻国实力。 */
+  function borderThreat(s, p) {
+    let best = 0;
+    for (const id of s.g.ids) {
+      if (s.owner[id] !== p) continue;
+      for (const nb of s.g.land[id]) {
+        const o = s.owner[nb];
+        if (o && o !== p) best = Math.max(best, diploPower(s, o));
+      }
+    }
+    return best;
+  }
+  function globalLeader(s) {
+    const ranks = s.order.map((p) => ({ p, v: diploPower(s, p) })).sort((a, b) => b.v - a.v);
+    if (ranks.length < 2 || ranks[0].v <= ranks[1].v + 1e-9) return null;
+    return ranks[0].p;
+  }
+
   function pickCapital(s, p) {
     const cands = [];
     for (const id of s.g.ids) {
@@ -665,11 +692,12 @@
     if (s.phase !== 'playing' || s.order.length < 3 || s.surrender || s.allianceOffer) return null;
     const pl = s.players[p];
     if (pl.allianceRound === s.round) return null;
+    const top = globalLeader(s);
     const myBloc = E.findBloc(s, p);
     if (myBloc) {
-      if (myBloc.leader !== p || myBloc.members.length >= E.blocCap(s)) return null;
+      if (myBloc.leader !== p || top === p || myBloc.members.length >= E.blocCap(s)) return null;
       const candidates = s.order
-        .filter((o) => o !== p && !E.findBloc(s, o))
+        .filter((o) => o !== p && o !== top && !E.findBloc(s, o) && sharesBorder(s, p, o))
         .map((o) => ({ o, v: diploPower(s, o) }))
         .sort((a, b) => b.v - a.v);
       for (const x of candidates) {
@@ -682,18 +710,18 @@
     const totals = s.order.map((o) => ({ o, v: diploPower(s, o) })).sort((a, b) => b.v - a.v);
     const leader = totals[0]; const me = totals.find((x) => x.o === p);
     if (!leader || !me || me.v >= leader.v) return null;
-    // 优先申请加入现有联盟（避免所有人都另起山头）。
+    // 优先申请加入现有联盟（避免所有人都另起山头）；只考虑有共同边界的联盟。
     const blocs = E.ensureBlocs(s).slice()
-      .filter((b) => b.leader !== p && b.leader !== leader.o && b.members.length < E.blocCap(s))
+      .filter((b) => b.leader !== p && b.leader !== leader.o && b.members.length < E.blocCap(s) && sharesBorder(s, p, b.leader))
       .sort((a, b) => diploPower(s, b.leader) - diploPower(s, a.leader));
     for (const b of blocs) {
       const info = E.allianceRequestInfo(s, p, b.leader);
       if (info.error || !info.cost || pl.ap < info.cost.ap || pl.gold < info.cost.gold) continue;
       return b.leader;
     }
-    // 没有可加入的联盟时，找一个非领先者共同建盟。
+    // 没有可加入的联盟时，找一个有共同边界的非领先者共同建盟。
     const candidates = s.order
-      .filter((o) => o !== p && o !== leader.o && !E.findBloc(s, o))
+      .filter((o) => o !== p && o !== leader.o && !E.findBloc(s, o) && sharesBorder(s, p, o))
       .map((o) => ({ o, v: diploPower(s, o) }))
       .sort((a, b) => b.v - a.v);
     for (const x of candidates) {
@@ -710,9 +738,17 @@
     const offer = s.allianceOffer;
     const role = offer && offer.to === p ? (offer.role || 'found') : 'found';
     const mine = E.findBloc(s, p), theirs = E.findBloc(s, from);
+    const top = globalLeader(s);
+    // 第一势力不会加入别人的联盟，也不接受别人加入自己；避免“谁发起都秒组联合政府”。
+    if (p === top || from === top) return false;
+    // 现行联盟没有自动参战义务，远距离成员既不能借道补给，也不能替你挡刀。
+    if (!sharesBorder(s, p, from)) return false;
+    const myPower = diploPower(s, p);
+    const theirPower = diploPower(s, from);
     if (role === 'join') {
       if (!mine || mine.leader !== p || theirs || mine.members.length >= E.blocCap(s)) return false;
-      return diploPower(s, from) <= Math.max(...s.order.filter((o) => o !== p).map((o) => diploPower(s, o)));
+      if (theirPower > myPower * 1.35) return false;
+      return true;
     }
     if (mine) return false;
     if (role === 'invite') {
@@ -720,8 +756,9 @@
     } else if (theirs) return false;
     const join = E.allianceJoinCost(s);
     if (s.players[p].gold < join.gold) return false;
-    const others = s.order.filter((o) => o !== from).map((o) => diploPower(s, o));
-    return diploPower(s, from) <= Math.max(...others);
+    // 自己明显更强、又没有邻国压境时，不加入一个更弱联盟当搬运工。
+    if (myPower > theirPower * 1.35 && borderThreat(s, p) <= myPower * 0.95) return false;
+    return true;
   }
 
   function acceptDiplo(s, p) {

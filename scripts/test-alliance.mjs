@@ -29,6 +29,12 @@ function makeBloc(s, leader, members, id = 'b1') {
   s.blocs = [{ id, leader, members: members.slice(), foundedRound: s.round, lastCallRound: null, call: null }];
   s.blocSeq = 1;
 }
+function makeBorder(s, a, b) {
+  const cap = s.players[b].capital;
+  const id = g.land[cap].find((n) => n !== cap && !s.owner[n]);
+  if (id) { s.owner[id] = a; s.supplied[id] = true; }
+  return id;
+}
 
 // 1. 联盟上限：16 方封顶 6，7 方为 4，5 方为 3，3 方为 2；建盟 2AP+10，入盟 5 金
 {
@@ -175,13 +181,22 @@ function makeBloc(s, leader, members, id = 'b1') {
 {
   const s3 = game(['red', 'blue', 'green']);
   s3.players.red.s3 = 50;
+  makeBorder(s3, 'blue', 'red');
   ok(!AI.acceptAlliance(s3, 'blue', 'red'), 'AI 不接受领先者的结盟请求');
   s3.players.green.s3 = 100;
+  ok(!AI.acceptAlliance(s3, 'green', 'blue'), '第一势力不会接受别人邀请加入联盟');
+  const noBorder = game(['red', 'blue', 'green']);
+  noBorder.players.green.s3 = 100;
+  ok(!AI.acceptAlliance(noBorder, 'blue', 'red'), '没有共同边界的 AI 不会接受结盟');
+  s3.players.blue.s3 = 80;
+  ok(!AI.acceptAlliance(s3, 'blue', 'red'), '明显更强的 AI 不会加入更弱的联盟（除非邻国压境）');
   const t = AI.allianceTarget(s3, 'red');
-  ok(t && t !== 'green' && t !== 'red', '落后的 AI 会寻找非领先者结盟');
+  ok(t && t !== 'green' && t !== 'red', '落后的 AI 会寻找相邻的非领先者结盟');
   ok(AI.allianceTarget(s3, 'green') === null, '领先的 AI 不会主动发起结盟');
   const s5 = game();
   makeBloc(s5, 'red', ['red', 'blue']);
+  makeBorder(s5, 'green', 'red');
+  s5.players.gold.s2 = 100;
   s5.players.red.ap = 5; s5.players.red.gold = 30;
   const invite = AI.allianceTarget(s5, 'red');
   ok(invite && !E.findBloc(s5, invite), '盟主 AI 会邀请未结盟势力');
