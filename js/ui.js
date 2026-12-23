@@ -711,7 +711,7 @@
     }
     if (marriage.length) {
       h += '<h5>和亲</h5>';
-      for (const x of marriage) h += `<div class="ally-row"><i class="ally-dot ${x.a}"></i><span>${onlineLabel(x.a)}</span><span class="ally-arrow">↔</span><i class="ally-dot ${x.b}"></i><span>${onlineLabel(x.b)}</span><span class="ally-status">剩${Math.max(1, x.until - G.round)}回合</span></div>`;
+      for (const x of marriage) h += `<div class="ally-row"><i class="ally-dot ${x.a}"></i><span>${onlineLabel(x.a)}</span><span class="ally-arrow">↔</span><i class="ally-dot ${x.b}"></i><span>${onlineLabel(x.b)}</span><span class="ally-status">剩${Math.max(1, x.until - G.round)}回合${x.res ? ' · 共享' + E.RES_NAME[x.res] : ''}</span></div>`;
     }
     if (offer || diploOffer) {
       h += '<h5>待回应</h5>';
@@ -1330,10 +1330,10 @@
     E.cancelAlliance(G, G.allianceOffer.by);
     render();
   }
-  function humanDiploRequest(kind, to, id) {
+  function humanDiploRequest(kind, to, id, res) {
     if (!G || G.phase !== 'playing' || !humanTurn() || !to) return;
-    if (online.active) { onlineSend({ type: 'action', action: { type: kind, to, id } }); return; }
-    const r = E.perform(G, G.current, { type: kind, to, id });
+    if (online.active) { onlineSend({ type: 'action', action: { type: kind, to, id, res } }); return; }
+    const r = E.perform(G, G.current, { type: kind, to, id, res });
     if (!r.ok) return toast(r.msg, 'warn');
     resolveAiDiploTarget();
     saveLocalGame();
@@ -1356,6 +1356,15 @@
     render();
     tick();
   }
+  function humanBreakMarriage() {
+    if (!G || G.phase !== 'playing' || !humanTurn()) return;
+    if (online.active) { onlineSend({ type: 'action', action: { type: 'breakMarriage' } }); return; }
+    const r = E.perform(G, G.current, { type: 'breakMarriage' });
+    if (!r.ok) return toast(r.msg, 'warn');
+    saveLocalGame();
+    render();
+    tick();
+  }
   function syncAllianceModal() {
     const modal = $('#allianceModal');
     if (!modal) return;
@@ -1370,7 +1379,7 @@
         ? `${onlineLabel(req.by)} 请求向你称臣，成为你的附庸。`
         : kind === 'peace'
           ? `${onlineLabel(req.by)} 请求割让${RMAP[req.city].short}求和，换取 ${G.rules.peaceTruceRounds ?? 5} 回合停战。`
-          : `${onlineLabel(req.by)} 请求与你和亲（需双方接壤），双方 ${G.rules.marriageRounds ?? 8} 回合互不侵犯并每回合 +${G.rules.marriageIncome ?? 1} 金。`;
+          : `${onlineLabel(req.by)} 请求与你和亲，双方 ${G.rules.marriageRounds ?? 8} 回合互不侵犯并每回合 +${G.rules.marriageIncome ?? 2} 金；共享${E.RES_NAME[req.res || 'energy']}资源。`;
     } else {
       const role = req.role || 'found';
       const join = E.allianceJoinCost(G);
@@ -1382,6 +1391,14 @@
     }
     $('#allianceText').textContent = text;
     modal.classList.remove('hidden');
+  }
+  function marriageSectionHtml(p, pl) {
+    const targets = G.order.filter((o) => o !== p && !E.vassalOf(G, o)
+      && !E.diploRequestInfo(G, p, 'marriage', o, null).error);
+    if (!targets.length) return '';
+    const resOpts = ['energy', 'steel', 'grain', 'rare'].map((r) => `<option value="${r}">${E.RES_ICON[r]}${E.RES_NAME[r]}</option>`).join('');
+    return `<div class="dip-note">和亲：提出方 1 AP + ${G.rules.marriageCost ?? 5} 金；${G.rules.marriageRounds ?? 8} 回合互不侵犯，双方每回合 +${G.rules.marriageIncome ?? 2} 金；可选共享 1 种战略资源。联盟成员可与联盟外对象和亲，但不能和同一联盟成员和亲。</div>`
+      + `<div class="dip-row"><select id="marriageRes" title="选择与对方共享的战略资源">${resOpts}</select>${targets.map((o) => `<button class="ghost" data-diplo-kind="marriage" data-diplo-to="${o}">与 ${onlineLabel(o)} 和亲</button>`).join('')}</div>`;
   }
   function renderDiplomacy() {
     const box = $('#diplomacy');
@@ -1405,11 +1422,19 @@
     if (vassals.length) h += `<div class="dip-note">附庸：${vassals.map((v) => onlineLabel(v)).join('、')}。</div>`;
     for (const x of pacts) {
       const other = x.a === p ? x.b : x.a;
-      h += `<div class="dip-note">${x.type === 'peace' ? '停战' : '和亲'}：${onlineLabel(other)}，至第 ${x.until} 回合。</div>`;
+      const extra = x.type === 'marriage' && x.res ? `，共享${E.RES_NAME[x.res]}` : '';
+      h += `<div class="dip-note">${x.type === 'peace' ? '停战' : '和亲'}：${onlineLabel(other)}，至第 ${x.until} 回合${extra}。`;
+      if (x.type === 'marriage' && humanTurn()) {
+        const err = E.check(G, p, { type: 'breakMarriage' });
+        const cost = G.rules.story ? `−${G.rules.marriageBreakEpoch ?? 5} 世祚` : `${G.rules.marriageBreakGold ?? 10} 金`;
+        h += ` <button class="ghost" data-break-marriage ${err ? 'disabled' : ''}>破约（${cost}）</button>`;
+      }
+      h += '</div>';
     }
     if (diploOffer) {
       const kind = diploOffer.kind === 'vassal' ? '称臣' : diploOffer.kind === 'peace' ? '割地求和' : '和亲';
-      h += `<div class="dip-note">${onlineLabel(diploOffer.by)} 向 ${onlineLabel(diploOffer.to)} 请求${kind}，等待回应。</div>`;
+      const extra = diploOffer.kind === 'marriage' && diploOffer.res ? `（共享${E.RES_NAME[diploOffer.res]}）` : '';
+      h += `<div class="dip-note">${onlineLabel(diploOffer.by)} 向 ${onlineLabel(diploOffer.to)} 请求${kind}${extra}，等待回应。</div>`;
       if (humanTurn() && diploOffer.by === p) h += '<div class="dip-row"><button id="btnAllianceCancel" class="ghost">取消请求（不退款）</button></div>';
     } else if (offer) {
       const role = offer.role || 'found';
@@ -1445,6 +1470,7 @@
         }
         const can = pl.gold >= bc;
         h += `<div class="dip-row"><button id="btnBreakAlliance" class="ghost" ${can ? '' : 'disabled'} title="主动退出联盟并支付 ${bc} 金币">退出联盟 · ${bc} 金</button></div>`;
+        h += marriageSectionHtml(p, pl);
       }
     } else {
       h += `<div class="dip-note">当前没有联盟。建盟需要 ${ac.ap} AP + ${ac.gold} 金；入盟需要 ${jc.gold} 金。成员之间互不攻击，盟主可发召集令。</div>`;
@@ -1470,10 +1496,7 @@
         if (vassalChoices.length) {
           h += `<div class="dip-note">称臣：成为对方附庸，受其保护并缴纳贡赋。</div><div class="dip-row">${vassalChoices.map((o) => `<button class="ghost" data-diplo-kind="vassal" data-diplo-to="${o}">向 ${onlineLabel(o)} 称臣</button>`).join('')}</div>`;
         }
-        const marriageChoices = diploTargets.filter((o) => !E.diploRequestInfo(G, p, 'marriage', o, null).error);
-        if (marriageChoices.length) {
-          h += `<div class="dip-note">和亲：需双方接壤；${G.rules.marriageRounds ?? 8} 回合互不侵犯，双方每回合 +${G.rules.marriageIncome ?? 1} 金。</div><div class="dip-row">${marriageChoices.map((o) => `<button class="ghost" data-diplo-kind="marriage" data-diplo-to="${o}">与 ${onlineLabel(o)} 和亲</button>`).join('')}</div>`;
-        }
+        h += marriageSectionHtml(p, pl);
         if (G.order.length < 3) h += '<div class="dip-note">场上不足三方，不能结盟。</div>';
       }
     }
@@ -1482,7 +1505,13 @@
     const br = $('#btnBreakAlliance'); if (br) br.onclick = () => humanBreakAlliance();
     box.querySelectorAll('[data-alliance-to]').forEach((btn) => { btn.onclick = () => humanAllianceRequest(btn.dataset.allianceTo); });
     box.querySelectorAll('[data-bloc-leader]').forEach((btn) => { btn.onclick = () => humanTransferLeader(btn.dataset.blocLeader); });
-    box.querySelectorAll('[data-diplo-kind]').forEach((btn) => { btn.onclick = () => humanDiploRequest(btn.dataset.diploKind, btn.dataset.diploTo, null); });
+    box.querySelectorAll('[data-diplo-kind]').forEach((btn) => {
+      btn.onclick = () => {
+        const res = btn.dataset.diploKind === 'marriage' ? ($('#marriageRes')?.value || 'energy') : undefined;
+        humanDiploRequest(btn.dataset.diploKind, btn.dataset.diploTo, null, res);
+      };
+    });
+    box.querySelectorAll('[data-break-marriage]').forEach((btn) => { btn.onclick = () => humanBreakMarriage(); });
     const bv = $('#btnBreakVassal'); if (bv) bv.onclick = () => humanBreakVassal();
   }
   function renderEpochBoard() {
@@ -2376,7 +2405,7 @@
     <p><b>投降</b>：当前行动方可以发起投降。双人模式由对方确认；多人模式由所有其他玩家投票，接受多于拒绝才通过，平票或拒绝较多则失败。通过后投降方出局，其全部地区恢复中立（设施与工事清空）；最后两方结算时保留双方终局地图色块供查看。双人模式直接结束，多人模式继续。AI 会接受投降请求。</p>
     <p><b>多方联盟</b>（三人及以上）：建盟消耗 2 AP + 10 金，加入联盟消耗 5 金，盟主邀请额外成员消耗 1 AP。每人只能在一个联盟里；成员互不攻击，补给线可借道盟友领土，但不能把盟友城市当作己方城市建设、扩张或进攻。联盟人数上限为 min(6, max(2, ceil(存活方/2)))。盟主每 5 回合可花 1 AP + 5 金发出召集令，指定一座与成员接壤的敌城，下一完整回合成员进攻时可选强攻 +1 攻击或协饷 −2 金，不能叠加；盟主可免费让位。退出联盟消耗 10 金，攻击盟友会自动退出并扣 10 金。所有存活方同属一个联盟时自动解散。</p>
     <p><b>称臣</b>（三人及以上）：发起消耗 1 AP；附庸不能入盟/和亲，宗主与附庸不能互攻。附庸城市防御 +1；宗主每回合获得附庸收入的 20%（上限 4 金）；第三方进攻附庸时，宗主在 5 回合内对其进攻 +1，而攻击方必须先解除与宗主的联盟、停战或和亲。宗主最多 min(3, floor(存活方/2)) 个附庸；附庸可支付 10 金叛离（需附庸领土达到宗主 60%，或宗主世祚低于 40）；宗主灭亡或残局只剩宗主与附庸时，附庸自动独立。</p>
-    <p><b>割地求和</b>：当前行动方消耗 1 AP，割让一座自己的非首都边境城，换取 5 回合停战；同一对势力有 5 回合冷却；期间不能互攻。<br><b>和亲</b>：提出方消耗 1 AP + 10 金，双方必须接壤，8 回合互不侵犯且每回合各 +1 金；每方同时只能有一段和亲，同一对势力只能和亲一次。</p>
+    <p><b>割地求和</b>：当前行动方消耗 1 AP，割让一座自己的非首都边境城，换取 5 回合停战；同一对势力有 5 回合冷却；期间不能互攻。<br><b>和亲</b>：提出方消耗 1 AP + 5 金，不要求接壤，8 回合互不侵犯，双方每回合各 +2 金并共享 1 种战略资源；每方同时只能有一段和亲，同一对势力只能和亲一次。联盟成员可与联盟外对象和亲，但不能和同一联盟成员和亲；后来进同一联盟时和亲自动结束。标准模式可花 10 金破约，剧情模式破约 −5 世祚。</p>
     <h3>剧情模式（世祚）专用规则</h3>
     <p><b>目标与结束</b>：每个阵营开局世祚 100；世祚归零立即出局，领土恢复中立（最后两方结算时保留终局色块供查看）。仅剩一方时为胜者；回合耗尽时按剩余世祚、总分、领土顺序排名。未列地块保持中立，可在完整地图上操作，但未列地块本身不直接产生世祚扣减。</p>
     <p><b>长度与终局</b>：开局可选 30/50/无回合限制。双人对局把对手打到 0 即胜；多方对局中世祚归零立即出局。无回合限制时，只剩两方（多人局减员到两方，或纯双人局从第 50 回合起）进入<b>终局消耗</b>：双方每回合 −1 世祚，稳局失效，直到一方归零。三人及以上仍存活且到第 50 回合，进入<b>天下疲敝</b>：所有存活方每回合 −1 世祚，稳局失效。</p>

@@ -19,12 +19,6 @@ function game(players = ['red', 'blue', 'green']) {
   for (const p of s.order) { s.players[p].ap = 5; s.players[p].gold = 50; }
   return s;
 }
-function makeBorder(s, a, b) {
-  const cap = s.players[b].capital;
-  const id = g.land[cap].find((n) => n !== cap && !s.owner[n]);
-  if (id) { s.owner[id] = a; s.supplied[id] = true; }
-  return id;
-}
 
 // 1. 称臣：附庸防御 +1、宗主不攻击附庸、附庸不攻击宗主、附庸不能入盟
 {
@@ -81,23 +75,91 @@ function makeBorder(s, a, b) {
   ok(E.diploRequestInfo(s, 'red', 'peace', 'blue', pair.a).error !== undefined, '停战/冷却期间不能再次割地');
 }
 
-// 4. 和亲：8 回合互不侵犯，双方每回合 +1 金，不能重复
+// 4. 和亲：8 回合互不侵犯，双方每回合 +2 金，可共享资源；不再要求接壤
 {
   const s = game();
-  ok(E.diploRequestInfo(s, 'red', 'marriage', 'blue', null).error === '和亲只能与接壤势力进行', '完全不接壤的双方不能和亲换停战');
-  makeBorder(s, 'blue', 'red');
+  ok(!E.diploRequestInfo(s, 'red', 'marriage', 'blue', null).error, '不接壤的双方也可以和亲');
   s.current = 'red'; s.players.red.gold = 50;
-  ok(E.perform(s, 'red', { type: 'marriage', to: 'blue' }).ok, '接壤势力和亲');
+  const beforeGold = s.players.red.gold;
+  ok(E.perform(s, 'red', { type: 'marriage', to: 'blue', res: 'energy' }).ok, '发起和亲并指定共享资源');
+  ok(s.players.red.gold === beforeGold - 5, '和亲成本为 5 金');
   ok(E.respondDiplo(s, 'blue', true).accepted, '接受和亲');
   ok(E.activePact(s, 'red', 'blue', 'marriage')?.until === s.round + 8, '和亲持续 8 回合');
+  ok(E.activePact(s, 'red', 'blue', 'marriage')?.res === 'energy', '和亲记录共享资源');
   s.players.red.gold = 0; s.players.blue.gold = 0; E.settle(s);
-  ok(s.players.red.gold === Math.min(s.rules.goldCap, s.players.red.income + 1), '和亲双方每回合各 +1 金');
+  ok(s.players.red.gold === Math.min(s.rules.goldCap, s.players.red.income + 2), '和亲双方每回合各 +2 金');
   ok(E.diploRequestInfo(s, 'red', 'marriage', 'blue', null).error !== undefined, '双方已和亲时不能重复');
   s.current = 'red';
   ok(E.check(s, 'red', { type: 'attack', id: s.players.blue.capital }) === '停战或和亲期间不能进攻', '和亲期间不能互攻');
+  s.players.red.gold = 50;
+  ok(E.perform(s, 'red', { type: 'breakMarriage' }).ok && !E.activePact(s, 'red', 'blue', 'marriage'), '可主动破约');
+  ok(s.players.red.gold === 40, '标准模式破约消耗 10 金');
 }
 
-// 5. 宗藩/联盟残局自动解除
+// 4b. 和亲可与联盟并存（对象必须在联盟外），同联盟后自动结束
+{
+  const s = game(['red', 'blue', 'green', 'gold']);
+  s.blocs = [{ id: 'b1', leader: 'red', members: ['red', 'blue'], foundedRound: s.round, lastCallRound: null, call: null }];
+  s.current = 'red'; s.players.red.gold = 50;
+  ok(E.diploRequestInfo(s, 'red', 'marriage', 'blue', null).error !== undefined, '不能和同一联盟成员和亲');
+  ok(!E.diploRequestInfo(s, 'red', 'marriage', 'green', null).error, '联盟成员可以和联盟外对象和亲');
+  ok(E.perform(s, 'red', { type: 'marriage', to: 'green', res: 'energy' }).ok, '联盟成员发起对外和亲');
+  ok(E.respondDiplo(s, 'green', true).accepted, '外盟对象接受和亲');
+  s.blocs[0].members.push('green');
+  E.enforceAllianceEligibility(s);
+  ok(!E.activePact(s, 'red', 'green', 'marriage'), '加入同一联盟后和亲自动结束');
+}
+
+// 4c. 和亲的 1 种战略资源可以与联盟叠加生效
+{
+  const s = game();
+  const r = D.regions.find((x) => x.res);
+  s.players.blue.capital = r.id; s.owner[r.id] = 'blue'; s.supplied[r.id] = true; s._cache = {};
+  const before = E.resourceEffects(s, 'red')[r.res];
+  s.pacts = [{ type: 'marriage', a: 'red', b: 'blue', until: s.round + 8, res: r.res }];
+  s._cache = {};
+  ok(E.resourceEffects(s, 'red')[r.res] === before + 1, '和亲可从配偶的 1 种活跃战略资源获得 +1 效果');
+  ok(E.resourceEffects(s, 'red').marriageBonus.type === r.res, '资源加成记录共享类型');
+}
+
+// 4d. 和亲补给借道：己方城市隔着配偶城市也能连回首都
+{
+  let path = null;
+  for (const a of g.ids) {
+    for (const b of g.land[a]) {
+      for (const c of g.land[b]) {
+        if (c !== a && !g.land[a].includes(c)) { path = [a, b, c]; break; }
+      }
+      if (path) break;
+    }
+    if (path) break;
+  }
+  if (path) {
+    const s = game();
+    for (const id of s.g.ids) { s.owner[id] = null; s.supplied[id] = false; }
+    s.owner[path[0]] = 'blue'; s.owner[path[1]] = 'red'; s.owner[path[2]] = 'blue';
+    s.players.blue.capital = path[0]; s.players.red.capital = path[1];
+    E.recomputeSupply(s);
+    ok(!s.supplied[path[2]], '没有和亲时，隔敌城的己方城断补给');
+    s.pacts = [{ type: 'marriage', a: 'blue', b: 'red', until: s.round + 8, res: 'energy' }];
+    E.recomputeSupply(s);
+    ok(s.supplied[path[2]], '和亲后补给可借道配偶领土');
+  }
+}
+
+// 4e. 加入联盟后仍可对外和亲
+{
+  const s = game(['red', 'blue', 'green']);
+  s.blocs = [{ id: 'b1', leader: 'red', members: ['red', 'blue'], foundedRound: s.round, lastCallRound: null, call: null }];
+  s.players.red.gold = 50; s.players.red.ap = 5;
+  const t = AI.diploTarget(s, 'red');
+  ok(t && t.type === 'marriage' && t.to === 'green' && t.res, '联盟内的 AI 会尝试与联盟外势力和亲');
+  s.current = 'red';
+  ok(E.perform(s, 'red', { type: 'marriage', to: t.to, res: t.res }).ok, '联盟内发起对外和亲请求');
+  ok(E.respondDiplo(s, 'green', true).accepted, '对外和亲请求可被接受');
+}
+
+// 4e. 宗藩/联盟残局自动解除
 {
   const s = game(['red', 'blue', 'green']);
   s.vassalOf = { red: 'blue' };

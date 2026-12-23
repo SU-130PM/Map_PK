@@ -52,7 +52,7 @@
     allianceCost: { ap: 2, gold: 10 }, allianceJoinCost: { ap: 0, gold: 5 }, allianceInviteCost: { ap: 1, gold: 0 }, betrayalCost: 10, blocCap: 6, blocCallInterval: 5, blocCallCost: { ap: 1, gold: 5 },
     vassalTaxRate: 0.2, vassalTaxCap: 4, maxVassals: 3, vassalDefenseBonus: 1, vassalProtectRounds: 5, vassalProtectBonus: 1, vassalIndependenceCost: 10, vassalIndependenceRatio: 0.6, vassalIndependenceEpoch: 40,
     peaceTruceRounds: 5, peaceCooldownRounds: 5,
-    marriageRounds: 8, marriageCost: 10, marriageIncome: 1,
+    marriageRounds: 8, marriageCost: 5, marriageIncome: 2, marriageBreakEpoch: 5, marriageBreakGold: 10, marriageResourceShare: true,
     railExpand: false, railExpandDiscount: 2, railExpandMax: 4,
     marketLink: false, marketPairCap: 3, marketPairGold: 2, marketPairScore: 1, marketPairScoreMin: 1, marketMobilizePairs: 2,
     industryLoot: false, industryLootGold: 3, industryLootSteal: 2, industryLootCooldown: 5, industryLootDamage: 1,
@@ -311,6 +311,9 @@
     }
     return false;
   }
+  function activeMarriageOf(s, p) {
+    return (s.pacts || []).find((x) => x.type === 'marriage' && x.until >= s.round && (x.a === p || x.b === p)) || null;
+  }
   function pactKey(a, b) { return [a, b].sort().join('|'); }
   function vassalProtectBonus(s, p, id) {
     const owner = s.owner[id];
@@ -346,6 +349,21 @@
     clearVassalFor(s, p);
     clearPactsFor(s, p);
     if (s.diploOffer && (s.diploOffer.by === p || s.diploOffer.to === p)) s.diploOffer = null;
+  }
+  function enforceMarriageEligibility(s) {
+    if (!s.pacts || !s.pacts.length) return;
+    let changed = false;
+    s.pacts = s.pacts.filter((x) => {
+      if (x.type !== 'marriage' || x.until < s.round) return true;
+      const ba = findBloc(s, x.a), bb = findBloc(s, x.b);
+      if (ba && bb && ba === bb) {
+        addLog(s, `${PNAME[x.a]}与${PNAME[x.b]}同属一个联盟，和亲自动结束。`);
+        changed = true;
+        return false;
+      }
+      return true;
+    });
+    if (changed) { bumpVer(s); recomputeSupply(s); }
   }
   function enforceVassalEligibility(s) {
     if (!s.vassalOf) return;
@@ -408,6 +426,7 @@
       }
     }
     const alive = s.order.filter((p) => s.players[p] && !s.players[p].out);
+    enforceMarriageEligibility(s);
     const allSame = alive.length >= 2 && blocs.some((b) => alive.every((p) => b.members.includes(p)));
     if (allSame) {
       blocs.length = 0;
@@ -426,6 +445,7 @@
       addLog(s, allSame ? '残局：所有存活方同属一个联盟，联盟自动解散。' : '联盟成员不足，联盟自动解散。');
     }
     enforceVassalEligibility(s);
+    enforceMarriageEligibility(s);
   }
 
   function newGame(graph, options) {
@@ -656,7 +676,7 @@
         for (const n of nbs) {
           if (seen.has(n)) continue;
           const no = s.owner[n];
-          if (!(no === p || isAllied(s, p, no))) continue;
+          if (!(no === p || isAllied(s, p, no) || activePact(s, p, no, 'marriage'))) continue;
           seen.add(n);
           if (no === p) s.supplied[n] = true;
           q.push(n);
@@ -883,10 +903,26 @@
     if (s._cache) s._cache[ck] = empty;
     return empty;
   }
+  function marriageResourceBonus(s, p) {
+    if (!s.rules.marriageResourceShare || !s.rules.resources || !s.rules.city || !p) return null;
+    const pact = activeMarriageOf(s, p);
+    if (!pact || !pact.res) return null;
+    const other = pact.a === p ? pact.b : pact.a;
+    if (!other || !s.players[other]) return null;
+    const ri = resourceInfo(s, other);
+    return ri[pact.res] > 0 ? { type: pact.res, other, amount: 1 } : null;
+  }
   /** V3.0：按有效资源城市数量计算分级效果；4+ 维持最高档。 */
   function resourceEffects(s, p) {
     const ri = resourceInfo(s, p);
-    const e = ri.energy, st = ri.steel, gr = ri.grain, ra = ri.rare;
+    let e = ri.energy, st = ri.steel, gr = ri.grain, ra = ri.rare;
+    const marriageBonus = marriageResourceBonus(s, p);
+    if (marriageBonus) {
+      if (marriageBonus.type === 'energy') e += marriageBonus.amount;
+      else if (marriageBonus.type === 'steel') st += marriageBonus.amount;
+      else if (marriageBonus.type === 'grain') gr += marriageBonus.amount;
+      else if (marriageBonus.type === 'rare') ra += marriageBonus.amount;
+    }
     return {
       energy: e, steel: st, grain: gr, rare: ra,
       energyPairBonus: e >= 2 ? 2 : e >= 1 ? 1 : 0,
@@ -903,6 +939,7 @@
       active: ri.active,
       offline: ri.offline,
       connected: ri.connected,
+      marriageBonus,
     };
   }
   function rarePierceFor(s, p, id, def) {
@@ -1139,6 +1176,7 @@
     if (t === 'vassal' || t === 'peace') return { ap: 1, gold: 0, diplo: true };
     if (t === 'marriage') return { ap: 1, gold: s.rules.marriageCost ?? 10, diplo: true };
     if (t === 'breakVassal') return { ap: 0, gold: s.rules.vassalIndependenceCost ?? 10, breakVassal: true };
+    if (t === 'breakMarriage') return { ap: 0, gold: s.rules.story ? 0 : (s.rules.marriageBreakGold ?? 10), breakMarriage: true };
     if (t === 'rally') {
       if (!s.rules.frenzyRally || !s.rules.city) return null;
       const used = s.players[p].rallyRound === s.round;
@@ -1429,7 +1467,7 @@
       return null;
     }
     if (a.type === 'vassal' || a.type === 'peace' || a.type === 'marriage') {
-      const info = diploRequestInfo(s, p, a.type, a.to, a.id);
+      const info = diploRequestInfo(s, p, a.type, a.to, a.id, a.res);
       if (info.error) return info.error;
       if (pl.ap < c.ap) return `行动力不足（需要 ${c.ap} AP）`;
       if (pl.gold < c.gold) return `金币不足（需要 ${c.gold} 金币）`;
@@ -1442,6 +1480,11 @@
       const ratio = territory(s, p) / Math.max(1, territory(s, suz));
       const weak = s.epoch && (s.epoch[suz] ?? 100) < (s.rules.vassalIndependenceEpoch ?? 40);
       if (ratio < (s.rules.vassalIndependenceRatio ?? 0.6) && !weak) return '除非领土达到宗主 60% 或宗主世祚低于 40，否则不能叛离';
+      return null;
+    }
+    if (a.type === 'breakMarriage') {
+      if (!activeMarriageOf(s, p)) return '当前没有和亲';
+      if (pl.gold < c.gold) return `金币不足（需要 ${c.gold} 金币）`;
       return null;
     }
     if (!s.g.idSet.has(id)) return '该地区不参与游戏';
@@ -1573,8 +1616,9 @@
     if (a.type === 'blocLeader') return transferBlocLeader(s, p, a.to);
     if (a.type === 'vassal') return requestDiplo(s, p, 'vassal', a.to, null);
     if (a.type === 'peace') return requestDiplo(s, p, 'peace', a.to, a.id);
-    if (a.type === 'marriage') return requestDiplo(s, p, 'marriage', a.to, null);
+    if (a.type === 'marriage') return requestDiplo(s, p, 'marriage', a.to, null, a.res);
     if (a.type === 'breakVassal') return breakVassal(s, p);
+    if (a.type === 'breakMarriage') return breakMarriage(s, p);
     const id = a.id; const r = info(s, id); const st = s.stats[p];
     if (a.type === 'attack' && isAllied(s, p, s.owner[id])) {
       const br = breakAlliance(s, p);
@@ -2659,7 +2703,7 @@
     addLog(s, `${PNAME[p]}把盟主让给${PNAME[to]}。`);
     return { ok: true, type: 'blocLeader', to };
   }
-  function diploRequestInfo(s, p, kind, to, city) {
+  function diploRequestInfo(s, p, kind, to, city, res) {
     if (alliancePlayerCount(s) < 3) return { error: '只有三人及以上对局可以使用外交' };
     if (s.surrender || s.allianceOffer || s.diploOffer) return { error: '已有表决或外交请求进行中' };
     if (!to || to === p || !s.players[to] || !s.order.includes(to)) return { error: '请选择其他势力' };
@@ -2688,7 +2732,8 @@
     }
     if (kind === 'marriage') {
       if (pVassal || tVassal) return { error: '附庸不能和亲' };
-      if (!sharesLandBorder(s, p, to)) return { error: '和亲只能与接壤势力进行' };
+      const shared = res || 'energy';
+      if (!['energy', 'steel', 'grain', 'rare'].includes(shared)) return { error: '请选择要共享的战略资源' };
       if (isAllied(s, p, to)) return { error: '联盟成员之间不需要和亲' };
       if (activePact(s, p, to)) return { error: '双方已有停战或和亲' };
       if ((s.pacts || []).some((x) => x.type === 'marriage' && x.until >= s.round && (x.a === p || x.b === p))) return { error: '本方已有和亲' };
@@ -2698,15 +2743,15 @@
     }
     return { error: '未知外交请求' };
   }
-  function requestDiplo(s, p, kind, to, city) {
+  function requestDiplo(s, p, kind, to, city, res) {
     if (s.phase !== 'playing' || s.current !== p) return { ok: false, msg: '现在不能发起外交请求' };
-    const info = diploRequestInfo(s, p, kind, to, city);
+    const info = diploRequestInfo(s, p, kind, to, city, res);
     if (info.error) return { ok: false, msg: info.error };
     const pl = s.players[p];
     if (pl.ap < info.cost.ap) return { ok: false, msg: `行动力不足（需要 ${info.cost.ap} AP）` };
     if (pl.gold < info.cost.gold) return { ok: false, msg: `金币不足（需要 ${info.cost.gold} 金币）` };
     pl.ap -= info.cost.ap; pl.gold -= info.cost.gold; pl.diploRound = s.round;
-    s.diploOffer = { kind, by: p, to, city: city || null };
+    s.diploOffer = { kind, by: p, to, city: city || null, res: kind === 'marriage' ? (res || 'energy') : null };
     bumpVer(s);
     const label = kind === 'vassal' ? '向对方称臣' : kind === 'peace' ? '割地求和' : '请求和亲';
     addLog(s, `${PNAME[p]}${label}，向${PNAME[to]}发出请求。`);
@@ -2753,15 +2798,16 @@
       return { ok: true, accepted: true, resolved: true };
     }
     if (offer.kind === 'marriage') {
-      const validation = diploRequestInfo(s, by, 'marriage', p, null);
+      const validation = diploRequestInfo(s, by, 'marriage', p, null, offer.res || 'energy');
       if (validation.error) { return { ok: true, accepted: false, resolved: true }; }
       s.pacts = s.pacts || [];
-      s.pacts.push({ type: 'marriage', a: by, b: p, until: s.round + (s.rules.marriageRounds ?? 8) });
+      s.pacts.push({ type: 'marriage', a: by, b: p, until: s.round + (s.rules.marriageRounds ?? 8), res: offer.res || 'energy' });
       s.marriageUsed = s.marriageUsed || {};
       s.marriageUsed[pactKey(by, p)] = true;
       s.diploOffer = null;
+      recomputeSupply(s);
       bumpVer(s);
-      addLog(s, `${PNAME[by]}与${PNAME[p]}和亲：${s.rules.marriageRounds ?? 8} 回合互不侵犯，双方每回合 +${s.rules.marriageIncome ?? 1} 金。`);
+      addLog(s, `${PNAME[by]}与${PNAME[p]}和亲：${s.rules.marriageRounds ?? 8} 回合互不侵犯，双方每回合 +${s.rules.marriageIncome ?? 2} 金，共享${RES_NAME[offer.res] || '战略资源'}资源。`);
       return { ok: true, accepted: true, resolved: true };
     }
     s.diploOffer = null;
@@ -2787,6 +2833,25 @@
     addLog(s, `${PNAME[p]}支付 ${cost} 金币，脱离${PNAME[suz]}独立。`);
     return { ok: true, type: 'breakVassal', gold: cost, suzerain: suz };
   }
+  function breakMarriage(s, p) {
+    const pact = activeMarriageOf(s, p);
+    if (!pact) return { ok: false, msg: '当前没有和亲' };
+    const other = pact.a === p ? pact.b : pact.a;
+    s.pacts = (s.pacts || []).filter((x) => x !== pact);
+    recomputeSupply(s);
+    if (s.rules.story) {
+      s.epoch[p] = Math.max(0, (s.epoch[p] ?? 100) - (s.rules.marriageBreakEpoch ?? 5));
+      addLog(s, `${PNAME[p]}背弃与${PNAME[other]}的和亲，世祚 −${s.rules.marriageBreakEpoch ?? 5} → ${s.epoch[p]}。`);
+      bumpVer(s);
+      if (s.epoch[p] <= 0) storyEliminate(s, p, '背弃和亲');
+      return { ok: true, type: 'breakMarriage', epoch: s.rules.marriageBreakEpoch ?? 5, other };
+    }
+    const cost = s.rules.marriageBreakGold ?? 10;
+    s.players[p].gold = Math.max(0, s.players[p].gold - cost);
+    addLog(s, `${PNAME[p]}支付 ${cost} 金，背弃与${PNAME[other]}的和亲。`);
+    bumpVer(s);
+    return { ok: true, type: 'breakMarriage', gold: cost, other };
+  }
   function finish(s, winner, reason) {
     s.phase = 'over'; s.winner = winner; s.reason = reason;
     addLog(s, winner === 'draw' ? `平局：${reason}。` : `${PNAME[winner]}获胜：${reason}。`);
@@ -2809,7 +2874,7 @@
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, isPersistentIsolation, isolationRounds, supplyInfo, railExpandSource, railExpandSave, settle,
     requestSurrender, cancelSurrender, voteSurrender,
     isAllied, requestAlliance, respondAlliance, cancelAlliance, breakAlliance, issueBlocCall, transferBlocLeader, findBloc, blocCap, blocCallCost, activeBlocCall, allianceRequestInfo, allianceJoinCost, ensureBlocs,
-    vassalOf, vassalCap, activePact, sharesLandBorder, diploRequestInfo, requestDiplo, respondDiplo, cancelDiplo, breakVassal,
+    vassalOf, vassalCap, activePact, sharesLandBorder, diploRequestInfo, requestDiplo, respondDiplo, cancelDiplo, breakVassal, breakMarriage, enforceAllianceEligibility,
     storyDistance, storyKeyValue, storyFlipFactor, storyApBonus, storyRanking, storySettle, storyDominanceLoss, isStoryScorched, isStoryDynamicCoreOf,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,

@@ -772,17 +772,26 @@
     }
     if (offer.kind === 'peace') return true;
     if (offer.kind === 'marriage') {
-      if (!sharesBorder(s, p, offer.by)) return false;
       return diploPower(s, offer.by) <= Math.max(...s.order.filter((o) => o !== p).map((o) => diploPower(s, o)));
     }
     return false;
   }
 
-  /** AI 主动称臣或和亲；割地由弱势方在自定义策略中处理。 */
+  function chooseMarriageResource(s, p, to) {
+    if (!s.rules.resources || !s.rules.city) return 'energy';
+    const mine = E.resourceInfo(s, p), theirs = E.resourceInfo(s, to);
+    const order = ['rare', 'energy', 'steel', 'grain'];
+    for (const r of order) if (theirs[r] > 0 && mine[r] === 0) return r;
+    for (const r of order) if (theirs[r] > 0) return r;
+    for (const r of order) if (mine[r] > 0) return r;
+    return 'energy';
+  }
+
+  /** AI 主动称臣、和亲或割地；入盟后仍可和联盟外势力和亲。 */
   function diploTarget(s, p) {
     if (s.phase !== 'playing' || s.order.length < 3 || s.surrender || s.allianceOffer || s.diploOffer) return null;
     const pl = s.players[p];
-    if (pl.diploRound === s.round || E.vassalOf(s, p) || E.findBloc(s, p)) return null;
+    if (pl.diploRound === s.round || E.vassalOf(s, p)) return null;
     const others = s.order.filter((o) => o !== p && !E.vassalOf(s, o));
     if (!others.length) return null;
     const myPower = diploPower(s, p);
@@ -801,9 +810,9 @@
         }
       }
     }
-    if (pl.gold >= (s.rules.marriageCost ?? 10)) {
+    if (pl.gold >= (s.rules.marriageCost ?? 5)) {
       const target = others.filter((o) => !E.diploRequestInfo(s, p, 'marriage', o, null).error)[0];
-      if (target) return { type: 'marriage', to: target };
+      if (target) return { type: 'marriage', to: target, res: chooseMarriageResource(s, p, target) };
     }
     return null;
   }
