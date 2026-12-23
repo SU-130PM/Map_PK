@@ -8,6 +8,7 @@
   'use strict';
   const rivals = (s, p) => s.order.filter((x) => x !== p);
   const power = (s, p) => (s.rules.story ? (s.epoch?.[p] ?? 0) : E.total(s, p));
+  const diploPower = (s, p) => (s.rules.story ? ((s.epoch?.[p] ?? 0) + E.territory(s, p) * 0.5) : E.total(s, p));
 
   function pickCapital(s, p) {
     const cands = [];
@@ -340,7 +341,10 @@
         out.push({ a: { type: 'scout', id }, cost: 1, v });
       }
     }
-    // 外交：结盟后的主动背盟选项（攻击盟友也会自动背盟）
+    // 外交：联盟召集令
+    const call = blocCallTarget(s, p);
+    if (call) out.push({ a: call, cost: Math.max(0.5, (E.blocCallCost ? E.blocCallCost(s).ap : 1)), v: 0.8 });
+    // 外交：联盟后的主动退出选项（攻击盟友也会自动退出）
     if (E.isAllied(s, p) && s.players[p].gold >= (s.rules.betrayalCost ?? 10)) {
       out.push({ a: { type: 'breakAlliance' }, cost: 0.6, v: 0.1 });
     }
@@ -631,28 +635,95 @@
     return chooseLow(s, p, style);
   }
 
-  /** AI 发起结盟：落后时寻找非领先者作伙伴；每回合最多一次。 */
+  /** AI 盟主选择召集令目标：优先与最多成员接壤的敌城。 */
+  function blocCallTarget(s, p) {
+    if (s.phase !== 'playing' || s.surrender || s.allianceOffer) return null;
+    const bloc = E.findBloc(s, p);
+    if (!bloc || bloc.leader !== p) return null;
+    if (E.activeBlocCall(s, p)) return null;
+    if (bloc.lastCallRound != null && s.round - bloc.lastCallRound < (s.rules.blocCallInterval ?? 5)) return null;
+    const cost = E.blocCallCost(s);
+    const pl = s.players[p];
+    if (pl.ap < cost.ap || pl.gold < cost.gold) return null;
+    let best = null, bestV = 0;
+    for (const id of s.g.ids) {
+      const owner = s.owner[id];
+      if (!owner || owner === p || E.isAllied(s, p, owner)) continue;
+      if (!bloc.members.some((m) => s.g.nb[id].some((n) => s.owner[n] === m))) continue;
+      const a = { type: 'blocCall', id, mode: 'attack' };
+      if (E.check(s, p, a)) continue;
+      const adj = bloc.members.reduce((n, m) => n + s.g.nb[id].filter((x) => s.owner[x] === m).length, 0);
+      const def = E.defensePower(s, id, s.level[id]).total;
+      const v = adj * 0.5 + (s.players[owner].capital === id ? 0.5 : 0) + Math.max(0, 8 - def) * 0.12;
+      if (v > bestV) { bestV = v; best = a; }
+    }
+    return best;
+  }
+
+  /** AI 发起/参与联盟：盟主邀请未结盟者，未结盟者可申请加入现有联盟或与同阵营结盟。 */
   function allianceTarget(s, p) {
-    if (s.phase !== 'playing' || s.order.length < 3 || s.surrender || s.allianceOffer || E.isAllied(s, p)) return null;
+    if (s.phase !== 'playing' || s.order.length < 3 || s.surrender || s.allianceOffer) return null;
     const pl = s.players[p];
     if (pl.allianceRound === s.round) return null;
-    const cost = s.rules.allianceCost || { ap: 2, gold: 10 };
-    if (pl.ap < cost.ap || pl.gold < cost.gold) return null;
-    const totals = s.order.map((o) => ({ o, v: power(s, o) })).sort((a, b) => b.v - a.v);
+    const myBloc = E.findBloc(s, p);
+    if (myBloc) {
+      if (myBloc.leader !== p || myBloc.members.length >= E.blocCap(s)) return null;
+      const candidates = s.order
+        .filter((o) => o !== p && !E.findBloc(s, o))
+        .map((o) => ({ o, v: diploPower(s, o) }))
+        .sort((a, b) => b.v - a.v);
+      for (const x of candidates) {
+        const info = E.allianceRequestInfo(s, p, x.o);
+        if (info.error || !info.cost || pl.ap < info.cost.ap || pl.gold < info.cost.gold) continue;
+        return x.o;
+      }
+      return null;
+    }
+    const totals = s.order.map((o) => ({ o, v: diploPower(s, o) })).sort((a, b) => b.v - a.v);
     const leader = totals[0]; const me = totals.find((x) => x.o === p);
     if (!leader || !me || me.v >= leader.v) return null;
-    const candidates = totals.filter((x) => x.o !== p && x.o !== leader.o && !E.isAllied(s, x.o));
-    return candidates.length ? candidates[0].o : null;
+    // 优先申请加入现有联盟（避免所有人都另起山头）。
+    const blocs = E.ensureBlocs(s).slice()
+      .filter((b) => b.leader !== p && b.leader !== leader.o && b.members.length < E.blocCap(s))
+      .sort((a, b) => diploPower(s, b.leader) - diploPower(s, a.leader));
+    for (const b of blocs) {
+      const info = E.allianceRequestInfo(s, p, b.leader);
+      if (info.error || !info.cost || pl.ap < info.cost.ap || pl.gold < info.cost.gold) continue;
+      return b.leader;
+    }
+    // 没有可加入的联盟时，找一个非领先者共同建盟。
+    const candidates = s.order
+      .filter((o) => o !== p && o !== leader.o && !E.findBloc(s, o))
+      .map((o) => ({ o, v: diploPower(s, o) }))
+      .sort((a, b) => b.v - a.v);
+    for (const x of candidates) {
+      const info = E.allianceRequestInfo(s, p, x.o);
+      if (info.error || !info.cost || pl.ap < info.cost.ap || pl.gold < info.cost.gold) continue;
+      return x.o;
+    }
+    return null;
   }
 
-  /** AI 是否接受结盟：拒绝当前领先者的请求，避免帮强方巩固优势。 */
+  /** AI 是否接受入盟：拒绝帮助当前领先者，但可接受较弱者加入自己的联盟。 */
   function acceptAlliance(s, p, from) {
     if (!s.players[p] || !s.players[from] || p === from || s.order.length < 3) return false;
-    if (E.isAllied(s, p) || E.isAllied(s, from)) return false;
-    const others = s.order.filter((o) => o !== from).map((o) => power(s, o));
-    return power(s, from) <= Math.max(...others);
+    const offer = s.allianceOffer;
+    const role = offer && offer.to === p ? (offer.role || 'found') : 'found';
+    const mine = E.findBloc(s, p), theirs = E.findBloc(s, from);
+    if (role === 'join') {
+      if (!mine || mine.leader !== p || theirs || mine.members.length >= E.blocCap(s)) return false;
+      return diploPower(s, from) <= Math.max(...s.order.filter((o) => o !== p).map((o) => diploPower(s, o)));
+    }
+    if (mine) return false;
+    if (role === 'invite') {
+      if (!theirs || theirs.leader !== from || theirs.members.length >= E.blocCap(s)) return false;
+    } else if (theirs) return false;
+    const join = E.allianceJoinCost(s);
+    if (s.players[p].gold < join.gold) return false;
+    const others = s.order.filter((o) => o !== from).map((o) => diploPower(s, o));
+    return diploPower(s, from) <= Math.max(...others);
   }
 
-  return { pickCapital, relocateCapital, chooseAction, chooseLow, candidates, planTurn, mctsChoose, allianceTarget, acceptAlliance };
+  return { pickCapital, relocateCapital, chooseAction, chooseLow, candidates, planTurn, mctsChoose, allianceTarget, acceptAlliance, blocCallTarget };
 });
 

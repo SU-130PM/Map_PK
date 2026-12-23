@@ -49,7 +49,7 @@
     attackFree: false, attackOnce: false,
     frenzy: false, frenzyTaxFree: 25, frenzyTaxRate: 0.25, marketPairSoftFrom: 0, marketPairSoftGold: 1,
     frenzyRally: false, frenzyRallyBase: 8,
-    allianceCost: { ap: 2, gold: 10 }, betrayalCost: 10,
+    allianceCost: { ap: 2, gold: 10 }, allianceJoinCost: { ap: 0, gold: 5 }, allianceInviteCost: { ap: 1, gold: 0 }, betrayalCost: 10, blocCap: 6, blocCallInterval: 5, blocCallCost: { ap: 1, gold: 5 },
     railExpand: false, railExpandDiscount: 2, railExpandMax: 4,
     marketLink: false, marketPairCap: 3, marketPairGold: 2, marketPairScore: 1, marketPairScoreMin: 1, marketMobilizePairs: 2,
     industryLoot: false, industryLootGold: 3, industryLootSteal: 2, industryLootCooldown: 5, industryLootDamage: 1,
@@ -228,29 +228,125 @@
 
   // ------------------------------------------------------------------ 状态
   function newPlayer() { return { capital: null, gold: 0, ap: 0, s2: 0, s3: 0, pendingCapital: false, initialCapital: false, seen: {}, controlled: [], income: 0, incomeTotal: 0, seaRefundRound: 0, mobilizedRound: 0, attackedRound: 0, marketMobRound: 0, rarePierceRound: 0, allianceRound: 0 }; }
+  function ensureBlocs(s) {
+    if (Array.isArray(s.blocs)) {
+      if (s.blocSeq == null) s.blocSeq = s.blocs.length;
+      return s.blocs;
+    }
+    s.blocs = [];
+    s.blocSeq = s.blocSeq || 0;
+    if (s.alliances && Object.keys(s.alliances).length) {
+      const seen = new Set();
+      for (const a of Object.keys(s.alliances)) {
+        const b = s.alliances[a];
+        if (!b || seen.has(a) || seen.has(b)) continue;
+        seen.add(a); seen.add(b);
+        s.blocs.push({ id: 'b' + (++s.blocSeq), leader: a, members: [a, b], foundedRound: s.round || 1, lastCallRound: null, call: null });
+      }
+      delete s.alliances;
+    }
+    return s.blocs;
+  }
+  function findBloc(s, p) {
+    if (!p) return null;
+    return ensureBlocs(s).find((b) => b.members.includes(p)) || null;
+  }
+  function findBlocById(s, id) {
+    return id ? ensureBlocs(s).find((b) => b.id === id) || null : null;
+  }
   function isAllied(s, a, b) {
-    if (!s.alliances || !a) return false;
-    if (b === undefined) return !!s.alliances[a];
-    return s.alliances[a] === b && s.alliances[b] === a;
+    if (!a) return false;
+    if (b === undefined) return !!findBloc(s, a);
+    if (a === b) return false;
+    const bloc = findBloc(s, a);
+    return !!bloc && bloc.members.includes(b);
   }
   function allianceCost(s) { return s.rules.allianceCost || { ap: 2, gold: 10 }; }
+  function allianceJoinCost(s) { return s.rules.allianceJoinCost || { ap: 1, gold: 5 }; }
   function betrayalCost(s) { return s.rules.betrayalCost ?? 10; }
+  function blocCap(s) {
+    return Math.min(s.rules.blocCap ?? 6, Math.max(2, Math.ceil(alliancePlayerCount(s) / 2)));
+  }
+  function blocCallCost(s) { return s.rules.blocCallCost || { ap: 1, gold: 5 }; }
+  function activeBlocCall(s, p, target) {
+    const b = findBloc(s, p);
+    if (!b || !b.call) return null;
+    const c = b.call;
+    if (s.round < c.fromRound || s.round > c.throughRound) return null;
+    if (target !== undefined && c.target !== target) return null;
+    if (target !== undefined && s.owner[target] && isAllied(s, p, s.owner[target])) return null;
+    return c;
+  }
+  function blocCallGoldSave(s, p, id) {
+    const c = activeBlocCall(s, p, id);
+    return c && c.mode === 'gold' ? 2 : 0;
+  }
+  function blocCallAttackBonus(s, p, id) {
+    const c = activeBlocCall(s, p, id);
+    return c && c.mode === 'attack' ? 1 : 0;
+  }
+  function removeMemberFromBloc(s, bloc, p) {
+    if (!bloc) return;
+    const wasLeader = bloc.leader === p;
+    bloc.members = bloc.members.filter((x) => x !== p);
+    if (wasLeader) {
+      bloc.leader = bloc.members[0] || null;
+      bloc.call = null;
+    }
+    if (bloc.members.length < 2) {
+      const i = ensureBlocs(s).indexOf(bloc);
+      if (i >= 0) s.blocs.splice(i, 1);
+    }
+  }
   function clearAllianceFor(s, p) {
-    const ally = s.alliances && s.alliances[p];
-    if (ally) { delete s.alliances[p]; delete s.alliances[ally]; }
+    const bloc = findBloc(s, p);
+    if (bloc) {
+      const id = bloc.id;
+      const wasLeader = bloc.leader === p;
+      removeMemberFromBloc(s, bloc, p);
+      if (wasLeader && s.allianceOffer && s.allianceOffer.blocId === id) s.allianceOffer = null;
+    }
     if (s.allianceOffer && (s.allianceOffer.by === p || s.allianceOffer.to === p)) s.allianceOffer = null;
   }
   function alliancePlayerCount(s) {
     return s.order.filter((p) => s.players[p] && !s.players[p].out).length;
   }
   function enforceAllianceEligibility(s) {
-    if (alliancePlayerCount(s) >= 3) return;
+    const blocs = ensureBlocs(s);
     let changed = false;
-    if (s.alliances && Object.keys(s.alliances).length) { s.alliances = {}; changed = true; }
-    if (s.allianceOffer) { s.allianceOffer = null; changed = true; }
+    for (let i = blocs.length - 1; i >= 0; i--) {
+      const b = blocs[i];
+      const before = b.members.length;
+      b.members = b.members.filter((p) => s.order.includes(p));
+      if (b.members.length !== before) changed = true;
+      if (b.members.length < 2) {
+        blocs.splice(i, 1);
+        changed = true;
+        continue;
+      }
+      if (!b.members.includes(b.leader)) {
+        b.leader = b.members[0];
+        b.call = null;
+        changed = true;
+      }
+    }
+    const alive = s.order.filter((p) => s.players[p] && !s.players[p].out);
+    const allSame = alive.length >= 2 && blocs.some((b) => alive.every((p) => b.members.includes(p)));
+    if (allSame) {
+      blocs.length = 0;
+      if (s.allianceOffer) s.allianceOffer = null;
+      changed = true;
+    }
+    if (s.allianceOffer) {
+      const o = s.allianceOffer;
+      if (!s.order.includes(o.by) || !s.order.includes(o.to)) {
+        s.allianceOffer = null;
+        changed = true;
+      }
+    }
     if (changed) {
       bumpVer(s);
-      addLog(s, '场上不足三方，现有同盟自动解除。');
+      addLog(s, allSame ? '残局：所有存活方同属一个联盟，联盟自动解散。' : '联盟成员不足，联盟自动解散。');
     }
   }
 
@@ -267,7 +363,7 @@
       round: 1, owner: {}, level: {}, supplied: {}, claimed: {}, siege: {}, builtRound: {}, attackedRound: {}, fac: {}, zoneCtl: {}, stratPending: {}, polGain: {},
       railDown: {}, mobilized: {}, isolatedSince: {}, lootedRound: {},
       players: {}, lead: { who: null, count: 0 }, winner: null, reason: '', log: [], events: [], stats: newStats(order),
-      mustChoose: null, surrender: null, alliances: {}, allianceOffer: null,
+      mustChoose: null, surrender: null, blocs: [], blocSeq: 0, allianceOffer: null,
       startOwned: null, startCapitals: null, epoch: null, storyOut: [], storyMeta: null,
       storyLossRound: {}, storyCapitalFallen: {}, storyKeyImmunity: {}, storySupplyExtra: null,
       storyCore: {}, storyScorch: {}, storyDominantWho: null, storyDominantStreak: 0, storyRoundChanges: null,
@@ -412,7 +508,13 @@
       isolatedSince: Object.assign({}, s.isolatedSince),
       lootedRound: Object.assign({}, s.lootedRound),
       players, lead: Object.assign({}, s.lead), log: [], events: [], stats: newStats(s.order), _noLog: true, _ver: 1, _cache: {},
-      alliances: Object.assign({}, s.alliances || {}),
+      alliances: undefined,
+      blocs: ensureBlocs(s).map((b) => ({
+        ...b,
+        members: b.members.slice(),
+        call: b.call ? { ...b.call } : null
+      })),
+      blocSeq: s.blocSeq || 0,
       allianceOffer: s.allianceOffer ? Object.assign({}, s.allianceOffer) : null,
       surrender: s.surrender ? { by: s.surrender.by, votes: Object.assign({}, s.surrender.votes) } : null,
       startOwned: s.startOwned ? Object.assign({}, s.startOwned) : null,
@@ -469,7 +571,7 @@
         for (const n of nbs) {
           if (seen.has(n)) continue;
           const no = s.owner[n];
-          if (no !== p) continue;
+          if (!(no === p || isAllied(s, p, no))) continue;
           seen.add(n);
           if (no === p) s.supplied[n] = true;
           q.push(n);
@@ -936,14 +1038,19 @@
   function costOf(s, p, a) {
     const t = a.type;
     if (t === 'alliance') {
-      if (alliancePlayerCount(s) < 3) return null;
-      const c = allianceCost(s);
-      return { ap: c.ap, gold: c.gold, alliance: true };
+      const info = allianceRequestInfo(s, p, a.to);
+      if (info.error) return { ap: 0, gold: 0, alliance: true, error: info.error };
+      return { ap: info.cost.ap, gold: info.cost.gold, alliance: true, role: info.role };
     }
     if (t === 'breakAlliance') {
-      if (!isAllied(s, p)) return null;
+      if (!findBloc(s, p)) return null;
       return { ap: 0, gold: betrayalCost(s), breakAlliance: true };
     }
+    if (t === 'blocCall') {
+      const c = blocCallCost(s);
+      return { ap: c.ap, gold: c.gold, blocCall: true };
+    }
+    if (t === 'blocLeader') return { ap: 0, gold: 0, blocLeader: true };
     if (t === 'rally') {
       if (!s.rules.frenzyRally || !s.rules.city) return null;
       const used = s.players[p].rallyRound === s.round;
@@ -984,7 +1091,15 @@
     }
     let gold = base.gold; let ap = base.ap;
     if (t === 'attack' && s.rules.attackFree) ap = 0;
-    if (!s.rules.city) return base;
+    if (!s.rules.city) {
+      const out = Object.assign({}, base);
+      if (t === 'attack') {
+        const callSave = blocCallGoldSave(s, p, a.id);
+        out.gold = Math.max(0, out.gold - callSave);
+        out.callSave = callSave;
+      }
+      return out;
+    }
     const id = a.id; const dir = id && s.fac[id] ? s.fac[id].dir : null;
     if (t === 'expand' && id && logisticsOf(s, id, p) <= 1) gold += s.rules.expandLogisticsExtra;
     if (t === 'expand' && s.rules.expandScale) {
@@ -1010,6 +1125,11 @@
     const steelSave = s.rules.resources && (t === 'fort' || t === 'fortress') ? resourceEffects(s, p).steelBuildDiscount : 0;
     gold -= (discount + steelSave);
     gold = Math.max(1, gold);
+    let callSave = 0;
+    if (t === 'attack') {
+      callSave = blocCallGoldSave(s, p, id);
+      gold = Math.max(0, gold - callSave);
+    }
     let marketMob = false;
     if (s.rules.marketLink && id && ['fort', 'fortress', 'transport', 'repair'].includes(t)) {
       const ml = marketLinkInfo(s, p);
@@ -1018,7 +1138,7 @@
         marketMob = true;
       }
     }
-    return { ap, gold, industrySave, railSave, steelSave, expansionSave, railExpand, marketMob };
+    return { ap, gold, industrySave, railSave, steelSave, expansionSave, railExpand, marketMob, callSave };
   }
 
   function defensePower(s, id, level) {
@@ -1058,6 +1178,7 @@
     return n;
   }
   function attackPower(s, p, id) {
+    const callAtk = blocCallAttackBonus(s, p, id);
     if (s.rules.city) {
       const land = cityTSupport(s, id, p);
       const pa = portAssist(s, id, p);
@@ -1073,12 +1194,12 @@
       const rawSiege = Math.min(s.rules.siegeBonusCap || 3, baseSiege + supplySiegeBonus);
       const siegeResisted = s.rules.industrySiege && defender && s.supplied[id] && s.level[id] > 0 && effI(s, id) >= 3 ? Math.min(1, rawSiege) : 0;
       const siege = rawSiege - siegeResisted;
-      return { total: s.rules.cityAtkBase + t + surround + siege, support: t, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, surround, siege, rawSiege, baseSiege, supplySiegeBonus, siegeResisted };
+      return { total: s.rules.cityAtkBase + t + surround + siege + callAtk, support: t, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, surround, siege, rawSiege, baseSiege, supplySiegeBonus, siegeResisted, callAtk };
     }
     const sup = supportCount(s, id, p, s.rules.atkSupportCap);
     const sg = s.siege[id];
     const sb = s.rules.siege && sg && sg.by === p && sg.round < s.round ? s.rules.siegeBonus : 0;
-    return { total: s.rules.baseAtk + sup + sb, support: sup, siege: sb };
+    return { total: s.rules.baseAtk + sup + sb + callAtk, support: sup, siege: sb, callAtk };
   }
   /** 对 viewer 可见的战斗预估 */
   function preview(s, p, id, useTrue) {
@@ -1087,7 +1208,7 @@
     const d = defensePower(s, id, kn.level);
     const rp = rarePierceFor(s, p, id, d);
     const finalDef = Math.max(0, d.total - rp.amt);
-    return { atk: a.total, def: finalDef, atkSupport: a.support, atkNaval: a.naval || 0, atkRail: a.rail || 0, atkSiege: a.siege || 0, atkSiegeResisted: a.siegeResisted || 0, atkSupplySiege: a.supplySiegeBonus || 0, steelDef: d.steelDef || 0, rarePierce: rp.amt, rarePierceFrom: rp.from, rarePierceParts: rp.parts || [], defSupport: d.support, defNaval: d.naval || 0, defRail: d.rail || 0, defIsolated: !!d.isolated, defPersistent: !!d.persistent, defIsolationRounds: d.isolatedRounds || 0, defIsolationPenalty: d.isolatedPenalty || 0, defPersistentPenalty: d.persistentPenalty || 0, defLatePenalty: d.latePenalty || 0, sea: !!a.sea, surround: a.surround || 0, siege: a.siege, terrain: d.terrain, barrier: d.barrier || 0, level: kn.level, exact: !!kn.exact, autoReveal: !!kn.autoReveal, win: a.total > finalDef };
+    return { atk: a.total, def: finalDef, atkSupport: a.support, atkNaval: a.naval || 0, atkRail: a.rail || 0, atkSiege: a.siege || 0, atkSiegeResisted: a.siegeResisted || 0, atkSupplySiege: a.supplySiegeBonus || 0, atkCall: a.callAtk || 0, steelDef: d.steelDef || 0, rarePierce: rp.amt, rarePierceFrom: rp.from, rarePierceParts: rp.parts || [], defSupport: d.support, defNaval: d.naval || 0, defRail: d.rail || 0, defIsolated: !!d.isolated, defPersistent: !!d.persistent, defIsolationRounds: d.isolatedRounds || 0, defIsolationPenalty: d.isolatedPenalty || 0, defPersistentPenalty: d.persistentPenalty || 0, defLatePenalty: d.latePenalty || 0, sea: !!a.sea, surround: a.surround || 0, siege: a.siege, terrain: d.terrain, barrier: d.barrier || 0, level: kn.level, exact: !!kn.exact, autoReveal: !!kn.autoReveal, win: a.total > finalDef };
   }
 
   // ------------------------------------------------------------------ 首都选择
@@ -1182,18 +1303,36 @@
       return pl.gold < c.gold ? `金币不足（需要 ${c.gold} 金币）` : null;
     }
     if (a.type === 'alliance') {
+      const info = allianceRequestInfo(s, p, a.to);
+      if (info.error) return info.error;
       if (pl.ap < c.ap) return `行动力不足（需要 ${c.ap} AP）`;
       if (pl.gold < c.gold) return `金币不足（需要 ${c.gold} 金币）`;
-      if (alliancePlayerCount(s) < 3) return '只有三人及以上对局可以结盟';
-      if (s.allianceOffer) return '已有结盟请求等待回应';
-      const to = a.to;
-      if (to === p || !to || !s.players[to] || !s.order.includes(to)) return '请选择其他势力';
-      if (isAllied(s, p)) return '同一时间只能有一个盟友';
-      if (isAllied(s, to)) return '对方已有盟友';
+      return null;
+    }
+    if (a.type === 'blocCall') {
+      if (pl.ap < c.ap) return `行动力不足（需要 ${c.ap} AP）`;
+      if (pl.gold < c.gold) return `金币不足（需要 ${c.gold} 金币）`;
+      const b = findBloc(s, p);
+      if (!b) return '需要先加入一个联盟';
+      if (b.leader !== p) return '只有盟主可以发出召集令';
+      const c0 = b.call;
+      if (c0 && s.round <= c0.throughRound) return '联盟已有召集令';
+      if (b.lastCallRound != null && s.round - b.lastCallRound < (s.rules.blocCallInterval ?? 5)) return '召集令冷却中';
+      if (!['attack', 'gold'].includes(a.mode)) return '召集令方式无效';
+      const id = a.id;
+      if (!s.owner[id] || s.owner[id] === p || isAllied(s, p, s.owner[id])) return '只能指定非联盟成员的敌城';
+      if (!b.members.some((m) => s.g.nb[id].some((n) => s.owner[n] === m))) return '目标必须与至少一名联盟成员接壤';
+      return null;
+    }
+    if (a.type === 'blocLeader') {
+      const b = findBloc(s, p);
+      if (!b) return '需要先加入一个联盟';
+      if (b.leader !== p) return '只有盟主可以让位';
+      if (!a.to || a.to === p || !b.members.includes(a.to)) return '只能让位给同一联盟成员';
       return null;
     }
     if (a.type === 'breakAlliance') {
-      if (!isAllied(s, p)) return '当前没有盟友';
+      if (!findBloc(s, p)) return '当前没有盟友';
       if (pl.gold < c.gold) return `金币不足（需要 ${c.gold} 金币）`;
       return null;
     }
@@ -1313,6 +1452,8 @@
     }
     if (a.type === 'alliance') return requestAlliance(s, p, a.to);
     if (a.type === 'breakAlliance') return breakAlliance(s, p);
+    if (a.type === 'blocCall') return issueBlocCall(s, p, a);
+    if (a.type === 'blocLeader') return transferBlocLeader(s, p, a.to);
     const id = a.id; const r = info(s, id); const st = s.stats[p];
     if (a.type === 'attack' && isAllied(s, p, s.owner[id])) {
       const br = breakAlliance(s, p);
@@ -2185,21 +2326,43 @@
     }
     return { ok: true, resolved: true, passed: true };
   }
+  function allianceRequestInfo(s, p, to) {
+    if (alliancePlayerCount(s) < 3) return { error: '只有三人及以上对局可以结盟' };
+    if (s.surrender || s.allianceOffer) return { error: '已有表决或结盟请求进行中' };
+    if (to === p || !to || !s.players[to] || !s.order.includes(to)) return { error: '请选择其他势力' };
+    const bp = findBloc(s, p), bt = findBloc(s, to);
+    if (bp && bt && bp === bt) return { error: '双方已经在同一个联盟' };
+    if (bp && bt) return { error: '暂不支持两个联盟直接合并' };
+    if (bp) {
+      if (bp.leader !== p) return { error: '只有盟主可以邀请入盟' };
+      if (bp.members.length >= blocCap(s)) return { error: '联盟人数已达上限' };
+      const c = s.rules.allianceInviteCost || { ap: 1, gold: 0 };
+      return { role: 'invite', cost: c, blocId: bp.id };
+    }
+    if (bt) {
+      if (bt.leader !== to) return { error: '只能向盟主申请加入' };
+      if (bt.members.length >= blocCap(s)) return { error: '联盟人数已达上限' };
+      return { role: 'join', cost: allianceJoinCost(s), blocId: bt.id };
+    }
+    const c = allianceCost(s);
+    const target = s.players[to];
+    const j = allianceJoinCost(s);
+    if (!target || target.gold < j.gold) return { error: '对方金币不足，无法支付入盟费用' };
+    return { role: 'found', cost: c, blocId: null };
+  }
   function requestAlliance(s, p, to) {
     if (s.phase !== 'playing' || s.current !== p) return { ok: false, msg: '现在不能发起结盟' };
-    if (alliancePlayerCount(s) < 3) return { ok: false, msg: '场上不足三方，不能结盟' };
-    if (s.surrender || s.allianceOffer) return { ok: false, msg: '已有表决或结盟请求进行中' };
-    if (to === p || !to || !s.players[to] || !s.order.includes(to)) return { ok: false, msg: '请选择其他势力' };
-    if (isAllied(s, p)) return { ok: false, msg: '同一时间只能有一个盟友' };
-    if (isAllied(s, to)) return { ok: false, msg: '对方已有盟友' };
-    const c = allianceCost(s); const pl = s.players[p];
+    const info = allianceRequestInfo(s, p, to);
+    if (info.error) return { ok: false, msg: info.error };
+    const c = info.cost; const pl = s.players[p];
     if (pl.ap < c.ap) return { ok: false, msg: `行动力不足（需要 ${c.ap} AP）` };
     if (pl.gold < c.gold) return { ok: false, msg: `金币不足（需要 ${c.gold} 金币）` };
     pl.ap -= c.ap; pl.gold -= c.gold; pl.allianceRound = s.round;
-    s.allianceOffer = { by: p, to };
+    s.allianceOffer = { by: p, to, role: info.role, blocId: info.blocId };
     bumpVer(s);
-    addLog(s, `${PNAME[p]}花费 ${c.ap} AP + ${c.gold} 金币，向${PNAME[to]}发起结盟请求。`);
-    return { ok: true, type: 'alliance', to, offer: true, ap: c.ap, gold: c.gold };
+    const label = info.role === 'join' ? '申请加入联盟' : info.role === 'invite' ? '邀请入盟' : '发起结盟';
+    addLog(s, `${PNAME[p]}花费 ${c.ap} AP + ${c.gold} 金币，向${PNAME[to]}${label}。`);
+    return { ok: true, type: 'alliance', to, offer: true, ap: c.ap, gold: c.gold, role: info.role };
   }
   function respondAlliance(s, p, accept) {
     if (s.phase !== 'playing') return { ok: false, msg: '对局未在进行' };
@@ -2207,37 +2370,100 @@
     if (!offer) return { ok: false, msg: '没有进行中的结盟请求' };
     if (offer.to !== p) return { ok: false, msg: '不是给你的结盟请求' };
     if (!s.players[p] || s.players[p].out || !s.order.includes(p)) return { ok: true, accepted: false, resolved: true };
+    const role = offer.role || 'found';
     if (!accept) {
       s.allianceOffer = null;
-      addLog(s, `${PNAME[p]}拒绝了${PNAME[offer.by]}的结盟请求。`);
+      addLog(s, `${PNAME[p]}拒绝了${PNAME[offer.by]}的入盟请求。`);
       return { ok: true, accepted: false, resolved: true };
     }
-    if (isAllied(s, offer.by) || isAllied(s, p) || !s.order.includes(offer.by)) {
+    const join = allianceJoinCost(s);
+    const targetPl = s.players[p];
+    if (role === 'found' || role === 'invite') {
+      if (targetPl.gold < join.gold) {
+        s.allianceOffer = null;
+        addLog(s, `${PNAME[p]}金币不足，无法加入${PNAME[offer.by]}的联盟。`);
+        return { ok: true, accepted: false, resolved: true };
+      }
+    }
+    if (role === 'found') {
+      const bp = findBloc(s, offer.by), bt = findBloc(s, p);
+      if (bp || bt || !s.order.includes(offer.by)) {
+        s.allianceOffer = null;
+        addLog(s, `${PNAME[p]}无法接受${PNAME[offer.by]}的结盟请求。`);
+        return { ok: true, accepted: false, resolved: true };
+      }
+      targetPl.gold -= join.gold;
+      const b = { id: 'b' + (++s.blocSeq), leader: offer.by, members: [offer.by, p], foundedRound: s.round, lastCallRound: null, call: null };
+      ensureBlocs(s).push(b);
       s.allianceOffer = null;
-      addLog(s, `${PNAME[p]}无法接受${PNAME[offer.by]}的结盟请求。`);
+      targetPl.allianceRound = s.round;
+      addLog(s, `${PNAME[p]}支付 ${join.gold} 金币，与${PNAME[offer.by]}结成联盟。`);
+      enforceAllianceEligibility(s);
+      return { ok: true, accepted: true, resolved: true };
+    }
+    const b = role === 'invite' ? findBlocById(s, offer.blocId) : findBlocById(s, offer.blocId);
+    const valid = b && (role === 'invite'
+      ? b.leader === offer.by && !findBloc(s, p) && b.members.length < blocCap(s)
+      : b.leader === p && !findBloc(s, offer.by) && b.members.length < blocCap(s));
+    if (!valid) {
+      s.allianceOffer = null;
+      addLog(s, `${PNAME[p]}无法接受${PNAME[offer.by]}的入盟请求。`);
       return { ok: true, accepted: false, resolved: true };
     }
-    s.alliances[offer.by] = p; s.alliances[p] = offer.by;
+    if (role === 'invite') {
+      targetPl.gold -= join.gold;
+      targetPl.allianceRound = s.round;
+      b.members.push(p);
+      addLog(s, `${PNAME[p]}支付 ${join.gold} 金币，加入${PNAME[offer.by]}的联盟。`);
+    } else {
+      b.members.push(offer.by);
+      addLog(s, `${PNAME[p]}接受${PNAME[offer.by]}加入联盟。`);
+    }
     s.allianceOffer = null;
-    addLog(s, `${PNAME[p]}接受结盟：${PNAME[offer.by]}与${PNAME[p]}结为同盟。`);
+    enforceAllianceEligibility(s);
     return { ok: true, accepted: true, resolved: true };
   }
   function cancelAlliance(s, p) {
     if (!s.allianceOffer || s.allianceOffer.by !== p) return { ok: false, msg: '没有可取消的结盟请求' };
     s.allianceOffer = null;
-    addLog(s, `${PNAME[p]}取消结盟请求。`);
+    addLog(s, `${PNAME[p]}取消入盟请求。`);
     return { ok: true };
   }
   function breakAlliance(s, p) {
-    if (!isAllied(s, p)) return { ok: false, msg: '当前没有盟友' };
-    if (s.current !== p) return { ok: false, msg: '只能在自己的行动阶段背盟' };
-    const ally = s.alliances[p]; const c = betrayalCost(s);
-    if (s.players[p].gold < c) return { ok: false, msg: `背盟需要 ${c} 金币` };
+    const b = findBloc(s, p);
+    if (!b) return { ok: false, msg: '当前没有盟友' };
+    if (s.current !== p) return { ok: false, msg: '只能在自己的行动阶段退出联盟' };
+    const c = betrayalCost(s);
+    if (s.players[p].gold < c) return { ok: false, msg: `退出联盟需要 ${c} 金币` };
+    const others = b.members.filter((x) => x !== p);
     s.players[p].gold -= c;
-    delete s.alliances[p]; delete s.alliances[ally];
+    clearAllianceFor(s, p);
     bumpVer(s);
-    addLog(s, `${PNAME[p]}支付 ${c} 金币背盟，与${PNAME[ally]}的同盟解除。`);
-    return { ok: true, type: 'breakAlliance', gold: c, ally };
+    addLog(s, `${PNAME[p]}支付 ${c} 金币退出联盟（原成员：${others.map((x) => PNAME[x]).join('、')}）。`);
+    return { ok: true, type: 'breakAlliance', gold: c, ally: others[0] || null };
+  }
+  function issueBlocCall(s, p, a) {
+    const b = findBloc(s, p);
+    const c = costOf(s, p, a);
+    const pl = s.players[p];
+    pl.ap -= c.ap; pl.gold -= c.gold;
+    b.lastCallRound = s.round;
+    b.call = { target: a.id, mode: a.mode, fromRound: s.round + 1, throughRound: s.round + 1 };
+    bumpVer(s);
+    const modeName = a.mode === 'attack' ? '强攻（成员进攻该城 +1 攻击）' : '协饷（成员进攻该城 −2 金）';
+    addLog(s, `${PNAME[p]}作为盟主发出召集令：目标 ${info(s, a.id).short}，${modeName}，下一回合生效。`);
+    return { ok: true, type: 'blocCall', id: a.id, mode: a.mode, ap: c.ap, gold: c.gold };
+  }
+  function transferBlocLeader(s, p, to) {
+    const b = findBloc(s, p);
+    if (!b) return { ok: false, msg: '需要先加入一个联盟' };
+    if (b.leader !== p) return { ok: false, msg: '只有盟主可以让位' };
+    if (!to || to === p || !b.members.includes(to)) return { ok: false, msg: '只能让位给同一联盟成员' };
+    b.leader = to;
+    b.call = null;
+    bumpVer(s);
+    addLog(s, `${PNAME[p]}把盟主让给${PNAME[to]}。`);
+    return { ok: true, type: 'blocLeader', to };
   }
   function finish(s, winner, reason) {
     s.phase = 'over'; s.winner = winner; s.reason = reason;
@@ -2260,7 +2486,7 @@
     costOf, canRally, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, marketAccess, isMarketNode, isMarketHubNode, industryLootReady, resourceInfo, resourceEffects, rareRevealAt, rarePierceFor, marketLinkInfo, railSupport, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, isPersistentIsolation, isolationRounds, supplyInfo, railExpandSource, railExpandSave, settle,
     requestSurrender, cancelSurrender, voteSurrender,
-    isAllied, requestAlliance, respondAlliance, cancelAlliance, breakAlliance,
+    isAllied, requestAlliance, respondAlliance, cancelAlliance, breakAlliance, issueBlocCall, transferBlocLeader, findBloc, blocCap, blocCallCost, activeBlocCall, allianceRequestInfo, allianceJoinCost, ensureBlocs,
     storyDistance, storyKeyValue, storyFlipFactor, storyApBonus, storyRanking, storySettle, storyDominanceLoss, isStoryScorched, isStoryDynamicCoreOf,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,

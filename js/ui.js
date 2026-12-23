@@ -674,25 +674,27 @@
     const totalPlayers = G && G.players ? Object.keys(G.players).length : 0;
     if (!G || G.phase === 'pick' || totalPlayers < 3) { box.classList.add('hidden'); return; }
     box.classList.remove('hidden');
+    const blocs = G.blocs || [];
     const offer = G.allianceOffer;
-    const rows = [];
-    const seen = new Set();
-    for (const p of G.order) {
-      if (seen.has(p)) continue;
-      const ally = G.alliances && G.alliances[p];
-      if (ally && ally !== p && G.order.includes(ally)) {
-        seen.add(p); seen.add(ally);
-        rows.push(`<div class="ally-row"><i class="ally-dot ${p}"></i><span>${onlineLabel(p)}</span><span class="ally-status"><span class="ally-arrow">↔</span><i class="ally-dot ${ally}"></i><span>${onlineLabel(ally)}</span></span></div>`);
-        continue;
+    let h = '<h5>联盟</h5>';
+    if (!blocs.length) h += '<div class="hint">暂无联盟</div>';
+    for (const b of blocs) {
+      const call = b.call;
+      let callText = '';
+      if (call) {
+        if (G.round < call.fromRound) callText = ` · 召集令下一回合：${RMAP[call.target].short}`;
+        else if (G.round <= call.throughRound) callText = ` · 召集令：${RMAP[call.target].short}${call.mode === 'attack' ? '（强攻 +1）' : '（协饷 −2 金）'}`;
       }
-      seen.add(p);
-      let status;
-      if (offer && offer.by === p) status = `<span class="ally-arrow">→</span><i class="ally-dot ${offer.to}"></i><span>${onlineLabel(offer.to)}（请求中）</span>`;
-      else if (offer && offer.to === p) status = `<span class="ally-arrow">←</span><i class="ally-dot ${offer.by}"></i><span>${onlineLabel(offer.by)}（待确认）</span>`;
-      else status = '<span class="ally-status">无盟友</span>';
-      rows.push(`<div class="ally-row"><i class="ally-dot ${p}"></i><span>${onlineLabel(p)}</span><span class="ally-status">${status}</span></div>`);
+      h += `<div class="ally-row"><span style="color:var(--gold)">★</span><i class="ally-dot ${b.leader}"></i><span>${onlineLabel(b.leader)}</span><span class="ally-status">${b.members.length}/${E.blocCap(G)}${callText}</span></div>`;
+      for (const m of b.members) {
+        if (m === b.leader) continue;
+        h += `<div class="ally-row"><span></span><i class="ally-dot ${m}"></i><span>${onlineLabel(m)}</span><span class="ally-status">成员</span></div>`;
+      }
     }
-    box.innerHTML = `<h5>同盟状态</h5>${rows.join('')}`;
+    if (offer) {
+      h += `<div class="ally-row"><span>…</span><i class="ally-dot ${offer.to}"></i><span>${onlineLabel(offer.by)} → ${onlineLabel(offer.to)}</span><span class="ally-status">等待回应</span></div>`;
+    }
+    box.innerHTML = h;
   }
   function storyDominance() {
     if (!G || !G.rules || !G.rules.story || !G.storyDominantWho) return null;
@@ -798,6 +800,20 @@
         h += '</div>';
       }
     }
+    if (G.phase === 'playing' && humanTurn() && o && o !== p) {
+      const bloc = E.findBloc(G, p);
+      if (bloc && bloc.leader === p) {
+        const cc = E.blocCallCost(G);
+        h += '<div class="acts">';
+        for (const mode of ['attack', 'gold']) {
+          const err = E.check(G, p, { type: 'blocCall', id: sel, mode });
+          const label = mode === 'attack' ? '召集令 · 强攻' : '召集令 · 协饷';
+          const desc = err || (mode === 'attack' ? '本城成为联盟下一回合的强攻目标，成员进攻 +1 攻击。' : '本城成为联盟下一回合的协饷目标，成员进攻 −2 金。');
+          h += `<button class="act ${err ? 'bad' : 'good'}" data-bloc-call="${mode}" ${err ? 'disabled' : ''}><span class="t"><span>${label}</span><span class="c">${cc.ap} AP · ${cc.gold} 金币</span></span><span class="d">${desc}</span></button>`;
+        }
+        h += '</div>';
+      }
+    }
     // 相邻地区
     h += '<div class="nbrs">' + graph.nb[sel].map((n) => `<span class="n ${G.owner[n] || ''}" data-n="${n}">${RMAP[n].short}</span>`).join('') + '</div>';
     box.innerHTML = '<h4>区域</h4>' + h;
@@ -805,6 +821,7 @@
     const bp = $('#btnPick'); if (bp) bp.onclick = () => humanPick(sel);
     const bm = $('#btnMove'); if (bm) bm.onclick = () => humanRelocate(sel);
     box.querySelectorAll('[data-act]').forEach((b) => (b.onclick = () => humanAct(b.dataset.act, sel, b.dataset.dir)));
+    box.querySelectorAll('[data-bloc-call]').forEach((b) => (b.onclick = () => humanBlocCall(sel, b.dataset.blocCall)));
   }
   const BAR = (n) => '<span class="bar">' + '■'.repeat(n) + '<i>' + '■'.repeat(5 - n) + '</i></span>';
   function cityBlock(id) {
@@ -939,7 +956,9 @@
       const ls = E.industryLootReady(G, id);
       const lootHint = ls ? (ls.ready ? `｜攻占可缴获 +${G.rules.industryLootGold} 金（扣敌最多 ${G.rules.industryLootSteal} 金）` : `｜缴获冷却中（剩 ${ls.cooldownLeft} 回合）`) : '';
       d = (G.rules.city ? `攻击 ${pv.atk}（基础 ${G.rules.cityAtkBase} + 交通支援 ${pv.atkSupport}${pv.atkRail ? '（含铁路 ' + pv.atkRail + '）' : ''}${pv.atkNaval ? '（含海运 ' + pv.atkNaval + '）' : ''}${pv.surround ? '+包围' + pv.surround : ''}${pv.siege ? '+围攻' + pv.siege : ''}） vs 防御 ${pv.def}（基础 ${G.rules.cityDefBase} + 天然 ${pv.terrain}${pv.barrier ? ' + 屏障 ' + pv.barrier : ''} + 工事 ${pv.level}${pv.steelDef ? ' + ⚙钢铁 ' + pv.steelDef : ''} + 支援 ${pv.defSupport}${pv.defRail ? '（含铁路 ' + pv.defRail + '）' : ''}${pv.defNaval ? '（含海运 ' + pv.defNaval + '）' : ''}${pv.rarePierce ? ' - 💎稀土破甲 ' + pv.rarePierce + '（' + (pv.rarePierceParts && pv.rarePierceParts.length ? pv.rarePierceParts.join('、') : (pv.rarePierceFrom === 'steel' ? '钢铁' : '地形')) + '）' : ''}${G.rules.cityDefBonusCap < 6 ? '，加成上限 +' + G.rules.cityDefBonusCap : ''}）${pv.autoReveal ? '（💎稀土透视）' : pv.exact ? '' : '（估算）'} → ${pv.win ? '预计成功' : '预计失败'}` : `攻击 ${pv.atk}（支援 ${pv.atkSupport}${pv.siege ? '+围攻' : ''}） vs 防御 ${pv.def}${pv.exact ? '' : '（估算，等级按已知情报）'} → ${pv.win ? '预计成功' : '预计失败'}`) + lootHint;
-      if (E.isAllied(G, p, G.owner[id])) d += `｜进攻盟友会自动背盟，并额外扣除 ${G.rules.betrayalCost ?? 10} 金`;
+      if (E.isAllied(G, p, G.owner[id])) d += `｜进攻联盟成员会自动退出联盟，并额外扣除 ${G.rules.betrayalCost ?? 10} 金`;
+      if (c.callSave) d += `｜召集令协饷 −${c.callSave} 金`;
+      else if (pv.atkCall) d += `｜召集令强攻 +${pv.atkCall} 攻击`;
       cls = pv.win ? 'good' : '';
     }
     const label = type === 'transport' && G.rules.rail ? '铁路站点/枢纽' : ACT_NAME[type];
@@ -1204,7 +1223,8 @@
     if (!G || G.phase !== 'playing' || G.surrender || G.allianceOffer || !humanTurn()) return;
     if (online.active) { onlineSend({ type: 'alliance_request', to }); return; }
     const r = E.perform(G, G.current, { type: 'alliance', to });
-    if (!r.ok) return;
+    if (!r.ok) return toast(r.msg, 'warn');
+    resolveAiAllianceTarget();
     resolveAiAllianceTarget();
     saveLocalGame();
     render();
@@ -1230,6 +1250,24 @@
     render();
     tick();
   }
+  function humanTransferLeader(to) {
+    if (!G || G.phase !== 'playing' || !humanTurn() || !to) return;
+    if (online.active) { onlineSend({ type: 'action', action: { type: 'blocLeader', to } }); return; }
+    const r = E.perform(G, G.current, { type: 'blocLeader', to });
+    if (!r.ok) return toast(r.msg, 'warn');
+    saveLocalGame();
+    render();
+    tick();
+  }
+  function humanBlocCall(id, mode) {
+    if (!G || G.phase !== 'playing' || !humanTurn() || !id) return;
+    if (online.active) { onlineSend({ type: 'action', action: { type: 'blocCall', id, mode } }); return; }
+    const r = E.perform(G, G.current, { type: 'blocCall', id, mode });
+    if (!r.ok) return toast(r.msg, 'warn');
+    saveLocalGame();
+    render();
+    tick();
+  }
   function humanCancelAlliance() {
     if (!G || !G.allianceOffer) return;
     if (online.active) { onlineSend({ type: 'alliance_cancel' }); return; }
@@ -1243,7 +1281,14 @@
     const req = G.allianceOffer;
     const isTarget = online.active ? online.you === req.to : ctrl[req.to] === 'human';
     if (!isTarget) { modal.classList.add('hidden'); return; }
-    $('#allianceText').textContent = `${onlineLabel(req.by)} 请求与你结盟，是否接受？`;
+    const role = req.role || 'found';
+    const join = E.allianceJoinCost(G);
+    const text = role === 'invite'
+      ? `${onlineLabel(req.by)} 邀请你加入联盟，接受需支付 ${join.gold} 金。`
+      : role === 'join'
+        ? `${onlineLabel(req.by)} 申请加入你的联盟，是否接受？`
+        : `${onlineLabel(req.by)} 请求与你结盟，接受需支付 ${join.gold} 金。`;
+    $('#allianceText').textContent = text;
     modal.classList.remove('hidden');
   }
   function renderDiplomacy() {
@@ -1253,34 +1298,70 @@
     box.classList.remove('hidden');
     const p = G.current; const pl = G.players[p];
     const offer = G.allianceOffer;
-    const ally = G.alliances && G.alliances[p];
+    const bloc = E.findBloc(G, p);
+    const cap = E.blocCap(G);
     const ac = G.rules.allianceCost || { ap: 2, gold: 10 };
+    const jc = E.allianceJoinCost(G);
     const bc = G.rules.betrayalCost ?? 10;
-    let h = '<h4>外交 / 同盟</h4>';
+    const cc = E.blocCallCost(G);
+    let h = '<h4>外交 / 联盟</h4>';
     if (offer) {
-      h += `<div class="dip-note">${onlineLabel(offer.by)} 向 ${onlineLabel(offer.to)} 发出结盟请求，等待回应。</div>`;
+      const role = offer.role || 'found';
+      const verb = role === 'invite' ? '邀请入盟' : role === 'join' ? '申请加入联盟' : '请求结盟';
+      h += `<div class="dip-note">${onlineLabel(offer.by)} 向 ${onlineLabel(offer.to)} ${verb}，等待回应。</div>`;
       if (humanTurn() && offer.by === p) h += '<div class="dip-row"><button id="btnAllianceCancel" class="ghost">取消请求（不退款）</button></div>';
-    } else if (ally) {
-      h += `<div class="dip-note">盟友：<b>${onlineLabel(ally)}</b>。双方不能互相攻击；攻击盟友会自动背盟并消耗 ${bc} 金。</div>`;
+    } else if (bloc) {
+      const leader = bloc.leader;
+      h += `<div class="dip-note">联盟盟主：<b>${onlineLabel(leader)}</b>；成员：${bloc.members.map((m) => onlineLabel(m)).join('、')}（${bloc.members.length}/${cap}）。成员之间不能互相攻击，补给线可借道盟友领土。</div>`;
+      if (bloc.call) {
+        const c = bloc.call;
+        const when = G.round < c.fromRound ? '下一回合生效' : G.round <= c.throughRound ? '本回合生效' : '已结束';
+        h += `<div class="dip-note">召集令：目标 <b>${RMAP[c.target].short}</b>，${c.mode === 'attack' ? '强攻 +1 攻击' : '协饷 −2 金'}，${when}。</div>`;
+      } else {
+        h += `<div class="dip-note">盟主每 ${G.rules.blocCallInterval ?? 5} 回合可发 1 次召集令，花费 ${cc.ap} AP + ${cc.gold} 金；在地图上选中敌城后发布。</div>`;
+      }
       if (humanTurn()) {
+        const others = G.order.filter((o) => o !== p && !E.findBloc(G, o));
+        if (leader === p && others.length && bloc.members.length < cap) {
+          h += `<div class="dip-row">${others.map((o) => {
+            const info = E.allianceRequestInfo(G, p, o);
+            const disabled = !!info.error || !info.cost || pl.ap < info.cost.ap || pl.gold < info.cost.gold;
+            return `<button class="ghost" data-alliance-to="${o}" ${disabled ? 'disabled' : ''}>邀请 ${onlineLabel(o)} 入盟</button>`;
+          }).join('')}</div>`;
+        }
+        if (leader === p && bloc.members.length > 1) {
+          h += `<div class="dip-row">${bloc.members.filter((m) => m !== p).map((m) => `<button class="ghost" data-bloc-leader="${m}">让位给 ${onlineLabel(m)}</button>`).join('')}</div>`;
+        }
         const can = pl.gold >= bc;
-        h += `<div class="dip-row"><button id="btnBreakAlliance" class="ghost" ${can ? '' : 'disabled'} title="主动解除同盟并支付 ${bc} 金币">背盟 · ${bc} 金</button></div>`;
+        h += `<div class="dip-row"><button id="btnBreakAlliance" class="ghost" ${can ? '' : 'disabled'} title="主动退出联盟并支付 ${bc} 金币">退出联盟 · ${bc} 金</button></div>`;
       }
     } else {
-      h += `<div class="dip-note">当前没有盟友。发起结盟需要 ${ac.ap} AP + ${ac.gold} 金；同一时间只能拥有一个盟友。</div>`;
+      h += `<div class="dip-note">当前没有联盟。建盟需要 ${ac.ap} AP + ${ac.gold} 金；入盟需要 ${jc.gold} 金。成员之间互不攻击，盟主可发召集令。</div>`;
       if (humanTurn() && !G.surrender) {
-        if (G.order.length < 3) h += '<div class="dip-note">场上不足三方，不能结盟。</div>';
-        else {
-          const others = G.order.filter((o) => o !== p && !E.isAllied(G, o));
-          const enough = pl.ap >= ac.ap && pl.gold >= ac.gold;
-          h += `<div class="dip-row">${others.map((o) => `<button class="ghost" data-alliance-to="${o}" ${enough ? '' : 'disabled'}>与 ${onlineLabel(o)} 结盟</button>`).join('')}</div>`;
+        const blocs = (G.blocs || []).filter((b) => b.members.length < cap);
+        if (blocs.length) {
+          h += `<div class="dip-row">${blocs.map((b) => {
+            const info = E.allianceRequestInfo(G, p, b.leader);
+            const disabled = !!info.error || !info.cost || pl.ap < info.cost.ap || pl.gold < info.cost.gold;
+            return `<button class="ghost" data-alliance-to="${b.leader}" ${disabled ? 'disabled' : ''}>${onlineLabel(b.leader)} 盟：申请加入</button>`;
+          }).join('')}</div>`;
         }
+        const others = G.order.filter((o) => o !== p && !E.findBloc(G, o));
+        if (others.length) {
+          h += `<div class="dip-row">${others.map((o) => {
+            const info = E.allianceRequestInfo(G, p, o);
+            const disabled = !!info.error || !info.cost || pl.ap < info.cost.ap || pl.gold < info.cost.gold;
+            return `<button class="ghost" data-alliance-to="${o}" ${disabled ? 'disabled' : ''}>与 ${onlineLabel(o)} 建盟</button>`;
+          }).join('')}</div>`;
+        }
+        if (G.order.length < 3) h += '<div class="dip-note">场上不足三方，不能结盟。</div>';
       }
     }
     box.innerHTML = h;
     const cancel = $('#btnAllianceCancel'); if (cancel) cancel.onclick = () => humanCancelAlliance();
     const br = $('#btnBreakAlliance'); if (br) br.onclick = () => humanBreakAlliance();
     box.querySelectorAll('[data-alliance-to]').forEach((btn) => { btn.onclick = () => humanAllianceRequest(btn.dataset.allianceTo); });
+    box.querySelectorAll('[data-bloc-leader]').forEach((btn) => { btn.onclick = () => humanTransferLeader(btn.dataset.blocLeader); });
   }
   function renderEpochBoard() {
     const box = $('#epochBoard');
@@ -2158,7 +2239,7 @@
     </ul>
     <p>同分依次比较：总积分 → 领土数 → 控制省份数 → 剩余金币。对方失去全部领土也会直接结束。</p>
     <p><b>投降</b>：当前行动方可以发起投降。双人模式由对方确认；多人模式由所有其他玩家投票，接受多于拒绝才通过，平票或拒绝较多则失败。通过后投降方出局，其全部地区恢复中立（设施与工事清空）；最后两方结算时保留双方终局地图色块供查看。双人模式直接结束，多人模式继续。AI 会接受投降请求。</p>
-    <p><b>结盟</b>（三人及以上）：当前行动方可在右侧“外交 / 同盟”中选择其他势力请求结盟，消耗 2 AP + 10 金；对方接受后双方成为盟友。每人同一时间只能有一个盟友，双方不会互相攻击；背盟消耗 10 金，直接进攻盟友也会自动背盟并扣除 10 金。同盟只提供互不侵犯，不共享收入、视野、AP 或胜利。AI 落后时会主动请求结盟，其他 AI 通常会拒绝明显领先者，并会在评估有利时攻击盟友背盟。场上不足三方时不能结盟，现有同盟也会自动解除。</p>
+    <p><b>多方联盟</b>（三人及以上）：建盟消耗 2 AP + 10 金，加入联盟消耗 5 金，盟主邀请额外成员消耗 1 AP。每人只能在一个联盟里；成员互不攻击，补给线可借道盟友领土，但不能把盟友城市当作己方城市建设、扩张或进攻。联盟人数上限为 min(6, max(2, ceil(存活方/2)))。盟主每 5 回合可花 1 AP + 5 金发出召集令，指定一座与成员接壤的敌城，下一完整回合成员进攻时可选强攻 +1 攻击或协饷 −2 金，不能叠加；盟主可免费让位。退出联盟消耗 10 金，攻击盟友会自动退出并扣 10 金。所有存活方同属一个联盟时自动解散。</p>
     <h3>剧情模式（世祚）专用规则</h3>
     <p><b>目标与结束</b>：每个阵营开局世祚 100；世祚归零立即出局，领土恢复中立（最后两方结算时保留终局色块供查看）。仅剩一方时为胜者；回合耗尽时按剩余世祚、总分、领土顺序排名。未列地块保持中立，可在完整地图上操作，但未列地块本身不直接产生世祚扣减。</p>
     <p><b>长度与终局</b>：开局可选 30/50/无回合限制。双人对局把对手打到 0 即胜；多方对局中世祚归零立即出局。无回合限制时，只剩两方（多人局减员到两方，或纯双人局从第 50 回合起）进入<b>终局消耗</b>：双方每回合 −1 世祚，稳局失效，直到一方归零。三人及以上仍存活且到第 50 回合，进入<b>天下疲敝</b>：所有存活方每回合 −1 世祚，稳局失效。</p>
@@ -2182,7 +2263,7 @@
       <li><b>焦土</b>：非首都城市反复易手达到 3 次，进入 5 回合临时不可用；期间不产金币、不计核心，期满归还最后占领方；若最后占领方已出局则恢复中立。</li>
       <li>易手即扣规则下，汉中、襄阳、合肥、荆州开局预设 1 级工事。</li>
     </ul>
-    <p><b>AI 与剧本</b>：剧情 AI 按世祚差判断局势，优先首都、原属城市和重镇，更重视己方首都与原属城市防守；结盟时也按世祚判断领先者。现有剧本：-280（战国七雄）、262（三国）、327（东晋前赵后赵）、383（东晋前秦·淝水战前）、384/6（东晋前秦·西域峰值，后燕暂驻荥阳）、386/12（十方并立）、395/12（后秦后燕并立）、409（东晋北魏十方并立）、449（宋魏对峙）、572（陈齐周时期）、943（五代十国）、1208（金南宋时期）、2026（台海剧本）。</p>
+    <p><b>AI 与剧本</b>：剧情 AI 按世祚差判断局势，优先首都、原属城市和重镇，更重视己方首都与原属城市防守；联盟 AI 按世祚与领土综合判断领先者。现有剧本：-280（战国七雄）、262（三国）、327（东晋前赵后赵）、383（东晋前秦·淝水战前）、384/6（东晋前秦·西域峰值，后燕暂驻荥阳）、386/12（十方并立）、395/12（后秦后燕并立）、409（东晋北魏十方并立）、449（宋魏对峙）、572（陈齐周时期）、943（五代十国）、1208（金南宋时期）、2026（台海剧本）。</p>
 
     <h3>2. 开局</h3>
     <ul>
