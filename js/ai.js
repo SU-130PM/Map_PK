@@ -704,7 +704,7 @@
     return null;
   }
 
-  /** AI 是否接受入盟：拒绝帮助当前领先者，但可接受较弱者加入自己的联盟。 */
+  /** AI 是否接受入盟/称臣/割地/和亲请求。 */
   function acceptAlliance(s, p, from) {
     if (!s.players[p] || !s.players[from] || p === from || s.order.length < 3) return false;
     const offer = s.allianceOffer;
@@ -724,6 +724,52 @@
     return diploPower(s, from) <= Math.max(...others);
   }
 
-  return { pickCapital, relocateCapital, chooseAction, chooseLow, candidates, planTurn, mctsChoose, allianceTarget, acceptAlliance, blocCallTarget };
+  function acceptDiplo(s, p) {
+    const offer = s.diploOffer;
+    if (!offer || offer.to !== p || p === offer.by) return false;
+    if (offer.kind === 'vassal') {
+      if (E.vassalOf(s, p) || E.findBloc(s, offer.by) || E.vassalOf(s, offer.by)) return false;
+      const count = Object.values(s.vassalOf || {}).filter((z) => z === p).length;
+      if (count >= E.vassalCap(s)) return false;
+      return diploPower(s, p) >= diploPower(s, offer.by);
+    }
+    if (offer.kind === 'peace') return true;
+    if (offer.kind === 'marriage') {
+      return diploPower(s, offer.by) <= Math.max(...s.order.filter((o) => o !== p).map((o) => diploPower(s, o)));
+    }
+    return false;
+  }
+
+  /** AI 主动称臣或和亲；割地由弱势方在自定义策略中处理。 */
+  function diploTarget(s, p) {
+    if (s.phase !== 'playing' || s.order.length < 3 || s.surrender || s.allianceOffer || s.diploOffer) return null;
+    const pl = s.players[p];
+    if (pl.diploRound === s.round || E.vassalOf(s, p) || E.findBloc(s, p)) return null;
+    const others = s.order.filter((o) => o !== p && !E.vassalOf(s, o));
+    if (!others.length) return null;
+    const myPower = diploPower(s, p);
+    const strongest = others.slice().sort((a, b) => diploPower(s, b) - diploPower(s, a))[0];
+    if (strongest && myPower < diploPower(s, strongest) * 0.45
+      && !E.diploRequestInfo(s, p, 'vassal', strongest, null).error) {
+      return { type: 'vassal', to: strongest };
+    }
+    if (s.round >= 3) {
+      for (const city of s.g.ids) {
+        if (s.owner[city] !== p || s.players[p].capital === city) continue;
+        for (const nb of s.g.land[city]) {
+          const to = s.owner[nb];
+          if (!to || to === p || E.territory(s, p) >= E.territory(s, to) * 0.5) continue;
+          if (!E.diploRequestInfo(s, p, 'peace', to, city).error) return { type: 'peace', to, id: city };
+        }
+      }
+    }
+    if (pl.gold >= (s.rules.marriageCost ?? 10)) {
+      const target = others.filter((o) => !E.diploRequestInfo(s, p, 'marriage', o, null).error)[0];
+      if (target) return { type: 'marriage', to: target };
+    }
+    return null;
+  }
+
+  return { pickCapital, relocateCapital, chooseAction, chooseLow, candidates, planTurn, mctsChoose, allianceTarget, acceptAlliance, blocCallTarget, diploTarget, acceptDiplo };
 });
 

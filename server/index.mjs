@@ -448,6 +448,22 @@ function handleMessage(ws, msg) {
     syncTurn(room);
     return;
   }
+  if (type === 'diplo_response') {
+    const r = E.respondDiplo(g, p.color, !!msg.accept);
+    if (!r.ok) return fail(ws, r.msg);
+    room.turnKey = null;
+    broadcastSnapshot(room);
+    syncTurn(room);
+    return;
+  }
+  if (type === 'diplo_cancel') {
+    const r = E.cancelDiplo(g, p.color);
+    if (!r.ok) return fail(ws, r.msg);
+    room.turnKey = null;
+    broadcastSnapshot(room);
+    syncTurn(room);
+    return;
+  }
   if (g.current !== p.color) return fail(ws, '还没轮到你');
 
   if (type === 'pick') {

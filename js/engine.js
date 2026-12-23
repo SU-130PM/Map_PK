@@ -50,6 +50,9 @@
     frenzy: false, frenzyTaxFree: 25, frenzyTaxRate: 0.25, marketPairSoftFrom: 0, marketPairSoftGold: 1,
     frenzyRally: false, frenzyRallyBase: 8,
     allianceCost: { ap: 2, gold: 10 }, allianceJoinCost: { ap: 0, gold: 5 }, allianceInviteCost: { ap: 1, gold: 0 }, betrayalCost: 10, blocCap: 6, blocCallInterval: 5, blocCallCost: { ap: 1, gold: 5 },
+    vassalTaxRate: 0.2, vassalTaxCap: 4, maxVassals: 3, vassalDefenseBonus: 1, vassalProtectRounds: 5, vassalProtectBonus: 1, vassalIndependenceCost: 10, vassalIndependenceRatio: 0.6, vassalIndependenceEpoch: 40,
+    peaceTruceRounds: 5, peaceCooldownRounds: 5,
+    marriageRounds: 8, marriageCost: 10, marriageIncome: 1,
     railExpand: false, railExpandDiscount: 2, railExpandMax: 4,
     marketLink: false, marketPairCap: 3, marketPairGold: 2, marketPairScore: 1, marketPairScoreMin: 1, marketMobilizePairs: 2,
     industryLoot: false, industryLootGold: 3, industryLootSteal: 2, industryLootCooldown: 5, industryLootDamage: 1,
@@ -227,7 +230,7 @@
   }
 
   // ------------------------------------------------------------------ 状态
-  function newPlayer() { return { capital: null, gold: 0, ap: 0, s2: 0, s3: 0, pendingCapital: false, initialCapital: false, seen: {}, controlled: [], income: 0, incomeTotal: 0, seaRefundRound: 0, mobilizedRound: 0, attackedRound: 0, marketMobRound: 0, rarePierceRound: 0, allianceRound: 0 }; }
+  function newPlayer() { return { capital: null, gold: 0, ap: 0, s2: 0, s3: 0, pendingCapital: false, initialCapital: false, seen: {}, controlled: [], income: 0, incomeTotal: 0, seaRefundRound: 0, mobilizedRound: 0, attackedRound: 0, marketMobRound: 0, rarePierceRound: 0, allianceRound: 0, diploRound: 0 }; }
   function ensureBlocs(s) {
     if (Array.isArray(s.blocs)) {
       if (s.blocSeq == null) s.blocSeq = s.blocs.length;
@@ -284,6 +287,71 @@
   function blocCallAttackBonus(s, p, id) {
     const c = activeBlocCall(s, p, id);
     return c && c.mode === 'attack' ? 1 : 0;
+  }
+  function vassalOf(s, p) { return (s.vassalOf || {})[p] || null; }
+  function vassalsOf(s, z) {
+    const out = [];
+    for (const [v, suz] of Object.entries(s.vassalOf || {})) if (suz === z) out.push(v);
+    return out;
+  }
+  function vassalCap(s) {
+    return Math.min(s.rules.maxVassals ?? 3, Math.max(1, Math.floor(s.order.length / 2)));
+  }
+  function activePact(s, a, b, type) {
+    return (s.pacts || []).find((x) => x.until >= s.round
+      && ((x.a === a && x.b === b) || (x.a === b && x.b === a))
+      && (!type || x.type === type)) || null;
+  }
+  function pactKey(a, b) { return [a, b].sort().join('|'); }
+  function vassalProtectBonus(s, p, id) {
+    const owner = s.owner[id];
+    if (!owner || !s.protect) return 0;
+    const until = s.protect[`${p}|${owner}`];
+    return until && s.round <= until ? (s.rules.vassalProtectBonus ?? 1) : 0;
+  }
+  function vassalDefenseBonus(s, id) {
+    const owner = s.owner[id];
+    return owner && vassalOf(s, owner) ? (s.rules.vassalDefenseBonus ?? 1) : 0;
+  }
+  function clearVassalFor(s, p) {
+    if (!s.vassalOf) s.vassalOf = {};
+    if (s.vassalOf[p]) delete s.vassalOf[p];
+    let freed = 0;
+    for (const [v, z] of Object.entries(s.vassalOf)) {
+      if (z === p) { delete s.vassalOf[v]; freed++; }
+    }
+    if (freed) addLog(s, `${PNAME[p]}灭亡，其 ${freed} 个附庸自动独立。`);
+    if (s.protect) for (const k of Object.keys(s.protect)) {
+      const [z, v] = k.split('|');
+      if (z === p || v === p) delete s.protect[k];
+    }
+  }
+  function clearPactsFor(s, p) {
+    if (!s.pacts) return;
+    const before = s.pacts.length;
+    s.pacts = s.pacts.filter((x) => x.a !== p && x.b !== p);
+    if (s.pacts.length !== before && s.vassalOf && s.vassalOf[p]) delete s.vassalOf[p];
+  }
+  function clearDiplomacyFor(s, p) {
+    clearAllianceFor(s, p);
+    clearVassalFor(s, p);
+    clearPactsFor(s, p);
+    if (s.diploOffer && (s.diploOffer.by === p || s.diploOffer.to === p)) s.diploOffer = null;
+  }
+  function enforceVassalEligibility(s) {
+    if (!s.vassalOf) return;
+    const alive = s.order.filter((p) => s.players[p] && !s.players[p].out);
+    let changed = false;
+    for (const z of [...new Set(Object.values(s.vassalOf))]) {
+      if (!alive.includes(z)) continue;
+      const hierarchy = new Set([z, ...Object.keys(s.vassalOf).filter((v) => s.vassalOf[v] === z)]);
+      if (alive.every((p) => hierarchy.has(p))) {
+        for (const v of Object.keys(s.vassalOf)) if (s.vassalOf[v] === z) delete s.vassalOf[v];
+        changed = true;
+        addLog(s, `残局：${PNAME[z]}与其附庸已无第三方，附庸自动独立。`);
+      }
+    }
+    if (changed) bumpVer(s);
   }
   function removeMemberFromBloc(s, bloc, p) {
     if (!bloc) return;
@@ -348,6 +416,7 @@
       bumpVer(s);
       addLog(s, allSame ? '残局：所有存活方同属一个联盟，联盟自动解散。' : '联盟成员不足，联盟自动解散。');
     }
+    enforceVassalEligibility(s);
   }
 
   function newGame(graph, options) {
@@ -364,6 +433,7 @@
       railDown: {}, mobilized: {}, isolatedSince: {}, lootedRound: {},
       players: {}, lead: { who: null, count: 0 }, winner: null, reason: '', log: [], events: [], stats: newStats(order),
       mustChoose: null, surrender: null, blocs: [], blocSeq: 0, allianceOffer: null,
+      diploOffer: null, vassalOf: {}, protect: {}, pacts: [], peaceCooldown: {}, marriageUsed: {},
       startOwned: null, startCapitals: null, epoch: null, storyOut: [], storyMeta: null,
       storyLossRound: {}, storyCapitalFallen: {}, storyKeyImmunity: {}, storySupplyExtra: null,
       storyCore: {}, storyScorch: {}, storyDominantWho: null, storyDominantStreak: 0, storyRoundChanges: null,
@@ -516,6 +586,12 @@
       })),
       blocSeq: s.blocSeq || 0,
       allianceOffer: s.allianceOffer ? Object.assign({}, s.allianceOffer) : null,
+      diploOffer: s.diploOffer ? Object.assign({}, s.diploOffer) : null,
+      vassalOf: Object.assign({}, s.vassalOf || {}),
+      protect: Object.assign({}, s.protect || {}),
+      pacts: (s.pacts || []).map((x) => Object.assign({}, x)),
+      peaceCooldown: Object.assign({}, s.peaceCooldown || {}),
+      marriageUsed: Object.assign({}, s.marriageUsed || {}),
       surrender: s.surrender ? { by: s.surrender.by, votes: Object.assign({}, s.surrender.votes) } : null,
       startOwned: s.startOwned ? Object.assign({}, s.startOwned) : null,
       startCapitals: s.startCapitals ? Object.assign({}, s.startCapitals) : null,
@@ -1051,6 +1127,9 @@
       return { ap: c.ap, gold: c.gold, blocCall: true };
     }
     if (t === 'blocLeader') return { ap: 0, gold: 0, blocLeader: true };
+    if (t === 'vassal' || t === 'peace') return { ap: 1, gold: 0, diplo: true };
+    if (t === 'marriage') return { ap: 1, gold: s.rules.marriageCost ?? 10, diplo: true };
+    if (t === 'breakVassal') return { ap: 0, gold: s.rules.vassalIndependenceCost ?? 10, breakVassal: true };
     if (t === 'rally') {
       if (!s.rules.frenzyRally || !s.rules.city) return null;
       const used = s.players[p].rallyRound === s.round;
@@ -1159,18 +1238,20 @@
       const dt = naturalDef(s, id);
       const barrier = o && s.supplied[id] && hasTrait(s, id, 'barrier') ? 1 : 0;
       const steelDef = s.rules.resources && o && s.supplied[id] && db > 0 ? resourceEffects(s, o).steelDefense : 0;
+      const vassalDef = vassalDefenseBonus(s, id);
       if (s.rules.cityDefenseLayers) {
         const mob = o && s.mobilized[id] && s.mobilized[id].player === o && s.mobilized[id].round === s.round ? 1 : 0;
-        const total = Math.max(0, s.rules.cityDefBase + dt + barrier + db + steelDef + sup + mob - isoPenalty - persistPenalty - latePenalty);
-        return { total, level: db, terrain: dt, barrier, steelDef, support: sup, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, bonus: total - s.rules.cityDefBase, mobilized: mob, isolated, persistent, isolatedRounds: isoRounds, isolatedPenalty: isoPenalty, persistentPenalty: persistPenalty, latePenalty };
+        const total = Math.max(0, s.rules.cityDefBase + dt + barrier + db + steelDef + sup + mob + vassalDef - isoPenalty - persistPenalty - latePenalty);
+        return { total, level: db, terrain: dt, barrier, steelDef, vassalDef, support: sup, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, bonus: total - s.rules.cityDefBase, mobilized: mob, isolated, persistent, isolatedRounds: isoRounds, isolatedPenalty: isoPenalty, persistentPenalty: persistPenalty, latePenalty };
       }
       const bonus = Math.max(0, Math.min(s.rules.cityDefBonusCap, dt + barrier + db + steelDef + sup));
-      const total = Math.max(0, s.rules.cityDefBase + bonus - isoPenalty - persistPenalty - latePenalty);
-      return { total, level: db, terrain: dt, barrier, steelDef, support: sup, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, bonus, isolated, persistent, isolatedRounds: isoRounds, isolatedPenalty: isoPenalty, persistentPenalty: persistPenalty, latePenalty };
+      const total = Math.max(0, s.rules.cityDefBase + bonus + vassalDef - isoPenalty - persistPenalty - latePenalty);
+      return { total, level: db, terrain: dt, barrier, steelDef, vassalDef, support: sup, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, bonus, isolated, persistent, isolatedRounds: isoRounds, isolatedPenalty: isoPenalty, persistentPenalty: persistPenalty, latePenalty };
     }
     const o = s.owner[id];
     const sup = o && s.supplied[id] ? supportCount(s, id, o) : 0;
-    return { total: s.rules.baseDef + level + terrainBonus(s, id) + sup, level, terrain: terrainBonus(s, id), support: sup };
+    const vassalDef = vassalDefenseBonus(s, id);
+    return { total: s.rules.baseDef + level + terrainBonus(s, id) + sup + vassalDef, level, terrain: terrainBonus(s, id), support: sup, vassalDef };
   }
   function surroundCount(s, p, id) {
     let n = 0;
@@ -1179,6 +1260,7 @@
   }
   function attackPower(s, p, id) {
     const callAtk = blocCallAttackBonus(s, p, id);
+    const protectAtk = vassalProtectBonus(s, p, id);
     if (s.rules.city) {
       const land = cityTSupport(s, id, p);
       const pa = portAssist(s, id, p);
@@ -1194,12 +1276,12 @@
       const rawSiege = Math.min(s.rules.siegeBonusCap || 3, baseSiege + supplySiegeBonus);
       const siegeResisted = s.rules.industrySiege && defender && s.supplied[id] && s.level[id] > 0 && effI(s, id) >= 3 ? Math.min(1, rawSiege) : 0;
       const siege = rawSiege - siegeResisted;
-      return { total: s.rules.cityAtkBase + t + surround + siege + callAtk, support: t, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, surround, siege, rawSiege, baseSiege, supplySiegeBonus, siegeResisted, callAtk };
+      return { total: s.rules.cityAtkBase + t + surround + siege + callAtk + protectAtk, support: t, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, surround, siege, rawSiege, baseSiege, supplySiegeBonus, siegeResisted, callAtk, protectAtk };
     }
     const sup = supportCount(s, id, p, s.rules.atkSupportCap);
     const sg = s.siege[id];
     const sb = s.rules.siege && sg && sg.by === p && sg.round < s.round ? s.rules.siegeBonus : 0;
-    return { total: s.rules.baseAtk + sup + sb + callAtk, support: sup, siege: sb, callAtk };
+    return { total: s.rules.baseAtk + sup + sb + callAtk + protectAtk, support: sup, siege: sb, callAtk, protectAtk };
   }
   /** 对 viewer 可见的战斗预估 */
   function preview(s, p, id, useTrue) {
@@ -1280,6 +1362,7 @@
     if (s.current !== p) return '现在不是你的行动阶段';
     if (s.surrender) return '投降表决进行中';
     if (s.allianceOffer) return '结盟请求等待回应';
+    if (s.diploOffer) return '外交请求等待回应';
     if (s.mustChoose === p) return '请先选择首都';
     return null;
   }
@@ -1336,6 +1419,22 @@
       if (pl.gold < c.gold) return `金币不足（需要 ${c.gold} 金币）`;
       return null;
     }
+    if (a.type === 'vassal' || a.type === 'peace' || a.type === 'marriage') {
+      const info = diploRequestInfo(s, p, a.type, a.to, a.id);
+      if (info.error) return info.error;
+      if (pl.ap < c.ap) return `行动力不足（需要 ${c.ap} AP）`;
+      if (pl.gold < c.gold) return `金币不足（需要 ${c.gold} 金币）`;
+      return null;
+    }
+    if (a.type === 'breakVassal') {
+      if (!vassalOf(s, p)) return '当前不是附庸';
+      if (pl.gold < c.gold) return `金币不足（需要 ${c.gold} 金币）`;
+      const suz = vassalOf(s, p);
+      const ratio = territory(s, p) / Math.max(1, territory(s, suz));
+      const weak = s.epoch && (s.epoch[suz] ?? 100) < (s.rules.vassalIndependenceEpoch ?? 40);
+      if (ratio < (s.rules.vassalIndependenceRatio ?? 0.6) && !weak) return '除非领土达到宗主 60% 或宗主世祚低于 40，否则不能叛离';
+      return null;
+    }
     if (!s.g.idSet.has(id)) return '该地区不参与游戏';
     if (s.rules.story && isStoryScorched(s, id) && (a.type === 'expand' || a.type === 'attack')) return '焦土地区暂时不可用';
     if (pl.ap < c.ap) return `行动力不足（需要 ${c.ap} AP）`;
@@ -1347,6 +1446,15 @@
         return null;
       case 'attack':
         if (!s.owner[id] || s.owner[id] === p) return '只能进攻敌方地区';
+        {
+          const owner = s.owner[id];
+          const mySuz = vassalOf(s, p), targetSuz = vassalOf(s, owner);
+          if (activePact(s, p, owner)) return '停战或和亲期间不能进攻';
+          if (mySuz && owner === mySuz) return '附庸不能进攻宗主';
+          if (targetSuz === p) return '不能进攻自己的附庸';
+          if (mySuz && targetSuz === mySuz) return '不能进攻同一宗主下的其他附庸';
+          if (targetSuz && (isAllied(s, p, targetSuz) || activePact(s, p, targetSuz))) return '需先解除与宗主的联盟/停战/和亲';
+        }
         if (s.rules.attackOnce && s.players[p].attackedRound === s.round) return '本回合已经进攻过一次';
         if (s.rules.story && s.rules.storyFirstRoundAttackOnce !== false && s.round === 1 && s.players[p].attackedRound === s.round) return '第一回合每方只能进攻一次';
         if (s.attackedRound[id] === s.round) return '该地区本回合已受到过一次攻击';
@@ -1454,10 +1562,22 @@
     if (a.type === 'breakAlliance') return breakAlliance(s, p);
     if (a.type === 'blocCall') return issueBlocCall(s, p, a);
     if (a.type === 'blocLeader') return transferBlocLeader(s, p, a.to);
+    if (a.type === 'vassal') return requestDiplo(s, p, 'vassal', a.to, null);
+    if (a.type === 'peace') return requestDiplo(s, p, 'peace', a.to, a.id);
+    if (a.type === 'marriage') return requestDiplo(s, p, 'marriage', a.to, null);
+    if (a.type === 'breakVassal') return breakVassal(s, p);
     const id = a.id; const r = info(s, id); const st = s.stats[p];
     if (a.type === 'attack' && isAllied(s, p, s.owner[id])) {
       const br = breakAlliance(s, p);
       if (!br.ok) return br;
+    }
+    if (a.type === 'attack' && s.owner[id]) {
+      const suz = vassalOf(s, s.owner[id]);
+      if (suz && suz !== p) {
+        s.protect = s.protect || {};
+        s.protect[`${suz}|${p}`] = s.round + (s.rules.vassalProtectRounds ?? 5);
+        addLog(s, `${PNAME[p]}进攻${PNAME[s.owner[id]]}的附庸，${PNAME[suz]}进入保护状态（${s.rules.vassalProtectRounds ?? 5} 回合内对${PNAME[p]}进攻 +${s.rules.vassalProtectBonus ?? 1}）。`);
+      }
     }
     s.events = [];
     const cost = costOf(s, p, a);
@@ -1636,6 +1756,7 @@
     if (s.phase !== 'playing' || s.current !== p) return { ok: false, msg: '现在不是你的行动阶段' };
     if (s.surrender) return { ok: false, msg: '投降表决进行中' };
     if (s.allianceOffer) return { ok: false, msg: '结盟请求等待回应' };
+    if (s.diploOffer) return { ok: false, msg: '外交请求等待回应' };
     if (s.mustChoose === p) return { ok: false, msg: '请先选择首都' };
     bumpVer(s);
     if (s.players[p].ap === s.rules.ap) s.stats[p].idle++;
@@ -1734,6 +1855,24 @@
       pl.incomeTotal = (pl.incomeTotal || 0) + income;
       pl.gold = Math.min(s.rules.goldCap, pl.gold + income);
       pl.s2 += pl.controlled.length * s.rules.provinceScore;
+    }
+    for (const [vassal, suz] of Object.entries(s.vassalOf || {})) {
+      if (!s.players[vassal] || !s.players[suz] || !s.order.includes(vassal) || !s.order.includes(suz)) continue;
+      const income = Math.max(0, s.players[vassal].income || 0);
+      const tax = Math.min(s.rules.vassalTaxCap ?? 4, Math.floor(income * (s.rules.vassalTaxRate ?? 0.2)));
+      if (tax <= 0) continue;
+      const paid = Math.min(tax, s.players[vassal].gold);
+      if (paid <= 0) continue;
+      s.players[vassal].gold -= paid;
+      s.players[suz].gold = Math.min(s.rules.goldCap, s.players[suz].gold + paid);
+      addLog(s, `${PNAME[vassal]}向宗主${PNAME[suz]}缴纳 ${paid} 金贡赋。`);
+    }
+    for (const pact of (s.pacts || [])) {
+      if (pact.type !== 'marriage' || pact.until < s.round) continue;
+      for (const p of [pact.a, pact.b]) {
+        if (!s.players[p] || !s.order.includes(p)) continue;
+        s.players[p].gold = Math.min(s.rules.goldCap, s.players[p].gold + (s.rules.marriageIncome ?? 1));
+      }
     }
     resolveIsolationCollapse(s);
     if (s.phase === 'playing' && s.rules.story) storySettle(s);
@@ -1966,7 +2105,7 @@
       for (const p of s.order.slice()) {
         s.epoch[p] = 0; s.players[p].out = true; s.players[p].capital = null; s.players[p].pendingCapital = false;
         if (!s.storyOut.includes(p)) s.storyOut.push(p);
-        clearAllianceFor(s, p);
+        clearDiplomacyFor(s, p);
         for (const id of s.g.ids) if (s.owner[id] === p) neutralizeCity(s, id);
       }
       s.order = [];
@@ -1985,7 +2124,7 @@
     s.epoch[p] = 0;
     s.players[p].out = true;
     if (s.mustChoose === p) s.mustChoose = null;
-    clearAllianceFor(s, p);
+    clearDiplomacyFor(s, p);
     if (!keepFinalBoard) {
       s.players[p].capital = null;
       s.players[p].pendingCapital = false;
@@ -2072,7 +2211,7 @@
         s.players[p].capital = null;
         s.players[p].pendingCapital = false;
         if (!s.storyOut.includes(p)) s.storyOut.push(p);
-        clearAllianceFor(s, p);
+        clearDiplomacyFor(s, p);
         for (const id of s.g.ids) if (s.owner[id] === p) neutralizeCity(s, id);
       }
       s.order = [];
@@ -2095,7 +2234,7 @@
       for (const p of s.order.slice()) {
         s.epoch[p] = 0; s.players[p].out = true; s.players[p].capital = null; s.players[p].pendingCapital = false;
         if (!s.storyOut.includes(p)) s.storyOut.push(p);
-        clearAllianceFor(s, p);
+        clearDiplomacyFor(s, p);
         for (const id of s.g.ids) if (s.owner[id] === p) neutralizeCity(s, id);
       }
       s.order = [];
@@ -2118,7 +2257,7 @@
       for (const p of s.order.slice()) {
         s.epoch[p] = 0; s.players[p].out = true; s.players[p].capital = null; s.players[p].pendingCapital = false;
         if (!s.storyOut.includes(p)) s.storyOut.push(p);
-        clearAllianceFor(s, p);
+        clearDiplomacyFor(s, p);
         for (const id of s.g.ids) if (s.owner[id] === p) neutralizeCity(s, id);
       }
       s.order = [];
@@ -2188,7 +2327,7 @@
       s.epoch[p] = 0;
       if (!s.storyOut.includes(p)) s.storyOut.push(p);
     }
-    clearAllianceFor(s, p);
+    clearDiplomacyFor(s, p);
     s.order = s.order.filter((x) => x !== p);
     enforceAllianceEligibility(s);
     if (!s.order.length) return finish(s, 'draw', '所有玩家都已失去领土');
@@ -2252,6 +2391,7 @@
     if (s.current !== p) return { ok: false, msg: '只有当前行动方可以发起投降' };
     if (s.surrender) return { ok: false, msg: '已有投降表决进行中' };
     if (s.allianceOffer) return { ok: false, msg: '结盟请求等待回应' };
+    if (s.diploOffer) return { ok: false, msg: '外交请求等待回应' };
     if (s.order.length < 2) return { ok: false, msg: '没有其他玩家可确认投降' };
     s.surrender = { by: p, votes: {} };
     addLog(s, `${PNAME[p]}发起投降，等待其他玩家确认。`);
@@ -2288,7 +2428,7 @@
       s.epoch[by] = 0;
       if (!s.storyOut.includes(by)) s.storyOut.push(by);
     }
-    clearAllianceFor(s, by);
+    clearDiplomacyFor(s, by);
     if (!keepFinalBoard) for (const id of s.g.ids) if (s.owner[id] === by) neutralizeCity(s, id);
     s.players[by].out = true;
     if (!keepFinalBoard) {
@@ -2329,8 +2469,9 @@
   }
   function allianceRequestInfo(s, p, to) {
     if (alliancePlayerCount(s) < 3) return { error: '只有三人及以上对局可以结盟' };
-    if (s.surrender || s.allianceOffer) return { error: '已有表决或结盟请求进行中' };
+    if (s.surrender || s.allianceOffer || s.diploOffer) return { error: '已有表决或外交请求进行中' };
     if (to === p || !to || !s.players[to] || !s.order.includes(to)) return { error: '请选择其他势力' };
+    if (vassalOf(s, p) || vassalOf(s, to)) return { error: '附庸不能加入联盟' };
     const bp = findBloc(s, p), bt = findBloc(s, to);
     if (bp && bt && bp === bt) return { error: '双方已经在同一个联盟' };
     if (bp && bt) return { error: '暂不支持两个联盟直接合并' };
@@ -2466,6 +2607,133 @@
     addLog(s, `${PNAME[p]}把盟主让给${PNAME[to]}。`);
     return { ok: true, type: 'blocLeader', to };
   }
+  function diploRequestInfo(s, p, kind, to, city) {
+    if (alliancePlayerCount(s) < 3) return { error: '只有三人及以上对局可以使用外交' };
+    if (s.surrender || s.allianceOffer || s.diploOffer) return { error: '已有表决或外交请求进行中' };
+    if (!to || to === p || !s.players[to] || !s.order.includes(to)) return { error: '请选择其他势力' };
+    const pVassal = vassalOf(s, p), tVassal = vassalOf(s, to);
+    if (kind === 'vassal') {
+      if (pVassal) return { error: '已经是附庸，不能再次称臣' };
+      if (tVassal) return { error: '不能向附庸称臣' };
+      if (findBloc(s, p)) return { error: '联盟成员不能同时称臣' };
+      if (vassalsOf(s, p).length) return { error: '已有附庸的宗主不能再向他人称臣' };
+      if ((s.pacts || []).some((x) => x.until >= s.round && (x.a === p || x.b === p))) return { error: '有停战或和亲关系不能称臣' };
+      if (vassalsOf(s, to).length >= vassalCap(s)) return { error: '对方附庸数量已达上限' };
+      if (activePact(s, p, to)) return { error: '已有停战或和亲关系，不能称臣' };
+      return { cost: { ap: 1, gold: 0 } };
+    }
+    if (kind === 'peace') {
+      if (pVassal || tVassal) return { error: '附庸不能割地求和' };
+      const id = city;
+      if (!id || s.owner[id] !== p) return { error: '只能割让自己的城市' };
+      if (s.players[p].capital === id) return { error: '首都不能割让' };
+      if (!s.g.land[id].some((n) => s.owner[n] === to)) return { error: '只能割让与对方接壤的边境城市' };
+      if (activePact(s, p, to)) return { error: '双方已有停战或和亲' };
+      if (isAllied(s, p, to)) return { error: '联盟成员之间不需要割地求和' };
+      const key = pactKey(p, to);
+      if (s.peaceCooldown && s.peaceCooldown[key] > s.round) return { error: '停战冷却中' };
+      return { cost: { ap: 1, gold: 0 } };
+    }
+    if (kind === 'marriage') {
+      if (pVassal || tVassal) return { error: '附庸不能和亲' };
+      if (isAllied(s, p, to)) return { error: '联盟成员之间不需要和亲' };
+      if (activePact(s, p, to)) return { error: '双方已有停战或和亲' };
+      if ((s.pacts || []).some((x) => x.type === 'marriage' && x.until >= s.round && (x.a === p || x.b === p))) return { error: '本方已有和亲' };
+      if ((s.pacts || []).some((x) => x.type === 'marriage' && x.until >= s.round && (x.a === to || x.b === to))) return { error: '对方已有和亲' };
+      if (s.marriageUsed && s.marriageUsed[pactKey(p, to)]) return { error: '双方已经和亲过' };
+      return { cost: { ap: 1, gold: s.rules.marriageCost ?? 10 } };
+    }
+    return { error: '未知外交请求' };
+  }
+  function requestDiplo(s, p, kind, to, city) {
+    if (s.phase !== 'playing' || s.current !== p) return { ok: false, msg: '现在不能发起外交请求' };
+    const info = diploRequestInfo(s, p, kind, to, city);
+    if (info.error) return { ok: false, msg: info.error };
+    const pl = s.players[p];
+    if (pl.ap < info.cost.ap) return { ok: false, msg: `行动力不足（需要 ${info.cost.ap} AP）` };
+    if (pl.gold < info.cost.gold) return { ok: false, msg: `金币不足（需要 ${info.cost.gold} 金币）` };
+    pl.ap -= info.cost.ap; pl.gold -= info.cost.gold; pl.diploRound = s.round;
+    s.diploOffer = { kind, by: p, to, city: city || null };
+    bumpVer(s);
+    const label = kind === 'vassal' ? '向对方称臣' : kind === 'peace' ? '割地求和' : '请求和亲';
+    addLog(s, `${PNAME[p]}${label}，向${PNAME[to]}发出请求。`);
+    return { ok: true, type: kind, to, offer: true, ap: info.cost.ap, gold: info.cost.gold };
+  }
+  function respondDiplo(s, p, accept) {
+    if (s.phase !== 'playing') return { ok: false, msg: '对局未在进行' };
+    const offer = s.diploOffer;
+    if (!offer) return { ok: false, msg: '没有进行中的外交请求' };
+    if (offer.to !== p) return { ok: false, msg: '不是给你的外交请求' };
+    if (!s.players[p] || s.players[p].out || !s.order.includes(p)) return { ok: true, accepted: false, resolved: true };
+    if (!accept) {
+      s.diploOffer = null;
+      addLog(s, `${PNAME[p]}拒绝了${PNAME[offer.by]}的外交请求。`);
+      return { ok: true, accepted: false, resolved: true };
+    }
+    const by = offer.by;
+    s.diploOffer = null;
+    if (offer.kind === 'vassal') {
+      const validation = diploRequestInfo(s, by, 'vassal', p, null);
+      if (validation.error) { s.diploOffer = null; return { ok: true, accepted: false, resolved: true }; }
+      s.vassalOf = s.vassalOf || {};
+      s.vassalOf[by] = p;
+      s.diploOffer = null;
+      addLog(s, `${PNAME[by]}向${PNAME[p]}称臣，成为附庸。`);
+      bumpVer(s);
+      enforceVassalEligibility(s);
+      return { ok: true, accepted: true, resolved: true };
+    }
+    if (offer.kind === 'peace') {
+      const validation = diploRequestInfo(s, by, 'peace', p, offer.city);
+      if (validation.error || s.owner[offer.city] !== by) { s.diploOffer = null; return { ok: true, accepted: false, resolved: true }; }
+      s.owner[offer.city] = p;
+      s.players[p].controlled = provinceControl(s, p);
+      s.players[by].controlled = provinceControl(s, by);
+      s.pacts = s.pacts || [];
+      s.pacts.push({ type: 'peace', a: by, b: p, until: s.round + (s.rules.peaceTruceRounds ?? 5) });
+      s.peaceCooldown = s.peaceCooldown || {};
+      s.peaceCooldown[pactKey(by, p)] = s.round + (s.rules.peaceCooldownRounds ?? 5);
+      s.diploOffer = null;
+      recomputeSupply(s);
+      bumpVer(s);
+      addLog(s, `${PNAME[by]}割让${info(s, offer.city).short}给${PNAME[p]}，在 ${s.rules.peaceTruceRounds ?? 5} 回合内停战。`);
+      return { ok: true, accepted: true, resolved: true };
+    }
+    if (offer.kind === 'marriage') {
+      const validation = diploRequestInfo(s, by, 'marriage', p, null);
+      if (validation.error) { return { ok: true, accepted: false, resolved: true }; }
+      s.pacts = s.pacts || [];
+      s.pacts.push({ type: 'marriage', a: by, b: p, until: s.round + (s.rules.marriageRounds ?? 8) });
+      s.marriageUsed = s.marriageUsed || {};
+      s.marriageUsed[pactKey(by, p)] = true;
+      s.diploOffer = null;
+      bumpVer(s);
+      addLog(s, `${PNAME[by]}与${PNAME[p]}和亲：${s.rules.marriageRounds ?? 8} 回合互不侵犯，双方每回合 +${s.rules.marriageIncome ?? 1} 金。`);
+      return { ok: true, accepted: true, resolved: true };
+    }
+    s.diploOffer = null;
+    return { ok: true, accepted: false, resolved: true };
+  }
+  function cancelDiplo(s, p) {
+    if (!s.diploOffer || s.diploOffer.by !== p) return { ok: false, msg: '没有可取消的外交请求' };
+    s.diploOffer = null;
+    addLog(s, `${PNAME[p]}取消外交请求。`);
+    return { ok: true };
+  }
+  function breakVassal(s, p) {
+    const suz = vassalOf(s, p);
+    if (!suz) return { ok: false, msg: '当前不是附庸' };
+    const cost = s.rules.vassalIndependenceCost ?? 10;
+    if (s.players[p].gold < cost) return { ok: false, msg: `独立需要 ${cost} 金币` };
+    const ratio = territory(s, p) / Math.max(1, territory(s, suz));
+    const weak = s.epoch && (s.epoch[suz] ?? 100) < (s.rules.vassalIndependenceEpoch ?? 40);
+    if (ratio < (s.rules.vassalIndependenceRatio ?? 0.6) && !weak) return { ok: false, msg: '除非领土达到宗主 60% 或宗主世祚低于 40，否则不能叛离' };
+    s.players[p].gold -= cost;
+    delete s.vassalOf[p];
+    bumpVer(s);
+    addLog(s, `${PNAME[p]}支付 ${cost} 金币，脱离${PNAME[suz]}独立。`);
+    return { ok: true, type: 'breakVassal', gold: cost, suzerain: suz };
+  }
   function finish(s, winner, reason) {
     s.phase = 'over'; s.winner = winner; s.reason = reason;
     addLog(s, winner === 'draw' ? `平局：${reason}。` : `${PNAME[winner]}获胜：${reason}。`);
@@ -2488,6 +2756,7 @@
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, isPersistentIsolation, isolationRounds, supplyInfo, railExpandSource, railExpandSave, settle,
     requestSurrender, cancelSurrender, voteSurrender,
     isAllied, requestAlliance, respondAlliance, cancelAlliance, breakAlliance, issueBlocCall, transferBlocLeader, findBloc, blocCap, blocCallCost, activeBlocCall, allianceRequestInfo, allianceJoinCost, ensureBlocs,
+    vassalOf, vassalCap, activePact, diploRequestInfo, requestDiplo, respondDiplo, cancelDiplo, breakVassal,
     storyDistance, storyKeyValue, storyFlipFactor, storyApBonus, storyRanking, storySettle, storyDominanceLoss, isStoryScorched, isStoryDynamicCoreOf,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,
