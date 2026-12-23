@@ -378,27 +378,44 @@ function nonKey(owner) {
   E.storySettle(s);
   ok(s.epoch.red === 67, '重镇压制上限为 3 且禁止稳局 +2（期望 67，实际 ' + s.epoch.red + '）');
 
-  // (b) 大势压制：连续 2 回合 ≥50%（开局有归属 279 的一半 = 140）才触发，落后方 −2 且禁稳局
-  const d = game(['blue', 'red', 'green'], null, 'a');
-  const neutrals = g.ids.filter((id) => !sc.owners[id]);
-  for (const id of neutrals.slice(0, 20)) { d.owner[id] = 'blue'; d.supplied[id] = true; }
-  d.epoch.red = 70; d.epoch.green = 70; d.epoch.blue = 70; d.round = 2;
-  E.storySettle(d);
-  ok(d.storyDominantWho === 'blue' && d.storyDominantStreak === 1, '第 1 回合主导仅累计 streak=1');
-  ok(d.epoch.red === 72 && d.epoch.green === 72, '第 1 回合尚未触发大势压制，正常稳局 +2');
-  d.round = 3;
-  E.storySettle(d);
-  ok(d.storyDominantStreak === 2, '第 2 回合主导 streak=2 触发大势压制');
-  ok(d.epoch.red === 70 && d.epoch.green === 70, '大势压制扣除落后方 −2 且禁止稳局');
-  ok(d.log.some((x) => /天命所归/.test(x.text)), '触发天命所归后写入日志');
-  d.round = 4; E.storySettle(d);
-  ok(d.storyDominantStreak === 3 && d.epoch.red === 67, '连续 3 回合天命所归扣分升至 −3');
-  d.round = 5; E.storySettle(d);
-  ok(d.storyDominantStreak === 4 && d.epoch.red === 63, '连续 4 回合天命所归扣分升至 −4');
-  d.round = 6; E.storySettle(d);
-  ok(d.storyDominantStreak === 5 && d.epoch.red === 58, '连续 5 回合天命所归扣分升至 −5');
-  d.round = 7; E.storySettle(d);
-  ok(d.storyDominantStreak === 6 && d.epoch.red === 53, '连续 6 回合天命所归扣分封顶 −5');
+  // (b) 天命所归：三人及以上、全图 65% 且 1.8 倍、连续 6 回合；扣分从 −1 起每 4 回合加深
+  {
+    const d = game(['blue', 'red', 'green'], null, 'a');
+    ok(d.rules.storyDominanceShare === 0.65 && d.rules.storyDominanceRounds === 6, '天命所归默认门槛为全图 65%、连续 6 回合');
+    d.storyDominantStreak = 6; ok(E.storyDominanceLoss(d) === 1, '连续 6 回合天命所归扣 −1');
+    d.storyDominantStreak = 9; ok(E.storyDominanceLoss(d) === 1, '连续 9 回合仍扣 −1');
+    d.storyDominantStreak = 10; ok(E.storyDominanceLoss(d) === 2, '连续 10 回合天命所归扣 −2');
+    d.storyDominantStreak = 14; ok(E.storyDominanceLoss(d) === 3, '连续 14 回合天命所归扣 −3');
+    d.storyDominantStreak = 18; ok(E.storyDominanceLoss(d) === 4, '连续 18 回合天命所归扣 −4');
+    d.storyDominantStreak = 22; ok(E.storyDominanceLoss(d) === 5, '连续 22 回合才封顶 −5');
+
+    const below = game(['blue', 'red', 'green'], null, 'a');
+    const belowN = Math.ceil(below.g.ids.length * 0.64);
+    for (let i = 0; i < below.g.ids.length; i++) {
+      below.owner[below.g.ids[i]] = i < belowN ? 'blue' : (i % 2 ? 'red' : 'green');
+      below.supplied[below.g.ids[i]] = true;
+    }
+    below.round = 2;
+    E.storySettle(below);
+    ok(below.storyDominantWho === null, '仅达到全图 64% 时不能触发天命所归');
+
+    const d6 = game(['blue', 'red', 'green'], null, 'a');
+    const d6N = Math.ceil(d6.g.ids.length * 0.65);
+    for (let i = 0; i < d6.g.ids.length; i++) {
+      d6.owner[d6.g.ids[i]] = i < d6N ? 'blue' : (i % 2 ? 'red' : 'green');
+      d6.supplied[d6.g.ids[i]] = true;
+    }
+    d6.epoch.blue = 100; d6.epoch.red = 70; d6.epoch.green = 70;
+    for (let r = 2; r <= 7; r++) { d6.round = r; E.storySettle(d6); }
+    ok(d6.storyDominantWho === 'blue' && d6.storyDominantStreak === 6, '连续 6 回合达到全图 65% 且 1.8 倍才触发天命所归');
+    ok(d6.log.some((x) => /天命所归/.test(x.text)), '触发天命所归后写入日志');
+
+    const two = game(['blue', 'red'], null, 'a');
+    for (const id of two.g.ids) { two.owner[id] = 'blue'; two.supplied[id] = true; }
+    two.round = 2;
+    for (let r = 2; r <= 7; r++) { two.round = r; E.storySettle(two); }
+    ok(two.storyDominantWho === null, '双人对局不触发天命所归');
+  }
 
   // (c) 动态核心：中立地连续占领并正常补给满 3 回合成为核心；失守后扣世祚并重置
   const c = game(['blue', 'red', 'green'], null, 'a');

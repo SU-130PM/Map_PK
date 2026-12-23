@@ -57,7 +57,7 @@
     // ---- 剧情模式（世祚）
     story: false, storyVariant: 'v1', storyStartEpoch: 100, storyCapitalLoss: 35, storyLostScale: 30, storyKeyCap: 6, storyRoundLimit: 0, storyFirstRoundAttackOnce: true, storyFinalDuelTwoStartRound: 50,
     storyCapitalLossA: 25, storyCapitalGainA: 10, storyKeyLossA: 5, storyKeyPressureA: 1, storyKeyCapA: 3, storyStabilityA: 2, storyStabilityCapA: 80, storyCapitalImmunityRounds: 2,
-    storyDominanceShare: 0.5, storyDominanceRatio: 1.8, storyDominanceRounds: 2, storyDominanceLoss: 2, storyDominanceLossStep: 1, storyDominanceLossMax: 5,
+    storyDominanceShare: 0.65, storyDominanceRatio: 1.8, storyDominanceRounds: 6, storyDominanceLoss: 1, storyDominanceLossStep: 1, storyDominanceLossEvery: 4, storyDominanceLossMax: 5,
     storyCoreRounds: 3, storyScorchFlips: 3, storyScorchRounds: 5,
     storyApShare1: 0.2, storyApShare2: 0.4, storyKeyExemptionEvery: 15,
     storyCityIncomeCap: 99, storyCityOutputCap: 12, storyGoldCap: 40, storyLateExhaustFrom: 50, storyFlipDecaySteps: 8, storyFlipDecayPower: 2,
@@ -1848,12 +1848,13 @@
     return s.round >= (s.rules.storyLateExhaustFrom ?? 50);
   }
   function storyDominanceLoss(s) {
-    const base = s.rules.storyDominanceLoss ?? 2;
+    const base = s.rules.storyDominanceLoss ?? 1;
     const step = s.rules.storyDominanceLossStep ?? 1;
+    const every = s.rules.storyDominanceLossEvery ?? 4;
     const max = s.rules.storyDominanceLossMax ?? 5;
-    const need = s.rules.storyDominanceRounds ?? 2;
+    const need = s.rules.storyDominanceRounds ?? 6;
     const streak = s.storyDominantStreak || 0;
-    return Math.min(max, base + Math.max(0, streak - need) * step);
+    return Math.min(max, base + Math.floor(Math.max(0, streak - need) / every) * step);
   }
   function storySettleA(s) {
     // 1) 焦土到期：归还给最后占领方
@@ -1911,9 +1912,9 @@
       s.epoch[p] = Math.max(0, (s.epoch[p] ?? 100) - pressure);
       addLog(s, `${PNAME[p]}回合结算：重镇压制 −${pressure}，世祚 → ${s.epoch[p]}。`);
     }
-    // 4) 大势压制：以开局有归属地区数为分母，连续 2 回合 ≥50% 或对第二名 ≥1.8×，落后方 −2 且禁稳局
-    const startTotal = Object.keys(s.startOwned || {}).length;
-    if (startTotal > 0 && s.order.length >= 2) {
+    // 4) 天命所归：全图 65% 且达到第二名 1.8 倍，连续 6 回合；落后方从 −1 起每 4 回合加深，最高 −5
+    const mapTotal = s.g.ids.length;
+    if (mapTotal > 0 && s.order.length >= 3) {
       const supCnt = {};
       for (const p of s.order) supCnt[p] = 0;
       for (const id of s.g.ids) {
@@ -1923,16 +1924,16 @@
       const ranked = s.order.slice().sort((a, b) => supCnt[b] - supCnt[a]);
       const top = ranked[0], second = ranked[1];
       const topN = supCnt[top], secN = supCnt[second];
-      const share = s.rules.storyDominanceShare ?? 0.5;
+      const share = s.rules.storyDominanceShare ?? 0.65;
       const ratio = s.rules.storyDominanceRatio ?? 1.8;
-      const isDom = topN > secN && (topN / startTotal >= share || (secN > 0 && topN >= secN * ratio));
+      const isDom = topN > secN && topN / mapTotal >= share && secN > 0 && topN >= secN * ratio;
       if (isDom) {
         if (s.storyDominantWho === top) s.storyDominantStreak = (s.storyDominantStreak || 0) + 1;
         else { s.storyDominantWho = top; s.storyDominantStreak = 1; }
       } else {
         s.storyDominantWho = null; s.storyDominantStreak = 0;
       }
-      const needRounds = s.rules.storyDominanceRounds ?? 2;
+      const needRounds = s.rules.storyDominanceRounds ?? 6;
       if (s.storyDominantWho && s.storyDominantStreak >= needRounds) {
         const dLoss = storyDominanceLoss(s);
         if (s.storyDominantStreak === needRounds) {
