@@ -676,7 +676,8 @@
     box.classList.remove('hidden');
     const blocs = G.blocs || [];
     const offer = G.allianceOffer;
-    let h = '<h5>联盟</h5>';
+    const diploOffer = G.diploOffer;
+    let h = '<h5>外交</h5><h5>联盟</h5>';
     if (!blocs.length) h += '<div class="hint">暂无联盟</div>';
     for (const b of blocs) {
       const call = b.call;
@@ -691,8 +692,36 @@
         h += `<div class="ally-row"><span></span><i class="ally-dot ${m}"></i><span>${onlineLabel(m)}</span><span class="ally-status">成员</span></div>`;
       }
     }
-    if (offer) {
-      h += `<div class="ally-row"><span>…</span><i class="ally-dot ${offer.to}"></i><span>${onlineLabel(offer.by)} → ${onlineLabel(offer.to)}</span><span class="ally-status">等待回应</span></div>`;
+    const vassals = G.vassalOf || {};
+    const suzerains = G.order.filter((z) => Object.values(vassals).includes(z));
+    if (suzerains.length) {
+      h += '<h5>宗藩</h5>';
+      for (const z of suzerains) {
+        const list = G.order.filter((v) => vassals[v] === z);
+        h += `<div class="ally-row"><span style="color:var(--gold)">★</span><i class="ally-dot ${z}"></i><span>${onlineLabel(z)}</span><span class="ally-status">宗主 · 附庸 ${list.length}/${E.vassalCap(G)}</span></div>`;
+        for (const v of list) h += `<div class="ally-row"><span></span><i class="ally-dot ${v}"></i><span>${onlineLabel(v)}</span><span class="ally-status">附庸</span></div>`;
+      }
+    }
+    const pacts = (G.pacts || []).filter((x) => x.until >= G.round);
+    const peace = pacts.filter((x) => x.type === 'peace');
+    const marriage = pacts.filter((x) => x.type === 'marriage');
+    if (peace.length) {
+      h += '<h5>停战</h5>';
+      for (const x of peace) h += `<div class="ally-row"><i class="ally-dot ${x.a}"></i><span>${onlineLabel(x.a)}</span><span class="ally-arrow">↔</span><i class="ally-dot ${x.b}"></i><span>${onlineLabel(x.b)}</span><span class="ally-status">剩${Math.max(1, x.until - G.round)}回合</span></div>`;
+    }
+    if (marriage.length) {
+      h += '<h5>和亲</h5>';
+      for (const x of marriage) h += `<div class="ally-row"><i class="ally-dot ${x.a}"></i><span>${onlineLabel(x.a)}</span><span class="ally-arrow">↔</span><i class="ally-dot ${x.b}"></i><span>${onlineLabel(x.b)}</span><span class="ally-status">剩${Math.max(1, x.until - G.round)}回合</span></div>`;
+    }
+    if (offer || diploOffer) {
+      h += '<h5>待回应</h5>';
+      if (diploOffer) {
+        const kind = diploOffer.kind === 'vassal' ? '称臣' : diploOffer.kind === 'peace' ? '割地求和' : '和亲';
+        h += `<div class="ally-row"><span>…</span><i class="ally-dot ${diploOffer.to}"></i><span>${onlineLabel(diploOffer.by)} → ${onlineLabel(diploOffer.to)}</span><span class="ally-status">${kind} · 待回应</span></div>`;
+      }
+      if (offer) {
+        h += `<div class="ally-row"><span>…</span><i class="ally-dot ${offer.to}"></i><span>${onlineLabel(offer.by)} → ${onlineLabel(offer.to)}</span><span class="ally-status">结盟 · 待回应</span></div>`;
+      }
     }
     box.innerHTML = h;
   }
