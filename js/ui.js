@@ -683,10 +683,11 @@
       const call = b.call;
       let callText = '';
       if (call) {
-        if (G.round < call.fromRound) callText = ` · 召集令下一回合：${RMAP[call.target].short}`;
-        else if (G.round <= call.throughRound) callText = ` · 召集令：${RMAP[call.target].short}${call.mode === 'attack' ? '（强攻 +1）' : '（协饷 −2 金）'}`;
+        if (G.round < call.fromRound) callText = `召集令下一回合：${RMAP[call.target].short}`;
+        else if (G.round <= call.throughRound) callText = `召集令：${RMAP[call.target].short}${call.mode === 'attack' ? '（强攻 +1）' : '（协饷 −2 金）'}`;
       }
-      h += `<div class="ally-row"><span style="color:var(--gold)">★</span><i class="ally-dot ${b.leader}"></i><span>${onlineLabel(b.leader)}</span><span class="ally-status">${b.members.length}/${E.blocCap(G)}${callText}</span></div>`;
+      h += `<div class="ally-row"><span style="color:var(--gold)">★</span><i class="ally-dot ${b.leader}"></i><span>${onlineLabel(b.leader)}</span><span class="ally-status">${b.members.length}/${E.blocCap(G)}</span></div>`;
+      if (callText) h += `<div class="ally-row ally-call"><span></span><span class="ally-status">${callText}</span></div>`;
       for (const m of b.members) {
         if (m === b.leader) continue;
         h += `<div class="ally-row"><span></span><i class="ally-dot ${m}"></i><span>${onlineLabel(m)}</span><span class="ally-status">成员</span></div>`;
