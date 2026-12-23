@@ -60,6 +60,7 @@
     // ---- 剧情模式（世祚）
     story: false, storyVariant: 'v1', storyStartEpoch: 100, storyCapitalLoss: 35, storyLostScale: 30, storyKeyCap: 6, storyRoundLimit: 0, storyFirstRoundAttackOnce: true, storyFinalDuelTwoStartRound: 50,
     storyCapitalLossA: 25, storyCapitalGainA: 10, storyKeyLossA: 5, storyKeyPressureA: 1, storyKeyCapA: 3, storyStabilityA: 2, storyStabilityCapA: 80, storyCapitalImmunityRounds: 2,
+    storyNetExemption: true, storyNewKeyOffset: true, storyExpansionRatio: 1.3, storyExpansionRecovery: 2,
     storyDominanceShare: 0.65, storyDominanceRatio: 1.8, storyDominanceRounds: 6, storyDominanceLoss: 1, storyDominanceLossStep: 1, storyDominanceLossEvery: 4, storyDominanceLossMax: 5,
     storyCoreRounds: 3, storyScorchFlips: 3, storyScorchRounds: 5,
     storyApShare1: 0.2, storyApShare2: 0.4, storyKeyExemptionEvery: 15,
@@ -1905,6 +1906,41 @@
     if (r.provCap) return 2;
     return 0;
   }
+  function storyStartCount(s, p) {
+    let n = 0;
+    for (const id of s.g.ids) if (s.startOwned && s.startOwned[id] === p) n++;
+    return n;
+  }
+  function storySuppliedCount(s, p) {
+    let n = 0;
+    for (const id of s.g.ids) {
+      if (s.owner[id] === p && s.supplied[id] && !isStoryScorched(s, id)) n++;
+    }
+    return n;
+  }
+  function storyNewKeyCount(s, p) {
+    let n = 0;
+    for (const id of s.g.ids) {
+      if (s.startOwned && s.startOwned[id] === p) continue;
+      if (s.owner[id] === p && s.supplied[id] && !isStoryScorched(s, id) && storyKeyValue(s, id) > 0) n++;
+    }
+    return n;
+  }
+  function storyApplyExpansionRecovery(s) {
+    if (s.storyFinalDuel || s.storyLateExhaust) return;
+    const recovery = s.rules.storyExpansionRecovery ?? 2;
+    const ratio = s.rules.storyExpansionRatio ?? 1.3;
+    if (!recovery || ratio <= 1) return;
+    for (const p of s.order.slice()) {
+      const start = storyStartCount(s, p);
+      if (!start) continue;
+      const current = storySuppliedCount(s, p);
+      if (current < start * ratio || (s.epoch[p] ?? 100) <= 0 || (s.epoch[p] ?? 100) >= 100) continue;
+      const gain = Math.min(recovery, 100 - (s.epoch[p] ?? 100));
+      s.epoch[p] += gain;
+      addLog(s, `${PNAME[p]}开疆中兴：正常补给领土 ${current}/${start}（≥${ratio}），世祚 +${gain} → ${s.epoch[p]}。`);
+    }
+  }
   function storyIsA(s) { return s.rules.storyVariant === 'a'; }
   function storyRecordChange(s, p, kind) {
     if (!s.storyRoundChanges || s.storyRoundChanges.round !== s.round) {
@@ -2045,7 +2081,8 @@
         if (o && o !== p && s.supplied[id]) keyCount++;
       }
       const exempt = Math.floor(startKeys / (s.rules.storyKeyExemptionEvery ?? 15));
-      const pressure = Math.min(s.rules.storyKeyCapA ?? 3, Math.max(0, keyCount - exempt) * (s.rules.storyKeyPressureA ?? 1));
+      const newKeyCredit = s.rules.storyNewKeyOffset === false ? 0 : storyNewKeyCount(s, p);
+      const pressure = Math.min(s.rules.storyKeyCapA ?? 3, Math.max(0, keyCount - exempt - newKeyCredit) * (s.rules.storyKeyPressureA ?? 1));
       if (!pressure) continue;
       underPressure[p] = true;
       s.epoch[p] = Math.max(0, (s.epoch[p] ?? 100) - pressure);
@@ -2100,6 +2137,7 @@
       s.epoch[p] += gain;
       addLog(s, `${PNAME[p]}本回合稳住防线，世祚 +${gain}，当前 ${s.epoch[p]}。`);
     }
+    storyApplyExpansionRecovery(s);
     const allZero = s.order.length > 0 && s.order.every((p) => s.epoch[p] <= 0);
     if (allZero) {
       for (const p of s.order.slice()) {
@@ -2184,8 +2222,13 @@
         totalWeight += w;
         if (s.owner[id] !== p) lostWeight += w;
       }
-      const lossPenalty = lostWeight > 0 && totalWeight > 0
-        ? Math.max(1, Math.ceil((s.rules.storyLostScale || 30) * lostWeight / totalWeight)) : 0;
+      const currentSupplied = storySuppliedCount(s, p);
+      const startCount = storyStartCount(s, p);
+      const newKeyCredit = s.rules.storyNewKeyOffset === false ? 0 : storyNewKeyCount(s, p);
+      const lossPenalty = (s.rules.storyNetExemption !== false && startCount > 0 && currentSupplied >= startCount)
+        ? 0
+        : lostWeight > 0 && totalWeight > 0
+          ? Math.max(1, Math.ceil((s.rules.storyLostScale || 30) * lostWeight / totalWeight)) : 0;
       let keyRaw = 0;
       for (const id of s.g.ids) {
         if (startOwned[id] !== p) continue;
@@ -2193,7 +2236,7 @@
         if (!o || o === p || !s.supplied[id]) continue;
         keyRaw += storyKeyValue(s, id);
       }
-      const keyPenalty = Math.min(s.rules.storyKeyCap ?? 6, keyRaw);
+      const keyPenalty = Math.min(s.rules.storyKeyCap ?? 6, Math.max(0, keyRaw - newKeyCredit));
       details.set(p, { lossPenalty, keyPenalty });
     }
     for (const p of s.order.slice()) {
@@ -2203,6 +2246,7 @@
       s.epoch[p] = Math.max(0, (s.epoch[p] ?? 100) - penalty);
       addLog(s, `${PNAME[p]}回合结算：失地 −${d.lossPenalty}、重镇 −${d.keyPenalty}，世祚 → ${s.epoch[p]}。`);
     }
+    storyApplyExpansionRecovery(s);
     const allZero = s.order.length > 0 && s.order.every((p) => s.epoch[p] <= 0);
     if (allZero) {
       for (const p of s.order.slice()) {
