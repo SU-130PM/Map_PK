@@ -19,6 +19,12 @@ function game(players = ['red', 'blue', 'green']) {
   for (const p of s.order) { s.players[p].ap = 5; s.players[p].gold = 50; }
   return s;
 }
+function makeBorder(s, a, b) {
+  const cap = s.players[b].capital;
+  const id = g.land[cap].find((n) => n !== cap && !s.owner[n]);
+  if (id) { s.owner[id] = a; s.supplied[id] = true; }
+  return id;
+}
 
 // 1. 称臣：附庸防御 +1、宗主不攻击附庸、附庸不攻击宗主、附庸不能入盟
 {
@@ -78,8 +84,10 @@ function game(players = ['red', 'blue', 'green']) {
 // 4. 和亲：8 回合互不侵犯，双方每回合 +1 金，不能重复
 {
   const s = game();
+  ok(E.diploRequestInfo(s, 'red', 'marriage', 'blue', null).error === '和亲只能与接壤势力进行', '完全不接壤的双方不能和亲换停战');
+  makeBorder(s, 'blue', 'red');
   s.current = 'red'; s.players.red.gold = 50;
-  ok(E.perform(s, 'red', { type: 'marriage', to: 'blue' }).ok, '发起和亲');
+  ok(E.perform(s, 'red', { type: 'marriage', to: 'blue' }).ok, '接壤势力和亲');
   ok(E.respondDiplo(s, 'blue', true).accepted, '接受和亲');
   ok(E.activePact(s, 'red', 'blue', 'marriage')?.until === s.round + 8, '和亲持续 8 回合');
   s.players.red.gold = 0; s.players.blue.gold = 0; E.settle(s);

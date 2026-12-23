@@ -772,6 +772,7 @@
     }
     if (offer.kind === 'peace') return true;
     if (offer.kind === 'marriage') {
+      if (!sharesBorder(s, p, offer.by)) return false;
       return diploPower(s, offer.by) <= Math.max(...s.order.filter((o) => o !== p).map((o) => diploPower(s, o)));
     }
     return false;

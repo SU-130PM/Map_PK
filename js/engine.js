@@ -303,6 +303,14 @@
       && ((x.a === a && x.b === b) || (x.a === b && x.b === a))
       && (!type || x.type === type)) || null;
   }
+  function sharesLandBorder(s, a, b) {
+    if (!a || !b || a === b) return false;
+    for (const id of s.g.ids) {
+      if (s.owner[id] !== a) continue;
+      for (const n of s.g.land[id]) if (s.owner[n] === b) return true;
+    }
+    return false;
+  }
   function pactKey(a, b) { return [a, b].sort().join('|'); }
   function vassalProtectBonus(s, p, id) {
     const owner = s.owner[id];
@@ -2680,6 +2688,7 @@
     }
     if (kind === 'marriage') {
       if (pVassal || tVassal) return { error: '附庸不能和亲' };
+      if (!sharesLandBorder(s, p, to)) return { error: '和亲只能与接壤势力进行' };
       if (isAllied(s, p, to)) return { error: '联盟成员之间不需要和亲' };
       if (activePact(s, p, to)) return { error: '双方已有停战或和亲' };
       if ((s.pacts || []).some((x) => x.type === 'marriage' && x.until >= s.round && (x.a === p || x.b === p))) return { error: '本方已有和亲' };
@@ -2800,7 +2809,7 @@
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, isPersistentIsolation, isolationRounds, supplyInfo, railExpandSource, railExpandSave, settle,
     requestSurrender, cancelSurrender, voteSurrender,
     isAllied, requestAlliance, respondAlliance, cancelAlliance, breakAlliance, issueBlocCall, transferBlocLeader, findBloc, blocCap, blocCallCost, activeBlocCall, allianceRequestInfo, allianceJoinCost, ensureBlocs,
-    vassalOf, vassalCap, activePact, diploRequestInfo, requestDiplo, respondDiplo, cancelDiplo, breakVassal,
+    vassalOf, vassalCap, activePact, sharesLandBorder, diploRequestInfo, requestDiplo, respondDiplo, cancelDiplo, breakVassal,
     storyDistance, storyKeyValue, storyFlipFactor, storyApBonus, storyRanking, storySettle, storyDominanceLoss, isStoryScorched, isStoryDynamicCoreOf,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
     supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,
