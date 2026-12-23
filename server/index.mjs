@@ -22,7 +22,9 @@ const require = createRequire(import.meta.url);
 // 复用现有数据与纯规则引擎。engine.js / ai.js 是 UMD，Node 可直接 require。
 globalThis.window = {};
 new Function('window', fs.readFileSync(path.join(ROOT, 'data', 'game-data.js'), 'utf8'))(globalThis.window);
+new Function('window', fs.readFileSync(path.join(ROOT, 'data', 'story-data.js'), 'utf8'))(globalThis.window);
 const D = globalThis.window.GAME_DATA;
+const STORY_DATA = globalThis.window.STORY_DATA;
 const E = require(path.join(ROOT, 'js', 'engine.js'));
 const AI = require(path.join(ROOT, 'js', 'ai.js'));
 
@@ -77,17 +79,36 @@ function clientIp(req) {
 }
 
 function validateOptions(msg) {
+  const matchType = msg.matchType === 'story' ? 'story' : 'standard';
   const maxPlayers = Number(msg.maxPlayers);
   if (![2, 3].includes(maxPlayers)) return { error: '人数只能是 2 或 3' };
   const preset = String(msg.preset || 'v21');
   if (!E.PRESETS[preset]) return { error: '未知规则版本' };
+  if (matchType === 'story') {
+    const raw = STORY_DATA.scenarios.find((x) => x.id === String(msg.story || ''));
+    if (!raw) return { error: '未知剧情剧本' };
+    const sc = E.resolveStoryScenario(D, raw);
+    if (maxPlayers > sc.colors.length) return { error: `该剧本只有 ${sc.colors.length} 方可选` };
+    const rounds = Number(msg.rounds);
+    if (![0, 30, 50].includes(rounds)) return { error: '回合长度只能是 30、50 或不限' };
+    const storyVariant = msg.storyVariant === 'a' ? 'a' : 'v1';
+    return {
+      options: {
+        matchType, maxPlayers, preset, rounds,
+        sea: !!msg.sea,
+        sar: !!msg.sar,
+        story: sc.id, storyVariant, colors: sc.colors.slice(),
+      },
+    };
+  }
   const rounds = Number(msg.rounds);
-  if (![30, 50].includes(rounds)) return { error: '回合长度只能是 30 或 50' };
+  if (![0, 30, 50].includes(rounds)) return { error: '回合长度只能是 30、50 或不限' };
   return {
     options: {
-      maxPlayers, preset, rounds,
+      matchType, maxPlayers, preset, rounds,
       sea: !!msg.sea,
       sar: !!msg.sar,
+      colors: COLORS.slice(),
     },
   };
 }
@@ -102,7 +123,7 @@ function newRoom(options, token, nick) {
     started: false, game: null, graph: null,
     turnKey: null, deadline: null, timer: null,
   };
-  const p = { token, nick, color: 'red', ready: false, connected: true, joinedAt: now() };
+  const p = { token, nick, color: (options.colors && options.colors[0]) || 'red', ready: false, connected: true, joinedAt: now() };
   room.players.set(token, p);
   return room;
 }
@@ -169,10 +190,45 @@ function attach(ws, room, token) {
   return true;
 }
 
+function roomHasHuman(room, color) {
+  return [...room.players.values()].some((p) => p.color === color);
+}
+function resolveAiTargets(room) {
+  const g = room.game;
+  if (!g) return false;
+  let changed = false;
+  try {
+    if (g.allianceOffer && !roomHasHuman(room, g.allianceOffer.to)) {
+      const accept = AI.acceptAlliance(g, g.allianceOffer.to, g.allianceOffer.by);
+      const r = E.respondAlliance(g, g.allianceOffer.to, accept);
+      if (r.ok) changed = true;
+    }
+    if (g.diploOffer && !roomHasHuman(room, g.diploOffer.to)) {
+      const accept = AI.acceptDiplo(g, g.diploOffer.to);
+      const r = E.respondDiplo(g, g.diploOffer.to, accept);
+      if (r.ok) changed = true;
+    }
+  } catch (err) {
+    console.error('resolveAiTargets failed', err);
+  }
+  if (changed) broadcastSnapshot(room);
+  return changed;
+}
+function autoAiSurrenderVotes(room) {
+  const g = room.game;
+  if (!g || !g.surrender) return;
+  const others = g.order.filter((p) => p !== g.surrender.by && !Object.prototype.hasOwnProperty.call(g.surrender.votes, p));
+  for (const p of others) {
+    if (roomHasHuman(room, p)) continue;
+    try { E.voteSurrender(g, p, true); } catch (err) { console.error('AI surrender vote failed', err); }
+    if (!g.surrender) break;
+  }
+}
 function syncTurn(room) {
   if (!room.game) return;
+  resolveAiTargets(room);
   const g = room.game;
-  if (g.phase === 'over' || g.surrender || g.allianceOffer) {
+  if (g.phase === 'over' || g.surrender || g.allianceOffer || g.diploOffer) {
     clearTimeout(room.timer); room.timer = null; room.deadline = null; room.turnKey = null;
     return;
   }
@@ -180,15 +236,22 @@ function syncTurn(room) {
   if (room.turnKey === key) return;
   clearTimeout(room.timer);
   room.turnKey = key;
-  const ms = g.phase === 'pick' ? PICK_MS : TURN_MS;
+  if (!roomHasHuman(room, g.current)) {
+    room.deadline = null;
+    room.timer = setTimeout(() => runAiTurn(room), 250);
+    room.timer.unref?.();
+    return;
+  }
+  const ms = (g.phase === 'pick' || g.mustChoose === g.current) ? PICK_MS : TURN_MS;
   room.deadline = now() + ms;
   room.timer = setTimeout(() => autoTurn(room), ms);
   room.timer.unref?.();
 }
 
 function autoTurn(room) {
-  if (!room.game || room.game.phase === 'over' || room.game.surrender || room.game.allianceOffer) return;
+  if (!room.game || room.game.phase === 'over' || room.game.surrender || room.game.allianceOffer || room.game.diploOffer) return;
   const g = room.game;
+  if (!roomHasHuman(room, g.current)) { runAiTurn(room); return; }
   try {
     if (g.mustChoose === g.current) {
       const id = AI.relocateCapital(g, g.current);
@@ -204,9 +267,64 @@ function autoTurn(room) {
     if (room.game?.phase === 'playing') E.endPhase(room.game, room.game.current);
   }
   room.turnKey = null;
-  broadcast(room);
+  room.lastActivity = now();
   syncTurn(room);
-  if (room.game?.phase === 'over') clearTimeout(room.timer);
+  broadcast(room);
+  if (room.game?.phase === 'over') { clearTimeout(room.timer); room.timer = null; }
+}
+
+/** AI 座位完整行动：一轮内依次处理外交、行动、结束，遇到人类回应就停下等待。 */
+function runAiTurn(room) {
+  if (!room.game) return;
+  const g = room.game;
+  room.timer = null;
+  if (g.phase === 'over' || g.surrender || g.allianceOffer || g.diploOffer) { room.turnKey = null; syncTurn(room); return; }
+  const p = g.current;
+  if (roomHasHuman(room, p)) { syncTurn(room); return; }
+  try {
+    if (g.phase === 'pick') {
+      const id = AI.pickCapital(g, p);
+      if (id) E.pickCapital(g, p, id);
+    }
+    if (g.mustChoose === p) {
+      const id = AI.relocateCapital(g, p);
+      if (id) E.chooseCapital(g, p, id);
+    }
+    let guard = 0;
+    while (g.phase === 'playing' && g.current === p && !g.surrender && !g.allianceOffer && !g.diploOffer && guard++ < 24) {
+      if (AI.diploTarget) {
+        const d = AI.diploTarget(g, p);
+        if (d) {
+          const r = E.perform(g, p, d);
+          if (!r.ok) break;
+        }
+      }
+      if (g.allianceOffer || g.diploOffer) break;
+      if (AI.allianceTarget) {
+        const to = AI.allianceTarget(g, p);
+        if (to) {
+          const r = E.perform(g, p, { type: 'alliance', to });
+          if (!r.ok) break;
+        }
+      }
+      if (g.allianceOffer || g.diploOffer) break;
+      const a = AI.chooseAction(g, p, undefined, room.options.aiDifficulty || 'low');
+      if (!a || a.type === 'end') break;
+      const r = E.perform(g, p, a);
+      if (!r.ok) break;
+      if (g.phase !== 'playing' || g.current !== p) break;
+      if (g.players[p].ap <= 0) break;
+    }
+    if (g.phase === 'playing' && g.current === p && !g.surrender && !g.allianceOffer && !g.diploOffer) E.endPhase(g, p);
+  } catch (err) {
+    console.error('runAiTurn failed', err);
+    if (room.game?.phase === 'playing' && room.game.current === p) E.endPhase(room.game, p);
+  }
+  room.turnKey = null;
+  room.lastActivity = now();
+  syncTurn(room);
+  broadcast(room);
+  if (room.game?.phase === 'over') { clearTimeout(room.timer); room.timer = null; }
 }
 
 function startGame(room, token, ws) {
@@ -217,15 +335,34 @@ function startGame(room, token, ws) {
   if (players.some((p) => !p.ready)) return fail(ws, '还有玩家未准备');
   const graph = E.buildGraph(D, { sea: room.options.sea, sar: room.options.sar });
   const rules = E.makeRules(room.options.preset);
-  rules.rounds = room.options.rounds;
+  rules.rounds = room.options.rounds > 0 ? room.options.rounds : 9999;
   room.graph = graph;
-  room.game = E.newGame(graph, { rules, players: players.map((p) => p.color) });
+  if (room.options.matchType === 'story') {
+    const raw = STORY_DATA.scenarios.find((x) => x.id === room.options.story);
+    if (!raw) return fail(ws, '剧情剧本已失效');
+    const sc = E.resolveStoryScenario(D, raw);
+    rules.story = true;
+    rules.storyVariant = room.options.storyVariant || 'v1';
+    rules.storyRoundLimit = room.options.rounds > 0 ? room.options.rounds : 0;
+    const firstColor = players.find((p) => p.token === room.host)?.color || sc.colors[0];
+    room.game = E.newStoryGame(graph, {
+      rules, players: sc.colors.slice(), first: firstColor,
+      story: {
+        id: sc.id, name: sc.name, title: sc.title, owners: sc.owners, capitals: sc.capitals,
+        factions: sc.factions, noCapitalFactions: sc.noCapitalFactions,
+        frontForts: sc.frontForts, supplyLinks: sc.supplyLinks,
+      },
+    });
+  } else {
+    room.game = E.newGame(graph, { rules, players: players.map((p) => p.color) });
+  }
   room.started = true;
+  room.humanColors = new Set(players.map((p) => p.color));
   room.turnKey = null;
   for (const p of players) { p.ready = true; }
   room.lastActivity = now();
-  broadcast(room);
   syncTurn(room);
+  broadcast(room);
 }
 
 const server = http.createServer((req, res) => {
@@ -315,7 +452,7 @@ function handleMessage(ws, msg) {
     const room = newRoom(v.options, token, nick);
     rooms.set(room.code, room);
     attach(ws, room, token);
-    send(ws, { type: 'session', code: room.code, token, you: 'red' });
+    send(ws, { type: 'session', code: room.code, token, you: room.players.get(token).color });
     return;
   }
 
@@ -330,7 +467,7 @@ function handleMessage(ws, msg) {
     if (room.started) return fail(ws, '对局已经开始，无法加入');
     if (room.players.size >= room.options.maxPlayers) return fail(ws, '房间已满');
     const used = new Set([...room.players.values()].map((p) => p.color));
-    const color = COLORS.find((c) => !used.has(c));
+    const color = (room.options.colors || COLORS).find((c) => !used.has(c));
     if (!color) return fail(ws, '没有空余座位');
     const token = rid();
     room.players.set(token, { token, nick, color, ready: false, connected: true, joinedAt: now() });
@@ -366,6 +503,19 @@ function handleMessage(ws, msg) {
     return;
   }
 
+  if (type === 'seat') {
+    if (room.started) return fail(ws, '对局已经开始');
+    if (room.options.matchType !== 'story') return fail(ws, '标准模式没有剧情座位');
+    const color = String(msg.color || '');
+    if (!room.options.colors.includes(color)) return fail(ws, '该势力不在本剧本中');
+    const taken = [...room.players.values()].some((x) => x.color === color && x.token !== token);
+    if (taken) return fail(ws, '该势力已被其他玩家选择');
+    p.color = color;
+    p.ready = false;
+    broadcastRoom(room);
+    return;
+  }
+
   if (type === 'start') {
     startGame(room, token, ws);
     return;
@@ -395,6 +545,7 @@ function handleMessage(ws, msg) {
   if (type === 'surrender') {
     const r = E.requestSurrender(g, p.color);
     if (!r.ok) return fail(ws, r.msg);
+    autoAiSurrenderVotes(room);
     room.turnKey = null;
     broadcastSnapshot(room);
     syncTurn(room);

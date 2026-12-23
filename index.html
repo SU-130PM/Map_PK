@@ -201,6 +201,17 @@
           <input id="onlineNick" maxlength="16" autocomplete="nickname" placeholder="最多 16 字">
         </label>
         <div class="online-row">
+          <label>玩法
+            <select id="onlineMatchType"><option value="standard">标准模式</option><option value="story">剧情模式</option></select>
+          </label>
+          <label id="onlineStoryScenarioWrap" class="hidden">剧本
+            <select id="onlineStoryScenario"></select>
+          </label>
+          <label id="onlineStoryScoreWrap" class="hidden">世祚策略
+            <select id="onlineStoryScore"><option value="v1" selected>持续扣分</option><option value="a">易手即扣</option></select>
+          </label>
+        </div>
+        <div class="online-row">
           <label>人数
             <select id="onlinePlayers"><option value="2">2 人</option><option value="3">3 人</option></select>
           </label>
@@ -208,7 +219,7 @@
             <select id="onlinePreset"></select>
           </label>
           <label>回合
-            <select id="onlineRounds"><option value="30">30</option><option value="50">50</option></select>
+            <select id="onlineRounds"><option value="30">30</option><option value="50">50</option><option value="0">不限</option></select>
           </label>
         </div>
         <label class="check"><input type="checkbox" id="onlineSea" checked> 开启跨海渡口</label>
@@ -225,6 +236,10 @@
 
     <div id="onlineRoom" class="hidden">
       <div class="online-code">房间码 <b id="onlineCodeShow">—</b><button id="btnCopyCode" class="ghost small">复制</button></div>
+      <div id="onlineStoryInfo" class="hint"></div>
+      <label id="onlineSeatWrap" class="hidden">选择势力
+        <select id="onlineSeat"></select>
+      </label>
       <div id="onlinePlayerList" class="online-list"></div>
       <div id="onlineRoomStatus" class="hint"></div>
       <div class="dialog-actions">

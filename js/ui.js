@@ -590,7 +590,10 @@
     if (G.phase === 'over') { tb.className = 'turnbox'; tb.textContent = '对局结束'; return; }
     tb.className = 'turnbox ' + G.current;
     const role = G.current === G.first ? '先手' : (G.order.length > 2 ? (G.current === G.last ? '末位' : `第${G.order.indexOf(G.current) + 1}位`) : '后手');
-    tb.textContent = `${onlineNick(G.current)}${`（${role}）`}${ctrl[G.current] === 'ai' ? ' · AI' : ''}`;
+    const who = G.rules.story && online.active && ctrl[G.current] === 'human'
+      ? `${onlineNick(G.current)}（${onlineFactionName(G.current)}）`
+      : onlineNick(G.current);
+    tb.textContent = `${who}${`（${role}）`}${ctrl[G.current] === 'ai' ? ' · AI' : ''}`;
   }
   function pips(n, total, bonusFrom) {
     let h = '<span class="pips">';
@@ -626,8 +629,9 @@
         const tip = cnt ? `已点亮（${names}）：${desc}` : `未点亮（需占领${E.RES_NAME[k]}产地并通过铁水通道连回首都）：${desc}`;
         return `<span class="res-pill ${k}${cnt ? ' on' : ''}" title="${tip}">${E.RES_ICON[k]} ${E.RES_NAME[k]}${cnt ? '×' + cnt : ''}</span>`;
       }).join('')}</div>` : '';
+      const factionTag = online.active && ctrl[p] === 'human' ? `${onlineFactionName(p)} · ` : '';
       return `<div class="pcard ${p} ${active ? 'active' : ''}" data-ptoggle="${p}" title="点击切换为缩略"><i class="dot"></i>
-        <div class="hd"><b>${onlineLabel(p)}</b><span class="tag">${PN[p]} · ${role}${ctrl[p] === 'ai' ? ' · AI' : ''}</span><span class="big" title="${G.rules.story ? '世祚' : '总分 = 领土 + 区域 + 战略'}">${G.rules.story ? (G.epoch ? (G.epoch[p] ?? 0) : 0) : sc.total}</span></div>
+        <div class="hd"><b>${onlineLabel(p)}</b><span class="tag">${factionTag}${role}${ctrl[p] === 'ai' ? ' · AI' : ''}</span><span class="big" title="${G.rules.story ? '世祚' : '总分 = 领土 + 区域 + 战略'}">${G.rules.story ? (G.epoch ? (G.epoch[p] ?? 0) : 0) : sc.total}</span></div>
         <div class="row"><span>领土 <b>${sc.s1}</b></span><span>区域分 <b>${sc.s2}</b></span><span>战略分 <b>${sc.s3}</b></span></div>
         <div class="row"><span>金币 <b>${pl.gold}</b>/${G.rules.goldCap}</span><span>首都 <b>${cap}</b></span><span>省域 <b>${E.provinceControl(G, p).length}</b></span></div>
         ${active && G.phase === 'playing' ? `<div class="row"><span>行动力 ${pips(pl.ap, apTotal, G.rules.ap)}</span></div>` : ''}
@@ -2187,12 +2191,20 @@
   function applyOnlineSnapshot(m) {
     const first = !online.active;
     cancelAiPending();
-    cfg = { mode: 'online', preset: m.options.preset, rounds: m.options.rounds, sea: !!m.options.sea, sar: !!m.options.sar };
+    cfg = {
+      mode: 'online', preset: m.options.preset, rounds: m.options.rounds,
+      sea: !!m.options.sea, sar: !!m.options.sar,
+      matchType: m.options.matchType || 'standard',
+      storyId: m.options.story || null,
+      storyVariant: m.options.storyVariant || null,
+    };
     const gk = `${cfg.sea ? 1 : 0}|${cfg.sar ? 1 : 0}`;
     if (!graph || online.graphKey !== gk) graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
     online.graphKey = gk;
     G = Object.assign({}, m.state, { g: graph });
-    ctrl = Object.fromEntries((G.order || ['red', 'blue']).map((p) => [p, 'human']));
+    const humans = new Set((m.players || []).map((p) => p.color));
+    ctrl = {};
+    for (const p of (G.order || [])) ctrl[p] = humans.has(p) ? 'human' : 'ai';
     online.active = true;
     online.deadline = m.deadline || null;
     online.you = m.you;
@@ -2222,8 +2234,34 @@
     $('#onlineCodeShow').textContent = room.code || '—';
     const list = $('#onlinePlayerList');
     const ps = room.players || [];
-    list.innerHTML = ps.map((p) => `<div class="online-player ${p.color}"><i class="dot"></i><b>${escapeHtml(p.nick)}</b><span class="tag">${p.host ? '房主 · ' : ''}${p.color === 'red' ? '红' : p.color === 'blue' ? '蓝' : '绿'}${p.ready ? ' · 已准备' : ' · 未准备'}${p.connected === false ? ' · 离线' : ''}</span></div>`).join('');
+    const story = room.options && room.options.matchType === 'story';
+    const sc = story ? storyData(room.options.story) : null;
+    const factionName = (c) => {
+      if (sc && sc.factions) {
+        const f = sc.factions.find((x) => x.color === c);
+        if (f) return f.name;
+      }
+      return c === 'red' ? '红' : c === 'blue' ? '蓝' : c === 'green' ? '绿' : c;
+    };
+    list.innerHTML = ps.map((p) => `<div class="online-player ${p.color}"><i class="dot"></i><b>${escapeHtml(p.nick)}</b><span class="tag">${p.host ? '房主 · ' : ''}${escapeHtml(factionName(p.color))}${p.ready ? ' · 已准备' : ' · 未准备'}${p.connected === false ? ' · 离线' : ''}</span></div>`).join('');
+    if (story && sc) {
+      $('#onlineStoryInfo').textContent = `剧本 ${sc.title || sc.name || sc.id}｜人类 ${ps.length}/${room.maxPlayers}｜其余 ${Math.max(0, sc.colors.length - ps.length)} 方由 AI 控制`;
+    } else {
+      $('#onlineStoryInfo').textContent = '';
+    }
     const me = ps.find((p) => p.color === online.you);
+    const seatWrap = $('#onlineSeatWrap');
+    const seat = $('#onlineSeat');
+    if (seatWrap && seat) {
+      if (story && sc && me && !room.started) {
+        seatWrap.classList.remove('hidden');
+        const used = new Set(ps.filter((p) => p.color !== me.color).map((p) => p.color));
+        seat.innerHTML = sc.colors.filter((c) => !used.has(c)).map((c) => `<option value="${c}">${escapeHtml(factionName(c))}</option>`).join('');
+        seat.value = me.color;
+      } else {
+        seatWrap.classList.add('hidden');
+      }
+    }
     const allReady = ps.length === room.maxPlayers && ps.every((p) => p.ready);
     $('#onlineRoomStatus').textContent = room.started ? '对局已开始' : `等待玩家 ${ps.length}/${room.maxPlayers}${allReady ? ' · 可以开始' : ' · 全部准备后房主开始'}`;
     $('#btnOnlineReady').textContent = me && me.ready ? '取消准备' : '准备';
@@ -2233,6 +2271,19 @@
   }
   function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   /** 联机时优先显示玩家进入房间时填写的昵称；本地模式仍用红/蓝/绿方。 */
+  function onlineFactionName(color, room) {
+    const r = room || online.room;
+    const opt = r && r.options;
+    if (opt && opt.matchType === 'story') {
+      const sc = storyData(opt.story);
+      const f = sc && sc.factions && sc.factions.find((x) => x.color === color);
+      if (f) return f.name;
+    }
+    const factions = G && G.rules && G.rules.story && G.storyMeta && G.storyMeta.factions;
+    const f = factions && factions.find((x) => x.color === color);
+    if (f) return f.name;
+    return PN[color] || color;
+  }
   function onlineNick(p) {
     if (!online.active) {
       const factions = G && G.rules && G.rules.story && G.storyMeta && G.storyMeta.factions;
@@ -2240,7 +2291,10 @@
       return (f && f.name) || PN[p];
     }
     const row = (online.room && online.room.players || []).find((x) => x.color === p);
-    return (row && row.nick) || PN[p];
+    if (row) return row.nick;
+    const factions = G && G.rules && G.rules.story && G.storyMeta && G.storyMeta.factions;
+    const f = factions && factions.find((x) => x.color === p);
+    return (f && f.name) || PN[p];
   }
   function onlineLabel(p) {
     if (online.active) return escapeHtml(onlineNick(p));
@@ -2265,6 +2319,25 @@
     const keys = ['v31', 'v30', 'v29m', 'v28', 'v21', 'v20'].filter((k) => E.PRESETS[k]);
     sel.innerHTML = keys.map((k) => `<option value="${k}"${k === 'v31' ? ' selected' : ''}>${E.PRESETS[k].label}</option>`).join('');
   }
+  function fillOnlineStory() {
+    const sel = $('#onlineStoryScenario'); if (!sel) return;
+    sel.innerHTML = STORY_SCENARIOS.map((sc) => `<option value="${sc.id}">${sc.title || sc.name || sc.id}</option>`).join('');
+    if (STORY_SCENARIOS.length) sel.value = STORY_SCENARIOS[0].id;
+  }
+  function syncOnlineSetup() {
+    const story = $('#onlineMatchType')?.value === 'story';
+    $('#onlineStoryScenarioWrap')?.classList.toggle('hidden', !story);
+    $('#onlineStoryScoreWrap')?.classList.toggle('hidden', !story);
+    const players = $('#onlinePlayers');
+    if (!players) return;
+    let maxHumans = 3;
+    if (story) {
+      const sc = storyData($('#onlineStoryScenario')?.value);
+      if (sc) maxHumans = Math.min(3, sc.colors.length);
+    }
+    for (const o of players.options) o.disabled = +o.value > maxHumans;
+    if (+players.value > maxHumans) players.value = String(maxHumans);
+  }
   function showOnlineHome() {
     $('#onlineHome').classList.remove('hidden');
     $('#onlineRoom').classList.add('hidden');
@@ -2273,6 +2346,8 @@
   function openOnline() {
     $('#onlineModal').classList.remove('hidden');
     fillOnlinePresets();
+    fillOnlineStory();
+    syncOnlineSetup();
     try { $('#onlineNick').value = localStorage.getItem(ONLINE_NICK) || ''; } catch {}
     if (online.code && online.token) {
       showOnlineHome();
@@ -2316,7 +2391,7 @@
     if (!online.active) { bar.classList.add('hidden'); return; }
     bar.classList.remove('hidden');
     $('#onlineBarCode').textContent = online.code || '—';
-    $('#onlineBarYou').textContent = online.you ? `你：${onlineNick(online.you)}（${PN[online.you]}）` : '';
+    $('#onlineBarYou').textContent = online.you ? `你：${onlineNick(online.you)}（${onlineFactionName(online.you)}）` : '';
     $('#onlineBarPing').textContent = online.rtt == null ? '网络 —' : `网络 ${online.rtt}ms`;
     let t = '';
     if (online.deadline && G && G.phase !== 'over') {
@@ -2330,8 +2405,15 @@
   $('#btnCreateOnline').onclick = () => {
     const nick = $('#onlineNick').value.trim();
     if (!nick) return onlineMsg('请填写昵称', 'bad');
+    const matchType = $('#onlineMatchType').value;
     try { localStorage.setItem(ONLINE_NICK, nick); } catch {}
-    onlineSend({ type: 'create', nick, maxPlayers: +$('#onlinePlayers').value, preset: $('#onlinePreset').value, rounds: +$('#onlineRounds').value, sea: $('#onlineSea').checked, sar: $('#onlineSar').checked });
+    onlineSend({
+      type: 'create', nick, maxPlayers: +$('#onlinePlayers').value, matchType,
+      preset: $('#onlinePreset').value, rounds: +$('#onlineRounds').value,
+      story: matchType === 'story' ? $('#onlineStoryScenario').value : undefined,
+      storyVariant: matchType === 'story' ? $('#onlineStoryScore').value : undefined,
+      sea: $('#onlineSea').checked, sar: $('#onlineSar').checked,
+    });
     onlineMsg('创建房间中…', '');
   };
   $('#btnJoinOnline').onclick = () => {
@@ -2344,6 +2426,9 @@
     onlineMsg('加入房间中…', '');
   };
   $('#onlineCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnJoinOnline').click(); });
+  $('#onlineMatchType').addEventListener('change', syncOnlineSetup);
+  $('#onlineStoryScenario').addEventListener('change', syncOnlineSetup);
+  $('#onlineSeat').addEventListener('change', (e) => onlineSend({ type: 'seat', color: e.target.value }));
   $('#btnOnlineReady').onclick = () => onlineSend({ type: 'ready' });
   $('#btnOnlineStart').onclick = () => onlineSend({ type: 'start' });
   $('#btnOnlineLeave').onclick = () => leaveOnline(false);
