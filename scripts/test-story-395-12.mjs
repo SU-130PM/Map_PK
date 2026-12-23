@@ -20,12 +20,12 @@ ok(raw && raw.title === '395/12' && raw.name === '395/12', '剧本只叫 395/12'
 ok(sc.factions.map((f) => f.name).join(',') === '后凉,后燕,后秦,北魏,东晋,西秦,吐谷浑,高句丽', '八方顺序与名称');
 ok(sc.colors.join(',') === 'orange,blue,gold,pink,green,lime,brown,purple', '八方颜色');
 ok(sc.conflicts.length === 0 && sc.missing.length === 0, '地级市无冲突且名称可解析');
-ok(sc.noCapitalFactions.length === 0, '八方均有固定首都');
+ok(sc.noCapitalFactions.join() === 'brown', '吐谷浑自选王庭驻地');
 const counts = {};
 for (const id of Object.keys(sc.owners)) counts[sc.owners[id]] = (counts[sc.owners[id]] || 0) + 1;
 ok(counts.orange === 19 && counts.blue === 70 && counts.gold === 17 && counts.pink === 8 && counts.green === 199 && counts.lime === 4 && counts.brown === 6 && counts.purple === 3, '八方开局数量');
 ok(Object.keys(sc.owners).length === 326 && g.ids.length - Object.keys(sc.owners).length === 65, '326 城、65 中立');
-ok(sc.capitals.orange === by['武威'].id && sc.capitals.blue === by['保定'].id && sc.capitals.gold === by['西安'].id && sc.capitals.pink === by['呼和浩特'].id && sc.capitals.green === by['南京'].id && sc.capitals.lime === by['兰州'].id && sc.capitals.brown === by['海南州'].id && sc.capitals.purple === by['通化'].id, '八国首都');
+ok(sc.capitals.orange === by['武威'].id && sc.capitals.blue === by['保定'].id && sc.capitals.gold === by['西安'].id && sc.capitals.pink === by['呼和浩特'].id && sc.capitals.green === by['南京'].id && sc.capitals.lime === by['兰州'].id && !sc.capitals.brown && sc.capitals.purple === by['通化'].id, '七方固定首都');
 const expected = {
   武威: 'orange', 张掖: 'orange', 酒泉: 'orange', 西宁: 'orange', 海东: 'orange', 吐鲁番: 'orange', 哈密: 'orange', 阿拉善盟: 'orange', 巴州: 'orange', 阿克苏: 'orange', 克州: 'orange', 喀什: 'orange', 和田: 'orange', 阿拉尔: 'orange', 图木舒克: 'orange', 铁门关: 'orange', 昆玉: 'orange',
   北京: 'blue', 保定: 'blue', 太原: 'blue', 济南: 'blue', 郑州: 'blue', 沈阳: 'blue', 锦州: 'blue',
@@ -45,5 +45,5 @@ for (const p of s.order) {
   const owned = g.ids.filter((id) => s.owner[id] === p);
   ok(owned.every((id) => s.supplied[id]), `${p} 开局全境补给`);
 }
-ok(globalThis.window.STORY_DATA.scenarios.map((x) => x.id).join(',') === '-280,262,327,383,384/6,386/12,395/12,409,449,572,943,1208,2026', '剧本下拉按年月递增');
+ok(globalThis.window.STORY_DATA.scenarios.map((x) => x.id).join(',') === '-280,262,327,383,384/6,386/12,395/12,409,449,572,639/12,669,943,1111,1208,2026', '剧本下拉按年月递增');
 console.log('Story 395/12 unit tests passed: ' + passed);

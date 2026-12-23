@@ -24,8 +24,8 @@ const counts = {};
 for (const id of Object.keys(sc.owners)) counts[sc.owners[id]] = (counts[sc.owners[id]] || 0) + 1;
 ok(counts.red === 137 && counts.green === 157 && counts.blue === 18 && counts.gold === 4 && counts.cyan === 1 && counts.brown === 6 && counts.purple === 3, '七方开局数量');
 ok(Object.keys(sc.owners).length === 326 && g.ids.length - Object.keys(sc.owners).length === 65, '326 城、65 中立');
-ok(sc.noCapitalFactions.join() === 'purple', '高句丽为无首都势力');
-ok(!sc.capitals.purple && sc.capitals.red === by['西安'].id && sc.capitals.green === by['南京'].id && sc.capitals.blue === by['郑州'].id && sc.capitals.gold === by['铜川'].id && sc.capitals.cyan === by['渭南'].id && sc.capitals.brown === by['海南州'].id, '六国首都');
+ok(sc.noCapitalFactions.join() === 'brown', '吐谷浑自选王庭驻地');
+ok(sc.capitals.purple === by['通化'].id && sc.capitals.red === by['西安'].id && sc.capitals.green === by['南京'].id && sc.capitals.blue === by['郑州'].id && sc.capitals.gold === by['铜川'].id && sc.capitals.cyan === by['渭南'].id && !sc.capitals.brown, '六国首都');
 const expected = {
   郑州: 'blue', 北京: 'blue', 锦州: 'blue', 朝阳: 'blue', 西安: 'red', 成都: 'red', 汉中: 'red', 呼和浩特: 'red', 阿拉善盟: 'red', 吐鲁番: 'red', 哈密: 'red', 巴州: 'red', 阿克苏: 'red', 克州: 'red', 喀什: 'red', 和田: 'red', 阿拉尔: 'red', 图木舒克: 'red', 铁门关: 'red', 昆玉: 'red',
   南京: 'green', 杭州: 'green', 广州: 'green', 武汉: 'green', 荆州: 'green', 襄阳: 'green', 十堰: 'green', 随州: 'green', 昆明: 'green', 贵阳: 'green', 海口: 'green', 金门: 'green', 连江: 'green', 香港: 'green', 澳门: 'green',
@@ -45,10 +45,10 @@ for (const p of s.order) {
   const owned = g.ids.filter((id) => s.owner[id] === p);
   ok(owned.every((id) => s.supplied[id]), `${p} 开局全境补给`);
 }
-s.current = 'purple'; s.mustChoose = 'purple';
-const pickId = g.ids.find((id) => s.owner[id] === 'purple');
-ok(E.chooseCapital(s, 'purple', pickId).ok, '高句丽开局自选首都');
-ok(g.ids.filter((id) => s.owner[id] === 'purple').every((id) => s.supplied[id]), '高句丽选都后全境补给');
-ok(globalThis.window.STORY_DATA.scenarios.map((x) => x.id).join(',') === '-280,262,327,383,384/6,386/12,395/12,409,449,572,943,1208,2026', '剧本下拉按年月递增');
+s.current = 'brown'; s.mustChoose = 'brown';
+const pickId = g.ids.find((id) => s.owner[id] === 'brown');
+ok(E.chooseCapital(s, 'brown', pickId).ok, '吐谷浑开局自选首都');
+ok(g.ids.filter((id) => s.owner[id] === 'brown').every((id) => s.supplied[id]), '吐谷浑选都后全境补给');
+ok(globalThis.window.STORY_DATA.scenarios.map((x) => x.id).join(',') === '-280,262,327,383,384/6,386/12,395/12,409,449,572,639/12,669,943,1111,1208,2026', '剧本下拉按年月递增');
 console.log('Story 384/6 unit tests passed: ' + passed);
 

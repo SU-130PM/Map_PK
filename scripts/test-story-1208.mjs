@@ -35,8 +35,8 @@ const expected = {
 };
 for (const [name, color] of Object.entries(expected)) ok(sc.owners[by[name].id] === color, `${name} 归 ${color}`);
 for (const name of ['台北', '高雄', '台东', '澎湖', '三沙']) ok(!sc.owners[by[name].id], `${name} 不参与`);
-ok(sc.noCapitalFactions.join() === 'red,cyan', '蒙古、西辽为无首都势力');
-ok(!sc.capitals.red && !sc.capitals.cyan && sc.capitals.blue === by['杭州'].id && sc.capitals.gold === by['北京'].id && sc.capitals.green === by['大理'].id && sc.capitals.purple === by['银川'].id && sc.capitals.brown === by['拉萨'].id, '五国首都');
+ok(sc.noCapitalFactions.join() === 'red,cyan,brown', '蒙古、西辽、吐蕃开局自选据点');
+ok(!sc.capitals.red && !sc.capitals.cyan && sc.capitals.blue === by['杭州'].id && sc.capitals.gold === by['北京'].id && sc.capitals.green === by['大理'].id && sc.capitals.purple === by['银川'].id && !sc.capitals.brown, '四国固定首都');
 
 const rules = E.makeRules('v31');
 rules.story = true; rules.rounds = 9999;
