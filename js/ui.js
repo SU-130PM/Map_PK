@@ -1007,11 +1007,11 @@
       else if (pv.atkCall) d += `｜召集令强攻 +${pv.atkCall} 攻击`;
       cls = pv.win ? 'good' : '';
     }
-    const label = type === 'transport' && G.rules.rail ? '铁路站点/枢纽' : ACT_NAME[type];
+    const label = ACT_NAME[type];
     return `<button class="act ${cls}" data-act="${type}" ${disabled ? 'disabled' : ''}><span class="t"><span>${label}</span><span class="c">${c.ap} AP · ${c.gold} 金币</span></span><span class="d">${d}</span></button>`;
   }
   const RADIAL_ICON = { pick: '★', relocate: '★', expand: '⚑', attack: '⚔', scout: '👁', build: '🛡', commerce: '💰', transport: '🚆', fort: '🛡', fortress: '🏰', industry: '🏭', repair: '🔧', mobilize: '⚡' };
-  const RADIAL_SHORT = { pick: '定都', relocate: '迁都', expand: '扩张', attack: '进攻', scout: '侦察', build: '建设', commerce: '商业', transport: '铁路', fort: '工事', fortress: '要塞', industry: '工业', repair: '抢修', mobilize: '动员' };
+  const RADIAL_SHORT = { pick: '定都', relocate: '迁都', expand: '扩张', attack: '进攻', scout: '侦察', build: '建设', commerce: '商业', transport: '交通设施', fort: '工事', fortress: '要塞', industry: '工业', repair: '抢修', mobilize: '动员' };
   let radialCenter = null, radialCloseTimer = 0;
   function closeRadialMenu(immediate) {
     const box = $('#radialMenu');
@@ -1089,7 +1089,7 @@
         const dEl = btn && btn.querySelector('.d');
         const cls = err ? 'bad' : (btn && btn.classList.contains('good') ? 'good' : '');
         const costTxt = c.ap ? `${c.ap}A·${c.gold}金` : `${c.gold}金`;
-        items.push({ type: t, icon: RADIAL_ICON[t] || '●', short: t === 'transport' && G.rules.rail ? '铁路' : (RADIAL_SHORT[t] || ACT_NAME[t]), cost: costTxt, cls, disabled: !!err, detail: dEl ? dEl.textContent : '' });
+        items.push({ type: t, icon: RADIAL_ICON[t] || '●', short: RADIAL_SHORT[t] || ACT_NAME[t], cost: costTxt, cls, disabled: !!err, detail: dEl ? dEl.textContent : '' });
       }
     }
     if (!items.length) return closeRadialMenu();
