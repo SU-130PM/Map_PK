@@ -21,7 +21,8 @@
   const BASE_RULES = {
     rounds: 30, ap: 3, startGold: 5, goldCap: 15,
     baseIncome: 2, territoryIncomeCap: 5, capitalIncome: 2,
-    cost: { expand: { ap: 1, gold: 1 }, attack: { ap: 2, gold: 2 }, build: { ap: 1, gold: 2 }, scout: { ap: 1, gold: 1 } },
+    leftoverApGold: 2, leftoverApGoldCap: 6,
+    cost: { expand: { ap: 1, gold: 1 }, attack: { ap: 2, gold: 2 }, build: { ap: 1, gold: 2 }, scout: { ap: 1, gold: 0 } },
     maxLevel: 3, capitalLevel: 2,
     baseAtk: 3, baseDef: 3, supportCap: 2, atkSupportCap: 2,
     terrain: { plain: 0, hill: 1, mountain: 2, plateau: 2 },
@@ -1206,6 +1207,8 @@
     }
     const base = (s.rules.city && s.rules.cityCost[t]) || s.rules.cost[t];
     if (!base) return null;
+    // 侦察价格独立于城市设施折扣，允许 0 金保底行动。
+    if (t === 'scout') return { ap: base.ap, gold: base.gold };
     if (t === 'fortress' && s.rules.fortUpgrade && a.id && s.level[a.id] === 1) {
       let uap = 1, marketMob = false;
       const steelSave = s.rules.resources ? resourceEffects(s, p).steelBuildDiscount : 0;
@@ -1805,6 +1808,17 @@
   }
 
   // ------------------------------------------------------------------ 回合
+  /** 行动结束时剩余 AP 自动折算的金币；受单次上限与金币上限约束。 */
+  function endPhaseGain(s, p) {
+    const pl = s.players[p];
+    if (!pl) return { ap: 0, gold: 0 };
+    const ap = Math.max(0, pl.ap || 0);
+    const per = s.rules.leftoverApGold ?? 2;
+    const cap = s.rules.leftoverApGoldCap ?? 6;
+    const raw = Math.min(cap, ap * per);
+    const gold = Math.max(0, Math.min(raw, (s.rules.goldCap ?? Infinity) - pl.gold));
+    return { ap, gold };
+  }
   function endPhase(s, p) {
     if (s.phase !== 'playing' || s.current !== p) return { ok: false, msg: '现在不是你的行动阶段' };
     if (s.surrender) return { ok: false, msg: '投降表决进行中' };
@@ -1813,6 +1827,11 @@
     if (s.mustChoose === p) return { ok: false, msg: '请先选择首都' };
     bumpVer(s);
     if (s.players[p].ap === s.rules.ap) s.stats[p].idle++;
+    const endGain = endPhaseGain(s, p);
+    if (endGain.gold > 0) {
+      s.players[p].gold += endGain.gold;
+      addLog(s, `${PNAME[p]}余力屯田：剩余 ${endGain.ap} AP 折算 +${endGain.gold} 金。`);
+    }
     s.players[p].ap = 0;
     // 围攻标记：持续到发起方“下一次行动阶段”结束
     for (const id of Object.keys(s.siege)) if (s.siege[id].by === p && s.siege[id].round < s.round) delete s.siege[id];
@@ -2871,7 +2890,7 @@
   return {
     OPP, PNAME, TERRAIN_NAME, DIR_NAME, TRAIT_NAME, RES_NAME, RES_ICON, BASE_RULES, FRENZY_RULES, PRESETS, makeRules, buildGraph, newGame, newStoryGame, resolveStoryScenario, clone, distance,
     costOf, canRally, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, marketAccess, isMarketNode, isMarketHubNode, industryLootReady, resourceInfo, resourceEffects, rareRevealAt, rarePierceFor, marketLinkInfo, railSupport, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
-    pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, recomputeSupply, isPersistentIsolation, isolationRounds, supplyInfo, railExpandSource, railExpandSave, settle,
+    pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, endPhaseGain, recomputeSupply, isPersistentIsolation, isolationRounds, supplyInfo, railExpandSource, railExpandSave, settle,
     requestSurrender, cancelSurrender, voteSurrender,
     isAllied, requestAlliance, respondAlliance, cancelAlliance, breakAlliance, issueBlocCall, transferBlocLeader, findBloc, blocCap, blocCallCost, activeBlocCall, allianceRequestInfo, allianceJoinCost, ensureBlocs,
     vassalOf, vassalCap, activePact, sharesLandBorder, diploRequestInfo, requestDiplo, respondDiplo, cancelDiplo, breakVassal, breakMarriage, enforceAllianceEligibility,

@@ -770,7 +770,11 @@
         const okR = E.canRally(G, G.current);
         return `<button id="btnRally" class="ghost" ${okR ? '' : 'disabled'} title="狂热模式：每回合限 1 次，花 ${G.rules.frenzyRallyBase} 金币征调 +1 AP">征调 +1 AP · ${rc.gold} 金${rc.used ? '（已征调）' : ''}</button>`;
       })() : '';
-      endRow.innerHTML = rallyBtn + `<button id="btnEnd" class="${G.players[G.current].ap > 0 ? '' : 'primary'}">${G.players[G.current].ap > 0 ? `结束行动（休整，剩 ${G.players[G.current].ap} AP 作废）` : '结束行动'}</button>`;
+      const endGain = G ? E.endPhaseGain(G, G.current) : { ap: 0, gold: 0 };
+      const endText = endGain.ap > 0
+        ? (endGain.gold > 0 ? `结束行动（余 ${endGain.ap} AP，屯田 +${endGain.gold} 金）` : `结束行动（余 ${endGain.ap} AP，金币已达上限）`)
+        : '结束行动';
+      endRow.innerHTML = rallyBtn + `<button id="btnEnd" class="${G.players[G.current].ap > 0 ? '' : 'primary'}">${endText}</button>`;
       $('#btnEnd').onclick = () => humanEnd();
       const br = $('#btnRally'); if (br) br.onclick = () => humanRally();
     }
@@ -2548,8 +2552,8 @@
       <tr><td>防御工事</td><td>1 AP + 3 金币</td><td>防御等级 1；与要塞互斥。</td></tr>
       <tr><td>要塞</td><td>2 AP + 7 金币</td><td>防御等级 2；与工事互斥。</td></tr>
       <tr><td>发展方向</td><td>1 AP + 2 金币</td><td>四选一，永久，每地区一次；详见第 8 节。</td></tr>
-      <tr><td>侦察</td><td>1 AP + 1 金币</td><td>查看敌方防御等级；PvP 与 AI 观战不需要。</td></tr>
-      <tr><td>结束行动</td><td>0</td><td>剩余 AP 作废。</td></tr>
+      <tr><td>侦察</td><td>1 AP + 0 金币</td><td>查看敌方防御等级；PvP 与 AI 观战不需要。</td></tr>
+      <tr><td>结束行动</td><td>0</td><td>剩余 AP 自动折算：每 1 AP +2 金，单次最多 +6 金，受金币上限约束。</td></tr>
     </table>
     <p>建设每地区每回合最多 1 次；建设容量：T1/T2/T3/T4 = 1/2/3/3，占用 = 商业 1 + 交通等级 + 防御等级。发展方向不受此限，但每地区只能选一次。</p>
     <p>发展方向折扣：经济 → 商业 −1 金；交通 → 交通 −1 金；防御 → 工事/要塞 −1 金；综合 → 商业与交通各 −1 金。</p>
