@@ -1254,7 +1254,7 @@
     btn.disabled = !can;
     btn.title = can ? '发起投降表决；其他玩家确认后退出并清除领土（最后两方结算时保留终局色块供查看）'
       : G && G.surrender ? '投降表决进行中'
-        : G && G.allianceOffer ? '结盟请求等待回应'
+        : G && (G.allianceOffer || G.diploOffer) ? '外交请求等待回应'
         : G && G.mustChoose ? '请先选择首都'
           : '只有在你的行动阶段才能发起投降';
   }
@@ -1378,22 +1378,31 @@
     const isTarget = online.active ? online.you === req.to : ctrl[req.to] === 'human';
     if (!isTarget) { modal.classList.add('hidden'); return; }
     let text;
+    let title;
     if (G.diploOffer) {
       const kind = G.diploOffer.kind;
-      text = kind === 'vassal'
-        ? `${onlineLabel(req.by)} 请求向你称臣，成为你的附庸。`
-        : kind === 'peace'
-          ? `${onlineLabel(req.by)} 请求割让${RMAP[req.city].short}求和，换取 ${G.rules.peaceTruceRounds ?? 5} 回合停战。`
-          : `${onlineLabel(req.by)} 请求与你和亲，双方 ${G.rules.marriageRounds ?? 8} 回合互不侵犯并每回合 +${G.rules.marriageIncome ?? 2} 金；共享${E.RES_NAME[req.res || 'energy']}资源。`;
+      if (kind === 'vassal') {
+        title = '称臣请求';
+        text = `${onlineLabel(req.by)} 请求向你称臣，成为你的附庸。`;
+      } else if (kind === 'peace') {
+        title = '割地求和';
+        text = `${onlineLabel(req.by)} 请求割让${RMAP[req.city].short}求和，换取 ${G.rules.peaceTruceRounds ?? 5} 回合停战。`;
+      } else {
+        title = '和亲请求';
+        text = `${onlineLabel(req.by)} 请求与你和亲，双方 ${G.rules.marriageRounds ?? 8} 回合互不侵犯并每回合 +${G.rules.marriageIncome ?? 2} 金；共享${E.RES_NAME[req.res || 'energy']}资源。`;
+      }
     } else {
       const role = req.role || 'found';
       const join = E.allianceJoinCost(G);
+      title = role === 'invite' ? '联盟邀请' : role === 'join' ? '入盟申请' : '结盟请求';
       text = role === 'invite'
         ? `${onlineLabel(req.by)} 邀请你加入联盟，接受需支付 ${join.gold} 金。`
         : role === 'join'
           ? `${onlineLabel(req.by)} 申请加入你的联盟，是否接受？`
           : `${onlineLabel(req.by)} 请求与你结盟，接受需支付 ${join.gold} 金。`;
     }
+    const titleEl = $('#allianceTitle');
+    if (titleEl) titleEl.textContent = title;
     $('#allianceText').textContent = text;
     modal.classList.remove('hidden');
   }
