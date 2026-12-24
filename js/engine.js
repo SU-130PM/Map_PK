@@ -8,9 +8,9 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const ALL_PLAYERS = ['red', 'blue', 'green', 'gold', 'brown', 'purple', 'cyan', 'pink', 'orange', 'lime', 'teal', 'indigo', 'maroon', 'slate', 'sky', 'olive'];
+  const ALL_PLAYERS = ['red', 'blue', 'green', 'gold', 'brown', 'purple', 'cyan', 'pink', 'orange', 'lime', 'teal', 'indigo', 'maroon', 'slate', 'sky', 'olive', 'coral', 'amber', 'magenta', 'violet', 'navy', 'mint', 'rose', 'sand', 'jade', 'cobalt', 'plum', 'aqua', 'bronze', 'salmon', 'lavender', 'emerald', 'charcoal', 'ivory', 'cerulean', 'rust'];
   const OPP = { red: 'blue', blue: 'red' };
-  const PNAME = { red: '红方', blue: '蓝方', green: '绿方', gold: '黄方', brown: '棕方', purple: '紫方', cyan: '青方', pink: '粉方', orange: '橙方', lime: '黄绿方', teal: '深青方', indigo: '靛蓝方', maroon: '栗红方', slate: '钢灰方', sky: '冰蓝方', olive: '橄榄方' };
+  const PNAME = { red: '红方', blue: '蓝方', green: '绿方', gold: '黄方', brown: '棕方', purple: '紫方', cyan: '青方', pink: '粉方', orange: '橙方', lime: '黄绿方', teal: '深青方', indigo: '靛蓝方', maroon: '栗红方', slate: '钢灰方', sky: '冰蓝方', olive: '橄榄方', coral: '珊瑚方', amber: '琥珀方', magenta: '洋红方', violet: '紫罗兰方', navy: '藏青方', mint: '薄荷方', rose: '玫瑰方', sand: '砂金方', jade: '翡翠方', cobalt: '钴蓝方', plum: '梅紫方', aqua: '水青方', bronze: '青铜方', salmon: '鲑粉方', lavender: '薰衣草方', emerald: '翠绿方', charcoal: '炭灰方', ivory: '象牙方', cerulean: '天青方', rust: '铁锈方' };
   const TERRAIN_NAME = { plain: '平原', hill: '丘陵', mountain: '山地', plateau: '高原' };
   const DIR_NAME = { econ: '经济开发', transport: '交通建设', defense: '防御建设', balanced: '综合发展' };
   const TRAIT_NAME = { commercial: '商业中心', hub: '交通枢纽', political: '政治中心', regional: '区域中心', barrier: '天然屏障' };
@@ -316,6 +316,11 @@
     return (s.pacts || []).find((x) => x.type === 'marriage' && x.until >= s.round && (x.a === p || x.b === p)) || null;
   }
   function pactKey(a, b) { return [a, b].sort().join('|'); }
+  function grievance(s, p, other) { return (s.grudge || {})[`${p}|${other}`] || 0; }
+  function addGrudge(s, p, other, amount) {
+    s.grudge ||= {};
+    s.grudge[`${p}|${other}`] = Math.min(12, grievance(s, p, other) + amount);
+  }
   function vassalProtectBonus(s, p, id) {
     const owner = s.owner[id];
     if (!owner || !s.protect) return 0;
@@ -341,9 +346,7 @@
   }
   function clearPactsFor(s, p) {
     if (!s.pacts) return;
-    const before = s.pacts.length;
     s.pacts = s.pacts.filter((x) => x.a !== p && x.b !== p);
-    if (s.pacts.length !== before && s.vassalOf && s.vassalOf[p]) delete s.vassalOf[p];
   }
   function clearDiplomacyFor(s, p) {
     clearAllianceFor(s, p);
@@ -463,7 +466,7 @@
       railDown: {}, mobilized: {}, isolatedSince: {}, lootedRound: {},
       players: {}, lead: { who: null, count: 0 }, winner: null, reason: '', log: [], events: [], stats: newStats(order),
       mustChoose: null, surrender: null, blocs: [], blocSeq: 0, allianceOffer: null,
-      diploOffer: null, vassalOf: {}, protect: {}, pacts: [], peaceCooldown: {}, marriageUsed: {},
+      diploOffer: null, vassalOf: {}, protect: {}, pacts: [], peaceCooldown: {}, marriageUsed: {}, grudge: {},
       startOwned: null, startCapitals: null, epoch: null, storyOut: [], storyMeta: null,
       storyLossRound: {}, storyCapitalFallen: {}, storyKeyImmunity: {}, storySupplyExtra: null,
       storyCore: {}, storyScorch: {}, storyDominantWho: null, storyDominantStreak: 0, storyRoundChanges: null,
@@ -621,6 +624,7 @@
       protect: Object.assign({}, s.protect || {}),
       pacts: (s.pacts || []).map((x) => Object.assign({}, x)),
       peaceCooldown: Object.assign({}, s.peaceCooldown || {}),
+      grudge: Object.assign({}, s.grudge || {}),
       marriageUsed: Object.assign({}, s.marriageUsed || {}),
       surrender: s.surrender ? { by: s.surrender.by, votes: Object.assign({}, s.surrender.votes) } : null,
       startOwned: s.startOwned ? Object.assign({}, s.startOwned) : null,
@@ -1624,10 +1628,11 @@
     if (a.type === 'breakMarriage') return breakMarriage(s, p);
     const id = a.id; const r = info(s, id); const st = s.stats[p];
     if (a.type === 'attack' && isAllied(s, p, s.owner[id])) {
-      const br = breakAlliance(s, p);
+      const br = breakAlliance(s, p, true);
       if (!br.ok) return br;
     }
     if (a.type === 'attack' && s.owner[id]) {
+      addGrudge(s, s.owner[id], p, 1);
       const suz = vassalOf(s, s.owner[id]);
       if (suz && suz !== p) {
         s.protect = s.protect || {};
@@ -1723,6 +1728,7 @@
           : `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.rail ? '（含铁路 '+atk.rail+'）' : ''}${atk.naval ? '（含海运 '+atk.naval+'）' : ''}${atk.surround ? '+包围' + atk.surround : ''}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${finalDef}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level}${def.steelDef ? ' + ⚙钢铁 ' + def.steelDef : ''} + 支援 ${def.support}${def.rail ? '（含铁路 '+def.rail+'）' : ''}${def.naval ? '（含海运 '+def.naval+'）' : ''}${s.rules.cityDefBonusCap < 6 ? '，加成上限 +' + s.rules.cityDefBonusCap : ''}${rpTxt}）`)
         : `攻击 ${atk.total}（基础${s.rules.baseAtk}+支援${atk.support}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${finalDef}（基础${s.rules.baseDef}+等级${def.level}+地形${def.terrain}+支援${def.support}）`;
       if (win) {
+        addGrudge(s, defender, p, 2);
         st.attackWin++;
         if (def.isolated) st.isolatedCaptured++;
         const wasCapital = s.players[defender].capital === id;
@@ -1878,6 +1884,10 @@
     return { income: Math.min(s.rules.cityIncomeCap, raw), output: out, raw, marketGold, marketPairs: ml ? ml.pairs : 0 };
   }
   function settle(s) {
+    for (const key of Object.keys(s.grudge || {})) {
+      if (s.grudge[key] <= 1) delete s.grudge[key];
+      else s.grudge[key]--;
+    }
     recomputeSupply(s);
     if (s.rules.strategicCap) for (const p of s.order) { s.players[p].s3 += Math.min(s.rules.strategicCap, s.stratPending[p]); s.stratPending[p] = 0; }
     for (const p of s.order) {
@@ -2686,13 +2696,14 @@
     addLog(s, `${PNAME[p]}取消入盟请求。`);
     return { ok: true };
   }
-  function breakAlliance(s, p) {
+  function breakAlliance(s, p, attacking = false) {
     const b = findBloc(s, p);
     if (!b) return { ok: false, msg: '当前没有盟友' };
     if (s.current !== p) return { ok: false, msg: '只能在自己的行动阶段退出联盟' };
     const c = betrayalCost(s);
     if (s.players[p].gold < c) return { ok: false, msg: `退出联盟需要 ${c} 金币` };
     const others = b.members.filter((x) => x !== p);
+    for (const other of others) addGrudge(s, other, p, attacking ? 5 : 2);
     s.players[p].gold -= c;
     clearAllianceFor(s, p);
     bumpVer(s);
@@ -2705,10 +2716,10 @@
     const pl = s.players[p];
     pl.ap -= c.ap; pl.gold -= c.gold;
     b.lastCallRound = s.round;
-    b.call = { target: a.id, mode: a.mode, fromRound: s.round + 1, throughRound: s.round + 1 };
+    b.call = { target: a.id, mode: a.mode, fromRound: s.round, throughRound: s.round + 1 };
     bumpVer(s);
     const modeName = a.mode === 'attack' ? '强攻（成员进攻该城 +1 攻击）' : '协饷（成员进攻该城 −2 金）';
-    addLog(s, `${PNAME[p]}作为盟主发出召集令：目标 ${info(s, a.id).short}，${modeName}，下一回合生效。`);
+    addLog(s, `${PNAME[p]}作为盟主发出召集令：目标 ${info(s, a.id).short}，${modeName}，即刻生效，持续至第 ${b.call.throughRound} 回合结束。`);
     return { ok: true, type: 'blocCall', id: a.id, mode: a.mode, ap: c.ap, gold: c.gold };
   }
   function transferBlocLeader(s, p, to) {
@@ -2732,7 +2743,6 @@
       if (tVassal) return { error: '不能向附庸称臣' };
       if (findBloc(s, p)) return { error: '联盟成员不能同时称臣' };
       if (vassalsOf(s, p).length) return { error: '已有附庸的宗主不能再向他人称臣' };
-      if ((s.pacts || []).some((x) => x.until >= s.round && (x.a === p || x.b === p))) return { error: '有停战或和亲关系不能称臣' };
       if (vassalsOf(s, to).length >= vassalCap(s)) return { error: '对方附庸数量已达上限' };
       if (activePact(s, p, to)) return { error: '已有停战或和亲关系，不能称臣' };
       return { cost: { ap: 1, gold: 0 } };
@@ -2896,7 +2906,7 @@
     vassalOf, vassalCap, activePact, sharesLandBorder, diploRequestInfo, requestDiplo, respondDiplo, cancelDiplo, breakVassal, breakMarriage, enforceAllianceEligibility,
     storyDistance, storyKeyValue, storyFlipFactor, storyApBonus, storyRanking, storySettle, storyDominanceLoss, isStoryScorched, isStoryDynamicCoreOf,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,
-    supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, info,
+    supportCount, legalTargets, isFrontier, hasSuppliedNeighbor, hasAttackSource, grievance, info,
   };
 });
 

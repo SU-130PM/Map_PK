@@ -15,11 +15,11 @@
     deadline: null, room: null, active: false, intentionalClose: false,
     reconnectTimer: null, pingTimer: null, rtt: null, status: '', saved: null, graphKey: '',
   };
-  const ALL_PLAYERS = ['red', 'blue', 'green', 'gold', 'brown', 'purple', 'cyan', 'pink', 'orange', 'lime', 'teal', 'indigo', 'maroon', 'slate', 'sky', 'olive'];
-  const MODE_COUNT = { pve2: 2, eve2: 2, pvp3: 3, pve3: 3, 'pvp3-2h': 3, eve3: 3, pve4: 4, eve4: 4, pve5: 5, eve5: 5, pve6: 6, eve6: 6, pve7: 7, eve7: 7, pve8: 8, eve8: 8, pve9: 9, eve9: 9, pve10: 10, eve10: 10, pve11: 11, eve11: 11, pve12: 12, eve12: 12, pve13: 13, eve13: 13, pve14: 14, eve14: 14, pve15: 15, eve15: 15, pve16: 16, eve16: 16 };
+  const ALL_PLAYERS = ['red', 'blue', 'green', 'gold', 'brown', 'purple', 'cyan', 'pink', 'orange', 'lime', 'teal', 'indigo', 'maroon', 'slate', 'sky', 'olive', 'coral', 'amber', 'magenta', 'violet', 'navy', 'mint', 'rose', 'sand', 'jade', 'cobalt', 'plum', 'aqua', 'bronze', 'salmon', 'lavender', 'emerald', 'charcoal', 'ivory', 'cerulean', 'rust'];
+  const MODE_COUNT = { pve2: 2, eve2: 2, pvp3: 3, pve3: 3, 'pvp3-2h': 3, eve3: 3, pve4: 4, eve4: 4, pve5: 5, eve5: 5, pve6: 6, eve6: 6, pve7: 7, eve7: 7, pve8: 8, eve8: 8, pve9: 9, eve9: 9, pve10: 10, eve10: 10, pve11: 11, eve11: 11, pve12: 12, eve12: 12, pve13: 13, eve13: 13, pve14: 14, eve14: 14, pve15: 15, eve15: 15, pve16: 16, eve16: 16, pve36: 36, eve36: 36 };
   const modePlayers = (mode) => ALL_PLAYERS.slice(0, MODE_COUNT[mode] || 2);
-  const isEveMode = (mode) => mode === 'eve' || /^eve(?:[2-9]|1[0-6])$/.test(mode || '');
-  const isAiMode = (mode) => mode === 'pve-red' || mode === 'pvp3-2h' || /^pve(?:[2-9]|1[0-6])$/.test(mode || '') || isEveMode(mode);
+  const isEveMode = (mode) => mode === 'eve' || /^eve(?:[2-9]|1[0-6]|36)$/.test(mode || '');
+  const isAiMode = (mode) => mode === 'pve-red' || mode === 'pvp3-2h' || /^pve(?:[2-9]|1[0-6]|36)$/.test(mode || '') || isEveMode(mode);
   const isStoryMatch = (mt) => mt === 'story';
   const storyVariantOf = (score) => score === 'a' ? 'a' : 'v1';
   /** 1P VS 2P / 3P / 在线模式：信息全公开 */
@@ -1469,7 +1469,7 @@
       h += `<div class="dip-note">联盟盟主：<b>${onlineLabel(leader)}</b>；成员：${bloc.members.map((m) => onlineLabel(m)).join('、')}（${bloc.members.length}/${cap}）。成员之间不能互相攻击，补给线可借道盟友领土。</div>`;
       if (bloc.call) {
         const c = bloc.call;
-        const when = G.round < c.fromRound ? '下一回合生效' : G.round <= c.throughRound ? '本回合生效' : '已结束';
+        const when = G.round < c.fromRound ? '下一回合生效' : G.round <= c.throughRound ? '生效至第 ' + c.throughRound + ' 回合结束' : '已结束';
         h += `<div class="dip-note">召集令：目标 <b>${RMAP[c.target].short}</b>，${c.mode === 'attack' ? '强攻 +1 攻击' : '协饷 −2 金'}，${when}。</div>`;
       } else {
         h += `<div class="dip-note">盟主每 ${G.rules.blocCallInterval ?? 5} 回合可发 1 次召集令，花费 ${cc.ap} AP + ${cc.gold} 金；在地图上选中敌城后发布。</div>`;
@@ -1997,6 +1997,8 @@
     'eve15': '十五个 AI 自动混战，适合观战或平衡测试。',
     'pve16': '你执红方，对抗其余十五个 AI（第 16 方橄榄 #477502）；敌方防御等级隐藏，需要侦察。',
     'eve16': '十六个 AI 自动混战，适合观战或平衡测试。',
+    'pve36': '你执红方，对抗其余三十五个 AI（第 36 方铁锈 #B45309）；敌方防御等级隐藏，需要侦察。',
+    'eve36': '三十六个 AI 自动混战，适合观战或大规模平衡测试。',
     'eve': '两位 AI 自动对战，双方信息全公开，适合观战或测试。',
   };
   function updateDifficultyHint() {
@@ -2316,16 +2318,14 @@
     return (f && f.name) || PN[p];
   }
   function onlineLogText(text) {
-    if (online.active) {
-      const names = { 红方: onlineNick('red'), 蓝方: onlineNick('blue'), 绿方: onlineNick('green'), 黄方: onlineNick('gold'), 棕方: onlineNick('brown'), 紫方: onlineNick('purple'), 青方: onlineNick('cyan'), 粉方: onlineNick('pink'), 橙方: onlineNick('orange'), 黄绿方: onlineNick('lime'), 深青方: onlineNick('teal'), 靛蓝方: onlineNick('indigo'), 栗红方: onlineNick('maroon'), 钢灰方: onlineNick('slate'), 冰蓝方: onlineNick('sky'), 橄榄方: onlineNick('olive') };
-      return String(text).replace(/红方|蓝方|绿方|黄方|棕方|紫方|青方|粉方|橙方|黄绿方|深青方|靛蓝方|栗红方|钢灰方|冰蓝方|橄榄方/g, (m) => names[m] || m);
-    }
-    const factions = G && G.rules && G.rules.story && G.storyMeta && G.storyMeta.factions;
-    if (!factions || !factions.length) return text;
-    const labels = { red: '红方', blue: '蓝方', green: '绿方', gold: '黄方', brown: '棕方', purple: '紫方', cyan: '青方', pink: '粉方', orange: '橙方', lime: '黄绿方', teal: '深青方', indigo: '靛蓝方', maroon: '栗红方', slate: '钢灰方', sky: '冰蓝方', olive: '橄榄方' };
-    const names = {};
-    for (const f of factions) names[labels[f.color]] = f.name;
-    return String(text).replace(/红方|蓝方|绿方|黄方|棕方|紫方|青方|粉方|橙方|黄绿方|深青方|靛蓝方|栗红方|钢灰方|冰蓝方|橄榄方/g, (m) => names[m] || m);
+    const factors = online.active
+      ? Object.keys(PN).map((c) => [PN[c], onlineNick(c)])
+      : ((G && G.rules && G.rules.story && G.storyMeta && G.storyMeta.factions) || []).map((f) => [PN[f.color], f.name]);
+    if (!factors.length) return text;
+    const names = Object.fromEntries(factors.filter(([label]) => label));
+    const keys = Object.keys(names).sort((a, b) => b.length - a.length);
+    if (!keys.length) return text;
+    return String(text).replace(new RegExp(keys.join('|'), 'g'), (m) => names[m] || m);
   }
   function fillOnlinePresets() {
     const sel = $('#onlinePreset'); if (!sel) return;
@@ -2502,8 +2502,8 @@
     </ul>
     <p>同分依次比较：总积分 → 领土数 → 控制省份数 → 剩余金币。对方失去全部领土也会直接结束。</p>
     <p><b>投降</b>：当前行动方可以发起投降。双人模式由对方确认；多人模式由所有其他玩家投票，接受多于拒绝才通过，平票或拒绝较多则失败。通过后投降方出局，其全部地区恢复中立（设施与工事清空）；最后两方结算时保留双方终局地图色块供查看。双人模式直接结束，多人模式继续。AI 会接受投降请求。</p>
-    <p><b>多方联盟</b>（三人及以上）：建盟消耗 2 AP + 10 金，加入联盟消耗 5 金，盟主邀请额外成员消耗 1 AP。每人只能在一个联盟里；成员互不攻击，补给线可借道盟友领土，但不能把盟友城市当作己方城市建设、扩张或进攻。联盟人数上限为 min(6, max(2, ceil(存活方/2)))。盟主每 5 回合可花 1 AP + 5 金发出召集令，指定一座与成员接壤的敌城，下一完整回合成员进攻时可选强攻 +1 攻击或协饷 −2 金，不能叠加；盟主可免费让位。退出联盟消耗 10 金，攻击盟友会自动退出并扣 10 金。所有存活方同属一个联盟时自动解散。</p>
-    <p><b>称臣</b>（三人及以上）：发起消耗 1 AP；附庸不能入盟/和亲，宗主与附庸不能互攻。附庸城市防御 +1；宗主每回合获得附庸收入的 20%（上限 4 金）；第三方进攻附庸时，宗主在 5 回合内对其进攻 +1，而攻击方必须先解除与宗主的联盟、停战或和亲。宗主最多 min(3, floor(存活方/2)) 个附庸；附庸可支付 10 金叛离（需附庸领土达到宗主 60%，或宗主世祚低于 40）；宗主灭亡或残局只剩宗主与附庸时，附庸自动独立。</p>
+    <p><b>多方联盟</b>（三人及以上）：建盟消耗 2 AP + 10 金，加入联盟消耗 5 金，盟主邀请额外成员消耗 1 AP。每人只能在一个联盟里；成员互不攻击，补给线可借道盟友领土，但不能把盟友城市当作己方城市建设、扩张或进攻。联盟人数上限为 min(6, max(2, ceil(存活方/2)))。盟主每 5 回合可花 1 AP + 5 金发出召集令，指定一座与成员接壤的敌城，发布后立即生效，持续至下一回合结束；盟主和其他成员进攻该城时可选强攻 +1 攻击或协饷 −2 金，不能叠加；盟主可免费让位。退出联盟消耗 10 金，攻击盟友会自动退出并扣 10 金。所有存活方同属一个联盟时自动解散。</p>
+    <p><b>称臣</b>（三人及以上）：发起消耗 1 AP；附庸不能入盟或发起新的和亲，已有第三方条约继续有效，宗主与附庸不能互攻。附庸城市防御 +1；宗主每回合获得附庸收入的 20%（上限 4 金）；第三方进攻附庸时，宗主在 5 回合内对其进攻 +1，而攻击方必须先解除与宗主的联盟、停战或和亲。宗主最多 min(3, floor(存活方/2)) 个附庸；附庸可支付 10 金叛离（需附庸领土达到宗主 60%，或宗主世祚低于 40）；宗主灭亡或残局只剩宗主与附庸时，附庸自动独立。</p>
     <p><b>割地求和</b>：当前行动方消耗 1 AP，割让一座自己的非首都边境城，换取 5 回合停战；同一对势力有 5 回合冷却；期间不能互攻。<br><b>和亲</b>：提出方消耗 1 AP + 5 金，不要求接壤，8 回合互不侵犯，双方每回合各 +2 金并共享 1 种战略资源；每方同时只能有一段和亲，同一对势力只能和亲一次。联盟成员可与联盟外对象和亲，但不能和同一联盟成员和亲；后来进同一联盟时和亲自动结束。标准模式可花 10 金破约，剧情模式破约 −5 世祚。</p>
     <h3>剧情模式（世祚）专用规则</h3>
     <p><b>目标与结束</b>：每个阵营开局世祚 100；世祚归零立即出局，领土恢复中立（最后两方结算时保留终局色块供查看）。仅剩一方时为胜者；回合耗尽时按剩余世祚、总分、领土顺序排名。未列地块保持中立，可在完整地图上操作，但未列地块本身不直接产生世祚扣减。</p>
@@ -2530,7 +2530,7 @@
       <li><b>焦土</b>：非首都城市反复易手达到 3 次，进入 5 回合临时不可用；期间不产金币、不计核心，期满归还最后占领方；若最后占领方已出局则恢复中立。</li>
       <li>易手即扣规则下，汉中、襄阳、合肥、荆州开局预设 1 级工事。</li>
     </ul>
-    <p><b>AI 与剧本</b>：剧情 AI 按世祚差判断局势，优先首都、原属城市和重镇，更重视己方首都与原属城市防守；联盟 AI 按世祚与领土综合判断领先者。现有剧本：-280（战国七雄）、262（三国）、327（东晋前赵后赵）、383（东晋前秦·淝水战前）、384/6（东晋前秦·西域峰值，后燕暂驻荥阳）、386/12（十方并立）、395/12（后秦后燕并立）、409（东晋北魏十方并立）、449（宋魏对峙）、572（陈齐周时期）、639/12（唐讨高昌前夕）、669（唐高宗疆域高峰）、943（五代十国）、1111（辽北宋时期）、1208（金南宋时期）、2026（台海剧本）。</p>
+    <p><b>AI 与剧本</b>：剧情 AI 按世祚差判断局势，优先首都、原属城市和重镇，更重视己方首都与原属城市防守；联盟 AI 按世祚与领土综合判断领先者。现有剧本：-280（战国七雄）、262（三国）、327（东晋前赵后赵）、383（东晋前秦·淝水战前）、384/6（东晋前秦·西域峰值，后燕暂驻荥阳）、386/12（十方并立）、395/12（后秦后燕并立）、409（东晋北魏十方并立）、449（宋魏对峙）、572（陈齐周时期）、639/12（唐讨高昌前夕）、669（唐高宗疆域高峰）、943（五代十国）、1111（辽北宋时期）、1208（金南宋时期）、1920/7（直皖战争前，36色全国剧本）、2026（台海剧本）。</p>
 
     <h3>2. 开局</h3>
     <ul>

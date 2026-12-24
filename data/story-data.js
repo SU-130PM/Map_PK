@@ -36,6 +36,11 @@
   const tuboCore = ['拉萨', '山南', '日喀则', '林芝', '那曲', '昌都'];
   const qinghaiPastures = ['海南州', '海北', '海西', '黄南', '果洛', '玉树'];
   const liaodong = ['沈阳', '大连', '鞍山', '抚顺', '本溪', '丹东', '营口', '辽阳', '盘锦', '铁岭', '辽源', '通化', '白山'];
+  // 1920/7 全图按现代省级单位成组取用；个别城市再按史实拆出。
+  const provRegions = (prov, ...exclude) => {
+    const source = (root.GAME_DATA && root.GAME_DATA.regions) || [];
+    return source.filter((r) => r.prov === prov && !exclude.includes(r.short)).map((r) => r.short);
+  };
   const scenarios = [
     {
       id: '262',
@@ -3103,6 +3108,71 @@
       ],
       supplyLinks: [['阿勒泰', '锡林郭勒盟'], ['锡林郭勒盟', '呼伦贝尔'], ['包头', '锡林郭勒盟']],
       turnOrder: ['red', 'cyan', 'blue', 'gold', 'green', 'purple', 'brown'],
+      roundLimit: 0
+    },
+    {
+      id: '1920/7',
+      name: '1920/7',
+      title: '1920/7 直皖战争前',
+      description: '1920年7月14日直皖战争爆发前夜。直系曹锟、吴佩孚据直隶、河南、湖北、江苏、江西及绥远；奉系张作霖据东三省、热河并已入关；皖系段祺瑞控制北京政府，皖军与西北边防军徐树铮对峙；旧桂系陆荣廷据广东、广西；粤军陈炯明据闽南；川军、滇军、黔军、靖国军、陕军及甘肃八镇并立。36色全图有游戏化处理：国民党在1920年7月无独立辖地，暂以孙中山驻上海作为政治据点；甘肃八镇、川军各军、黔军刘显世与王文华、四川各军分别单列，但内部仍有更细派系，不代表完全统一。台湾、香港、澳门保持中立。',
+      factions: [
+        { color: 'red', name: '直系', capital: '保定', regions: [
+          ...provRegions('河北省', '唐山', '秦皇岛', '廊坊', '张家口', '承德'),
+          ...provRegions('河南省'), ...provRegions('湖北省'), ...provRegions('江苏省'), ...provRegions('江西省'),
+          ...provRegions('内蒙古自治区', '乌兰察布', '锡林郭勒盟', '赤峰', '通辽', '兴安盟', '呼伦贝尔', '阿拉善盟'),
+        ] },
+        { color: 'blue', name: '奉系', capital: '沈阳', regions: [
+          ...provRegions('辽宁省'), ...provRegions('吉林省'), ...provRegions('黑龙江省'),
+          ...provRegions('河北省', '保定', '石家庄', '沧州', '衡水', '邢台', '邯郸', '张家口', '承德'),
+          ...provRegions('天津市'),
+          ...provRegions('内蒙古自治区', '呼和浩特', '包头', '乌海', '鄂尔多斯', '巴彦淖尔', '乌兰察布', '锡林郭勒盟', '阿拉善盟'),
+          '承德',
+        ] },
+        { color: 'purple', name: '皖系', capital: '北京', regions: [
+          ...provRegions('北京市'), ...provRegions('安徽省'), ...provRegions('山东省'),
+          ...provRegions('福建省', '厦门', '漳州', '泉州'),
+        ] },
+        { color: 'gold', name: '西北边防军', capital: '张家口', regions: ['张家口', '乌兰察布', '锡林郭勒盟'] },
+        { color: 'green', name: '旧桂系', capital: '南宁', regions: [
+          ...provRegions('广东省'), ...provRegions('广西壮族自治区'), ...provRegions('海南省'),
+        ] },
+        { color: 'cyan', name: '粤军', capital: '漳州', regions: ['厦门', '漳州', '泉州'] },
+        { color: 'lime', name: '晋系', capital: '太原', regions: provRegions('山西省') },
+        { color: 'orange', name: '湘军', capital: '长沙', regions: provRegions('湖南省') },
+        { color: 'pink', name: '浙军', capital: '杭州', regions: provRegions('浙江省') },
+        { color: 'brown', name: '陕军', capital: '西安', regions: ['西安', '宝鸡', '安康'] },
+        { color: 'teal', name: '陕西靖国军', capital: '咸阳', regions: ['咸阳', '铜川', '渭南', '延安', '榆林', '商洛'] },
+        { color: 'indigo', name: '驻川滇军', capital: '泸州', regions: ['自贡', '泸州', '宜宾'] },
+        { color: 'maroon', name: '川军第一军', capital: '绵阳', regions: ['绵阳', '广元', '巴中', '南充', '达州'] },
+        { color: 'slate', name: '川军第二军', capital: '重庆', regions: ['重庆', '遂宁', '广安'] },
+        { color: 'sky', name: '川军第三军', capital: '雅安', regions: ['攀枝花', '雅安', '凉山'] },
+        { color: 'olive', name: '刘存厚部', capital: '汉中', regions: ['汉中'] },
+        { color: 'coral', name: '滇系', capital: '昆明', regions: provRegions('云南省') },
+        { color: 'amber', name: '黔军（刘显世）', capital: '贵阳', regions: ['贵阳', '六盘水', '遵义', '安顺', '毕节'] },
+        { color: 'magenta', name: '黔军（王文华）', capital: '铜仁', regions: ['铜仁', '黔西南', '黔东南', '黔南'] },
+        { color: 'violet', name: '甘肃督军（张广建）', capital: '兰州', regions: ['兰州', '白银', '定西'] },
+        { color: 'navy', name: '宁夏护军使（马福祥）', capital: '银川', regions: [...provRegions('宁夏回族自治区'), '阿拉善盟'] },
+        { color: 'mint', name: '甘边宁海镇守使（马麒）', capital: '西宁', regions: provRegions('青海省') },
+        { color: 'rose', name: '凉州镇守使（马廷勷）', capital: '武威', regions: ['武威', '金昌'] },
+        { color: 'sand', name: '甘州镇守使（马璘）', capital: '张掖', regions: ['张掖'] },
+        { color: 'jade', name: '陇东镇守使（陆洪涛）', capital: '平凉', regions: ['平凉', '庆阳'] },
+        { color: 'cobalt', name: '陇南镇守使（孔繁锦）', capital: '天水', regions: ['天水', '陇南'] },
+        { color: 'plum', name: '河州镇守使（裴建准）', capital: '临夏', regions: ['临夏', '甘南'] },
+        { color: 'aqua', name: '肃州镇守使（吴桐仁）', capital: '酒泉', regions: ['酒泉', '嘉峪关'] },
+        { color: 'bronze', name: '新疆督军（杨增新）', capital: '乌鲁木齐', regions: provRegions('新疆维吾尔自治区', '哈密', '喀什', '克州', '图木舒克') },
+        { color: 'salmon', name: '哈密回王（沙木胡索特）', capital: '哈密', regions: ['哈密'] },
+        { color: 'lavender', name: '西藏地方政府', capital: '拉萨', regions: provRegions('西藏自治区') },
+        { color: 'emerald', name: '川边镇守使（陈遐龄）', capital: '甘孜', regions: ['甘孜', '阿坝'] },
+        { color: 'charcoal', name: '喀什提督（马福兴）', capital: '喀什', regions: ['喀什', '克州', '图木舒克'] },
+        { color: 'ivory', name: '国民党（孙中山）', capital: '上海', regions: ['上海'] },
+        { color: 'cerulean', name: '川军吕超部', capital: '成都', regions: ['成都', '德阳', '眉山', '乐山'] },
+        { color: 'rust', name: '川军杨森部', capital: '内江', regions: ['内江', '资阳'] },
+      ],
+      frontForts: ['北京', '保定', '廊坊', '天津', '张家口'],
+      // 徐州—郑州为陇海铁路，包头—保定维持绥远与直隶核心的联系；
+      // 北京—济南、福州—合肥为皖系北京、山东、安徽、福建之间提供剧本层联络补给。
+      supplyLinks: [['徐州', '郑州'], ['包头', '保定'], ['北京', '济南'], ['福州', '合肥']],
+      turnOrder: ['red', 'blue', 'purple', 'gold', 'green', 'cyan', 'lime', 'orange', 'pink', 'brown', 'teal', 'indigo', 'maroon', 'slate', 'sky', 'olive', 'coral', 'amber', 'magenta', 'violet', 'navy', 'mint', 'rose', 'sand', 'jade', 'cobalt', 'plum', 'aqua', 'bronze', 'salmon', 'lavender', 'emerald', 'charcoal', 'ivory', 'cerulean', 'rust'],
       roundLimit: 0
     },
     {
