@@ -152,10 +152,18 @@ function game(players = ['red', 'blue', 'green']) {
   const s = game(['red', 'blue', 'green']);
   s.blocs = [{ id: 'b1', leader: 'red', members: ['red', 'blue'], foundedRound: s.round, lastCallRound: null, call: null }];
   s.players.red.gold = 50; s.players.red.ap = 5;
+  const frontier = g.land[s.players.red.capital].find(id => !s.owner[id]);
+  s.owner[frontier] = 'green';
+  s.players.red.s2 = 10;
+  s.players.green.s2 = 10;
+  s.rules.cityAtkBase = 0;
   const t = AI.diploTarget(s, 'red');
   ok(t && t.type === 'marriage' && t.to === 'green' && t.res, '联盟内的 AI 会尝试与联盟外势力和亲');
   s.current = 'red';
   ok(E.perform(s, 'red', { type: 'marriage', to: t.to, res: t.res }).ok, '联盟内发起对外和亲请求');
+  ok(AI.acceptDiplo(s, 'green'), 'AI 愿意稳定势均力敌的边境');
+  s.grudge = { 'green|red': 6 };
+  ok(!AI.acceptDiplo(s, 'green'), '近期仇恨使 AI 拒绝和亲');
   ok(E.respondDiplo(s, 'green', true).accepted, '对外和亲请求可被接受');
 }
 
@@ -170,7 +178,37 @@ function game(players = ['red', 'blue', 'green']) {
   ok(s.order.join() === 'red,blue' && !E.vassalOf(s, 'red'), '只剩宗主和附庸时附庸自动独立');
 }
 
-// 6. AI 会向强邻称臣，也会接受合理请求
+// 6. 称臣保留第三方条约，条约对象本人仍不能成为宗主。
+for (const type of ['peace', 'marriage']) {
+  const s = game();
+  s.pacts.push({ type, a: 'red', b: 'green', until: s.round + 2, res: 'energy' });
+  ok(!!E.diploRequestInfo(s, 'red', 'vassal', 'green').error, '条约对象当前不能成为宗主');
+  ok(E.perform(s, 'red', { type: 'vassal', to: 'blue' }).ok, '可向第三方称臣');
+  ok(E.respondDiplo(s, 'blue', true).accepted && E.vassalOf(s, 'red') === 'blue', '第三方接受后建立宗藩');
+  ok(!!E.activePact(s, 'red', 'green', type), '原条约继续有效');
+}
+
+// 7. AI 根据优势、割地价值及仇恨决定是否停战。
+{
+  const s = game();
+  const city = g.ids.find(id => {
+    const r = E.info(s, id);
+    return !s.owner[id] && !r.provCap && !r.hub && !r.res && g.land[id].some(n => !s.owner[n]);
+  });
+  const border = g.land[city].find(n => !s.owner[n]);
+  s.owner[city] = 'red';
+  s.owner[border] = 'blue';
+  s.players.blue.s2 = 100;
+  ok(E.perform(s, 'red', { type: 'peace', to: 'blue', id: city }).ok, '对占优 AI 提出低价值割地');
+  ok(!AI.acceptDiplo(s, 'blue'), '占优 AI 拒绝低价值割地');
+  s.players.blue.s2 = 0;
+  s.players.red.s2 = 100;
+  ok(AI.acceptDiplo(s, 'blue'), '局势转弱后 AI 接受同一份提案');
+  s.grudge = { 'blue|red': 12 };
+  ok(!AI.acceptDiplo(s, 'blue'), '近期仇恨可以改变停战决定');
+}
+
+// 8. AI 会向强邻称臣，也会接受合理请求。
 {
   const s = game(['red', 'blue', 'green']);
   s.players.blue.s2 = 100;
@@ -182,6 +220,22 @@ function game(players = ['red', 'blue', 'green']) {
   E.respondDiplo(s, 'blue', true);
   s.vassalOf = { red: 'blue' };
   ok(E.diploRequestInfo(s, 'green', 'vassal', 'blue', null).error === '对方附庸数量已达上限', '三人局宗主最多一个附庸，避免一家独吞后瞬间残局');
+}
+
+// 9. 和亲按实际资源获益排序。
+{
+  const s = game();
+  const supplier = g.ids.find(id => E.info(s, id).res === 'rare');
+  const red = g.ids.find(id => id !== supplier && !E.info(s, id).res && !g.land[supplier].includes(id));
+  const blue = g.ids.find(id => id !== red && id !== supplier && !E.info(s, id).res && !g.land[red].includes(id));
+  for (const id of g.ids) s.owner[id] = null;
+  for (const [p, capital] of Object.entries({ red, blue, green: supplier })) {
+    s.players[p].capital = capital;
+    s.owner[capital] = p;
+  }
+  E.recomputeSupply(s);
+  const offer = AI.diploTarget(s, 'red');
+  ok(offer?.type === 'marriage' && offer.to === 'green' && offer.res === 'rare', 'AI 优先选择能提供稀土的对象');
 }
 
 console.log('Diplomacy unit tests passed: ' + passed);

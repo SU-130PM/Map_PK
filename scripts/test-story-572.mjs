@@ -59,5 +59,5 @@ for (const p of ['red', 'purple']) {
   ok(E.chooseCapital(s, p, pickId).ok, `${p} 开局自选首都`);
   ok(g.ids.filter((id) => s.owner[id] === p).every((id) => s.supplied[id]), `${p} 选都后全境补给`);
 }
-ok(globalThis.window.STORY_DATA.scenarios.map((x) => x.id).join(',') === '-280,262,327,383,384/6,386/12,395/12,409,449,572,639/12,669,943,1111,1208,1920/7,2026', '剧本下拉顺序按数字递增');
+ok(globalThis.window.STORY_DATA.scenarios.map((x) => x.id).join(',') === '-280,262,327,383,384/6,386/12,395/12,409,449,572,639/12,669,943,1111,1208,1920/7,1926/7,1937/7,2026', '剧本下拉顺序按数字递增');
 console.log('Story 572 unit tests passed: ' + passed);

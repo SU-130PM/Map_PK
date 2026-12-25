@@ -103,6 +103,10 @@ function makeBorder(s, a, b) {
   a.attackedRound[target] = 0;
   const atk = E.perform(a, 'red', { type: 'attack', id: target });
   ok(atk.ok && !E.isAllied(a, 'red', 'blue'), '攻击盟友先自动退出联盟');
+  ok(E.grievance(a, 'blue', 'red') === 8 && E.grievance(a, 'red', 'blue') === 0, '背盟加攻占产生单向仇恨');
+  const copy = E.clone(a);
+  E.settle(copy);
+  ok(E.grievance(copy, 'blue', 'red') === 7 && E.grievance(a, 'blue', 'red') === 8, '仇恨每轮衰减，模拟结算独立');
 }
 
 // 4. 剩余存活方全部同属一个联盟：自动解散
@@ -118,7 +122,7 @@ function makeBorder(s, a, b) {
   ok(!E.requestAlliance(s, 'red', 'blue').ok, '只剩两方时不能重新结盟');
 }
 
-// 5. 召集令：消耗 1AP+5 金，下一完整回合生效，冷却 5 回合，强攻 +1 / 协饷 −2 金
+// 5. 召集令在发布轮和下一轮生效，强攻 +1 或协饷 −2 金。
 {
   const s = game();
   makeBloc(s, 'red', ['red', 'blue', 'green']);
@@ -130,12 +134,13 @@ function makeBorder(s, a, b) {
   const r = E.perform(s, 'red', { type: 'blocCall', id: target, mode: 'attack' });
   ok(r.ok && s.players.red.ap === 4 && s.players.red.gold === 25, '召集令消耗 1AP+5 金');
   ok(s.blocs[0].lastCallRound === 1 && s.blocs[0].call.target === target, '记录召集令与冷却起始回合');
-  ok(!E.activeBlocCall(s, 'red', target), '召集令不在发布回合生效');
+  ok(E.attackPower(s, 'red', target).callAtk === 1, '盟主发布后立即获得强攻加成');
+  ok(E.attackPower(s, 'blue', target).callAtk === 1, '本轮盟友也有强攻加成');
   s.round = 2;
   ok(E.activeBlocCall(s, 'red', target)?.mode === 'attack', '下一回合召集令生效');
   ok(E.attackPower(s, 'red', target).callAtk === 1, '强攻召集令 +1 攻击');
   s.round = 3;
-  ok(!E.activeBlocCall(s, 'red', target), '召集令只持续一个完整回合');
+  ok(!E.activeBlocCall(s, 'red', target), '召集令在第二轮结束后失效');
   ok(E.check(s, 'red', { type: 'blocCall', id: target, mode: 'gold' }) === '召集令冷却中', '五回合内不能再次召集');
   s.round = 6;
   s.players.red.ap = 5; s.players.red.gold = 30;

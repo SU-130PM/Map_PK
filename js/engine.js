@@ -410,6 +410,14 @@
   function alliancePlayerCount(s) {
     return s.order.filter((p) => s.players[p] && !s.players[p].out).length;
   }
+  function isBlocExternal(s, b, o) {
+    if (!b || b.members.includes(o)) return false;
+    const suz = vassalOf(s, o);
+    return !(suz && b.members.includes(suz));
+  }
+  function hasBlocExternal(s, b) {
+    return s.order.some((o) => s.players[o] && !s.players[o].out && isBlocExternal(s, b, o));
+  }
   function enforceAllianceEligibility(s) {
     const blocs = ensureBlocs(s);
     let changed = false;
@@ -431,7 +439,7 @@
     }
     const alive = s.order.filter((p) => s.players[p] && !s.players[p].out);
     enforceMarriageEligibility(s);
-    const allSame = alive.length >= 2 && blocs.some((b) => alive.every((p) => b.members.includes(p)));
+    const allSame = alive.length >= 2 && blocs.some((b) => alive.every((p) => !isBlocExternal(s, b, p)));
     if (allSame) {
       blocs.length = 0;
       if (s.allianceOffer) s.allianceOffer = null;
@@ -446,7 +454,7 @@
     }
     if (changed) {
       bumpVer(s);
-      addLog(s, allSame ? '残局：所有存活方同属一个联盟，联盟自动解散。' : '联盟成员不足，联盟自动解散。');
+      addLog(s, allSame ? '残局：所有存活方同属一个阵营（含附庸），联盟自动解散。' : '联盟成员不足，联盟自动解散。');
     }
     enforceVassalEligibility(s);
     enforceMarriageEligibility(s);
@@ -529,12 +537,20 @@
       const f = scenario.factions.find((x) => x.color === c);
       return { color: f.color, name: f.name };
     });
+    const blocs = [];
+    for (const b of (scenario.blocs || [])) {
+      const members = (b.members || []).filter((c) => turnOrder.includes(c));
+      if (members.length < 2) continue;
+      const leader = members.includes(b.leader) ? b.leader : members[0];
+      blocs.push({ leader, members, locked: !!b.locked });
+    }
     return {
       id: scenario.id, name: scenario.name || scenario.id, title: scenario.title || scenario.name || scenario.id,
       description: scenario.description || '', colors, owners, capitals, conflicts, missing, noCapitalFactions,
       factions: orderedFactions,
       frontForts,
       supplyLinks,
+      blocs,
       roundLimit: scenario.roundLimit || 0,
     };
   }
@@ -584,6 +600,15 @@
     if (s.rules.storyVariant === 'a') {
       for (const id of (story.frontForts || [])) {
         if (s.g.idSet.has(id) && s.owner[id]) s.level[id] = Math.max(s.level[id], 1);
+      }
+    }
+    if (Array.isArray(story.blocs) && story.blocs.length) {
+      s.blocs = []; s.blocSeq = 0;
+      for (const b of story.blocs) {
+        const members = (b.members || []).filter((p, i, a) => activeSet.has(p) && a.indexOf(p) === i);
+        if (members.length < 2) continue;
+        const leader = members.includes(b.leader) ? b.leader : members[0];
+        s.blocs.push({ id: 'b' + (++s.blocSeq), leader, members, foundedRound: 1, lastCallRound: null, call: null, locked: !!b.locked });
       }
     }
     s.pickIdx = s.order.length;
@@ -1469,7 +1494,9 @@
       return null;
     }
     if (a.type === 'breakAlliance') {
-      if (!findBloc(s, p)) return '当前没有盟友';
+      const b = findBloc(s, p);
+      if (!b) return '当前没有盟友';
+      if (b.locked && hasBlocExternal(s, b)) return '盟外仍有敌对势力，联盟锁定暂不能退出';
       if (pl.gold < c.gold) return `金币不足（需要 ${c.gold} 金币）`;
       return null;
     }
@@ -1521,7 +1548,11 @@
           if (s.rules.story && s.storyFreshCapture && s.g.nb[id].some((n) => s.owner[n] === p && s.supplied[n] && s.storyFreshCapture[n] === s.round)) return '新占领的城市本回合不能作为进攻跳板';
           return '需要与一个“补给正常”的己方地区接壤';
         }
-        if (isAllied(s, p, s.owner[id]) && pl.gold < c.gold + betrayalCost(s)) return `背盟并进攻需要 ${betrayalCost(s)} 金币`;
+        if (isAllied(s, p, s.owner[id])) {
+          const b = findBloc(s, p);
+          if (b && b.locked && hasBlocExternal(s, b)) return '盟外仍有敌对势力，不能进攻锁定联盟的盟友';
+          if (pl.gold < c.gold + betrayalCost(s)) return `背盟并进攻需要 ${betrayalCost(s)} 金币`;
+        }
         return null;
       case 'build':
         if (s.owner[id] !== p) return '只能建设己方地区';
@@ -2699,6 +2730,7 @@
   function breakAlliance(s, p, attacking = false) {
     const b = findBloc(s, p);
     if (!b) return { ok: false, msg: '当前没有盟友' };
+    if (b.locked && s.order.some((o) => !b.members.includes(o))) return { ok: false, msg: '盟外仍有敌对势力，联盟锁定暂不能退出' };
     if (s.current !== p) return { ok: false, msg: '只能在自己的行动阶段退出联盟' };
     const c = betrayalCost(s);
     if (s.players[p].gold < c) return { ok: false, msg: `退出联盟需要 ${c} 金币` };
@@ -2902,7 +2934,7 @@
     costOf, canRally, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, marketAccess, isMarketNode, isMarketHubNode, industryLootReady, resourceInfo, resourceEffects, rareRevealAt, rarePierceFor, marketLinkInfo, railSupport, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, endPhaseGain, recomputeSupply, isPersistentIsolation, isolationRounds, supplyInfo, railExpandSource, railExpandSave, settle,
     requestSurrender, cancelSurrender, voteSurrender,
-    isAllied, requestAlliance, respondAlliance, cancelAlliance, breakAlliance, issueBlocCall, transferBlocLeader, findBloc, blocCap, blocCallCost, activeBlocCall, allianceRequestInfo, allianceJoinCost, ensureBlocs,
+    isAllied, requestAlliance, respondAlliance, cancelAlliance, breakAlliance, issueBlocCall, transferBlocLeader, findBloc, blocCap, blocCallCost, activeBlocCall, allianceRequestInfo, allianceJoinCost, ensureBlocs, hasBlocExternal,
     vassalOf, vassalCap, activePact, sharesLandBorder, diploRequestInfo, requestDiplo, respondDiplo, cancelDiplo, breakVassal, breakMarriage, enforceAllianceEligibility,
     storyDistance, storyKeyValue, storyFlipFactor, storyApBonus, storyRanking, storySettle, storyDominanceLoss, isStoryScorched, isStoryDynamicCoreOf,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,

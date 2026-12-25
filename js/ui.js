@@ -528,14 +528,17 @@
       ['泉州', '台中', [[845, 671]]],
       ['高雄', '澎湖', [[865, 701]]],
       ['厦门', '澎湖', [[836, 687]]],
+      ['大连', '基隆', [[868, 344], [886, 384], [902, 466], [906, 540], [898, 608]]],
     ];
     const seaRouteMap = new Map();
     for (const [s1, s2, wps] of SEA_ROUTES) {
       seaRouteMap.set(s1 + '|' + s2, wps);
       seaRouteMap.set(s2 + '|' + s1, wps.slice().reverse());
     }
+    const drawnSea = new Set();
     for (const [a, b] of graph.seaPairs) {
       if (RMAP[a].kind === 'sansha' || RMAP[b].kind === 'sansha') continue;
+      drawnSea.add(a < b ? a + '|' + b : b + '|' + a);
       const ra = RMAP[a], rb = RMAP[b];
       const wps = seaRouteMap.get(ra.short + '|' + rb.short);
       const pts = wps ? [[ra.lx, ra.ly], ...wps, [rb.lx, rb.ly]] : [[ra.lx, ra.ly], [rb.lx, rb.ly]];
@@ -543,6 +546,24 @@
       pEl.setAttribute('d', smoothSeaPath(pts));
       pEl.setAttribute('class', 'sea-arc');
       sl.appendChild(pEl);
+    }
+    // 剧情剧本专属补给线（例如 1937/7 的 大连—基隆）
+    if (G && G.rules && G.rules.story && G.storySupplyExtra) {
+      for (const a of Object.keys(G.storySupplyExtra)) {
+        const ra = RMAP[a]; if (!ra) continue;
+        for (const b of G.storySupplyExtra[a]) {
+          const rb = RMAP[b]; if (!rb) continue;
+          const k = a < b ? a + '|' + b : b + '|' + a;
+          if (drawnSea.has(k)) continue;
+          drawnSea.add(k);
+          const wps = seaRouteMap.get(ra.short + '|' + rb.short);
+          const pts = wps ? [[ra.lx, ra.ly], ...wps, [rb.lx, rb.ly]] : [[ra.lx, ra.ly], [rb.lx, rb.ly]];
+          const pEl = document.createElementNS(NS, 'path');
+          pEl.setAttribute('d', smoothSeaPath(pts));
+          pEl.setAttribute('class', 'sea-arc');
+          sl.appendChild(pEl);
+        }
+      }
     }
     // V2.9/V3.0 枢纽港沿海主航道（沿中国真实外海主航道顺序串接，不穿陆地、不画大圆弧）
     const COASTAL_LANE = [
@@ -690,7 +711,9 @@
         if (G.round < call.fromRound) callText = `召集令下一回合：${RMAP[call.target].short}`;
         else if (G.round <= call.throughRound) callText = `召集令：${RMAP[call.target].short}${call.mode === 'attack' ? '（强攻 +1）' : '（协饷 −2 金）'}`;
       }
-      h += `<div class="ally-row"><span style="color:var(--gold)">★</span><i class="ally-dot ${b.leader}"></i><span>${onlineLabel(b.leader)}</span><span class="ally-status">${b.members.length}/${E.blocCap(G)}</span></div>`;
+      const bcap = E.blocCap(G);
+      const btxt = b.locked ? `${b.members.length}方` : (b.members.length > bcap ? `${b.members.length}方（上限${bcap}）` : `${b.members.length}/${bcap}`);
+      h += `<div class="ally-row"><span style="color:var(--gold)">★</span><i class="ally-dot ${b.leader}"></i><span>${onlineLabel(b.leader)}</span><span class="ally-status">${btxt}</span></div>`;
       if (callText) h += `<div class="ally-row ally-call"><span></span><span class="ally-status">${callText}</span></div>`;
       for (const m of b.members) {
         if (m === b.leader) continue;
@@ -2082,7 +2105,7 @@
       rules.storyVariant = storyVariantOf($('#optStoryScore').value);
       rules.rounds = cfg.rounds > 0 ? cfg.rounds : 9999;
       rules.storyRoundLimit = cfg.rounds > 0 ? cfg.rounds : 0;
-      G = E.newStoryGame(graph, { rules, players, first, story: { id: sc.id, name: sc.name, title: sc.title, owners: sc.owners, capitals: sc.capitals, factions: sc.factions, noCapitalFactions: sc.noCapitalFactions, frontForts: sc.frontForts, supplyLinks: sc.supplyLinks } });
+      G = E.newStoryGame(graph, { rules, players, first, story: { id: sc.id, name: sc.name, title: sc.title, owners: sc.owners, capitals: sc.capitals, factions: sc.factions, noCapitalFactions: sc.noCapitalFactions, frontForts: sc.frontForts, supplyLinks: sc.supplyLinks, blocs: sc.blocs } });
       cfg.aiOnly = aiOnly; cfg.playerSide = side; cfg.first = first; cfg.storyId = sc.id; cfg.storyVariant = rules.storyVariant;
       sel = null;
       $('#setup').classList.add('hidden'); $('#gameover').classList.add('hidden');
@@ -2530,7 +2553,7 @@
       <li><b>焦土</b>：非首都城市反复易手达到 3 次，进入 5 回合临时不可用；期间不产金币、不计核心，期满归还最后占领方；若最后占领方已出局则恢复中立。</li>
       <li>易手即扣规则下，汉中、襄阳、合肥、荆州开局预设 1 级工事。</li>
     </ul>
-    <p><b>AI 与剧本</b>：剧情 AI 按世祚差判断局势，优先首都、原属城市和重镇，更重视己方首都与原属城市防守；联盟 AI 按世祚与领土综合判断领先者。现有剧本：-280（战国七雄）、262（三国）、327（东晋前赵后赵）、383（东晋前秦·淝水战前）、384/6（东晋前秦·西域峰值，后燕暂驻荥阳）、386/12（十方并立）、395/12（后秦后燕并立）、409（东晋北魏十方并立）、449（宋魏对峙）、572（陈齐周时期）、639/12（唐讨高昌前夕）、669（唐高宗疆域高峰）、943（五代十国）、1111（辽北宋时期）、1208（金南宋时期）、1920/7（直皖战争前，36色全国剧本）、2026（台海剧本）。</p>
+    <p><b>AI 与剧本</b>：剧情 AI 按世祚差判断局势，优先首都、原属城市和重镇，更重视己方首都与原属城市防守；联盟 AI 按世祚与领土综合判断领先者。现有剧本：-280（战国七雄）、262（三国）、327（东晋前赵后赵）、383（东晋前秦·淝水战前）、384/6（东晋前秦·西域峰值，后燕暂驻荥阳）、386/12（十方并立）、395/12（后秦后燕并立）、409（东晋北魏十方并立）、449（宋魏对峙）、572（陈齐周时期）、639/12（唐讨高昌前夕）、669（唐高宗疆域高峰）、943（五代十国）、1111（辽北宋时期）、1208（金南宋时期）、1920/7（直皖战争前，36色全国剧本）、1926/7（北伐誓师前，23方）、1937/7（七七事变前，16方）、2026（台海剧本）。</p>
 
     <h3>2. 开局</h3>
     <ul>

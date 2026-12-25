@@ -373,7 +373,10 @@
     if (call) out.push({ a: call, cost: Math.max(0.5, (E.blocCallCost ? E.blocCallCost(s).ap : 1)), v: 0.8 });
     // 外交：联盟后的主动退出选项（攻击盟友也会自动退出）
     if (E.isAllied(s, p) && s.players[p].gold >= (s.rules.betrayalCost ?? 10)) {
-      out.push({ a: { type: 'breakAlliance' }, cost: 0.6, v: 0.1 });
+      const b = E.findBloc(s, p);
+      if (!b || !b.locked || !E.hasBlocExternal(s, b)) {
+        out.push({ a: { type: 'breakAlliance' }, cost: 0.6, v: 0.1 });
+      }
     }
     return out;
   }
@@ -735,6 +738,7 @@
   /** AI 是否接受入盟/称臣/割地/和亲请求。 */
   function acceptAlliance(s, p, from) {
     if (!s.players[p] || !s.players[from] || p === from || s.order.length < 3) return false;
+    if (E.grievance(s, p, from) >= 4) return false;
     const offer = s.allianceOffer;
     const role = offer && offer.to === p ? (offer.role || 'found') : 'found';
     const mine = E.findBloc(s, p), theirs = E.findBloc(s, from);
@@ -770,21 +774,61 @@
       if (count >= E.vassalCap(s)) return false;
       return diploPower(s, p) >= diploPower(s, offer.by);
     }
-    if (offer.kind === 'peace') return true;
-    if (offer.kind === 'marriage') {
-      return diploPower(s, offer.by) <= Math.max(...s.order.filter((o) => o !== p).map((o) => diploPower(s, o)));
-    }
+    if (offer.kind === 'peace') return wantsPeace(s, p, offer.by, offer.city);
+    if (offer.kind === 'marriage') return marriageValue(s, p, offer.by, offer.res || 'energy') >= 2;
     return false;
   }
 
-  function chooseMarriageResource(s, p, to) {
-    if (!s.rules.resources || !s.rules.city) return 'energy';
-    const mine = E.resourceInfo(s, p), theirs = E.resourceInfo(s, to);
-    const order = ['rare', 'energy', 'steel', 'grain'];
-    for (const r of order) if (theirs[r] > 0 && mine[r] === 0) return r;
-    for (const r of order) if (theirs[r] > 0) return r;
-    for (const r of order) if (mine[r] > 0) return r;
-    return 'energy';
+  function otherFrontThreat(s, p, excluded) {
+    return s.order.reduce((max, o) => {
+      if (o === p || o === excluded || E.isAllied(s, p, o) || E.activePact(s, p, o) || !sharesBorder(s, p, o)) return max;
+      if (E.vassalOf(s, p) === o || E.vassalOf(s, o) === p) return max;
+      return Math.max(max, diploPower(s, o));
+    }, 0);
+  }
+
+  function capitalInReach(s, p, to) {
+    const id = s.players[to].capital;
+    if (!id || s.owner[id] !== to || !E.hasAttackSource(s, id, p)) return false;
+    const attack = { type: 'attack', id };
+    return s.players[p].gold >= E.costOf(s, p, attack).gold && E.preview(s, p, id).win;
+  }
+
+  function cessionValue(s, city) {
+    const r = E.info(s, city);
+    return 1 + Number(!!r.provCap) + Number(!!r.hub) + Number(!!r.res);
+  }
+
+  function wantsPeace(s, p, from, city) {
+    if (!city || s.owner[city] !== from) return false;
+    const mine = Math.max(1, diploPower(s, p));
+    const theirs = Math.max(1, diploPower(s, from));
+    const thirdFront = otherFrontThreat(s, p, from);
+    const value = cessionValue(s, city);
+    if (capitalInReach(s, p, from) && thirdFront < mine && value < 4) return false;
+    if (mine >= theirs * 2 && thirdFront < mine && value < 3) return false;
+    const pressure = Math.min(3, thirdFront / mine * 2 + Math.max(0, theirs / mine - 1));
+    return value + pressure >= 2 + E.grievance(s, p, from) * 0.4;
+  }
+
+  function marriageValue(s, p, to, resource) {
+    const mine = Math.max(1, diploPower(s, p));
+    const theirs = Math.max(1, diploPower(s, to));
+    const grudge = E.grievance(s, p, to);
+    const border = sharesBorder(s, p, to);
+    if (grudge >= 5 || capitalInReach(s, p, to)) return -Infinity;
+    let value = (s.rules.marriageIncome ?? 2) * 0.5;
+    if (border) {
+      value += Math.min(3, theirs / mine * 2);
+      if (mine >= theirs * 1.6 && otherFrontThreat(s, p, to) < mine) value -= 3;
+    }
+    if (s.rules.marriageResourceShare) {
+      const stock = E.resourceInfo(s, p)[resource];
+      const partnerStock = E.resourceInfo(s, to)[resource];
+      if (partnerStock > 0) value += stock === 0 ? 3 : stock < 3 ? 1 : 0;
+      else if (stock > 0) value += 1; // 本方供货，对方获益，双方仍获得和亲收入。
+    }
+    return value - grudge * 0.65;
   }
 
   /** AI 主动称臣、和亲或割地；入盟后仍可和联盟外势力和亲。 */
@@ -794,27 +838,41 @@
     if (pl.diploRound === s.round || E.vassalOf(s, p)) return null;
     const others = s.order.filter((o) => o !== p && !E.vassalOf(s, o));
     if (!others.length) return null;
+    const affordable = (kind, to, city, resource) => {
+      const { cost, error } = E.diploRequestInfo(s, p, kind, to, city, resource);
+      return !error && pl.ap >= cost.ap && pl.gold >= cost.gold;
+    };
     const myPower = diploPower(s, p);
-    const strongest = others.slice().sort((a, b) => diploPower(s, b) - diploPower(s, a))[0];
-    if (strongest && myPower < diploPower(s, strongest) * 0.45
-      && !E.diploRequestInfo(s, p, 'vassal', strongest, null).error) {
+    const strongest = others.filter(o => affordable('vassal', o))
+      .sort((a, b) => diploPower(s, b) - diploPower(s, a))[0];
+    if (strongest && myPower < diploPower(s, strongest) * 0.45) {
       return { type: 'vassal', to: strongest };
     }
     if (s.round >= 3) {
+      let best = null, bestValue = -Infinity;
       for (const city of s.g.ids) {
         if (s.owner[city] !== p || s.players[p].capital === city) continue;
-        for (const nb of s.g.land[city]) {
-          const to = s.owner[nb];
-          if (!to || to === p || E.territory(s, p) >= E.territory(s, to) * 0.5) continue;
-          if (!E.diploRequestInfo(s, p, 'peace', to, city).error) return { type: 'peace', to, id: city };
+        for (const to of new Set(s.g.land[city].map(nb => s.owner[nb]))) {
+          if (!to || to === p || myPower >= diploPower(s, to) * 0.7) continue;
+          if (!affordable('peace', to, city) || !wantsPeace(s, to, p, city)) continue;
+          const value = diploPower(s, to) / Math.max(1, myPower) - cessionValue(s, city) - Math.min(4, cutValue(s, p, city));
+          if (value > bestValue) { bestValue = value; best = { type: 'peace', to, id: city }; }
         }
       }
+      if (best) return best;
     }
-    if (pl.gold >= (s.rules.marriageCost ?? 5)) {
-      const target = others.filter((o) => !E.diploRequestInfo(s, p, 'marriage', o, null).error)[0];
-      if (target) return { type: 'marriage', to: target, res: chooseMarriageResource(s, p, target) };
+    let best = null, bestValue = -Infinity;
+    for (const to of others) {
+      if (!affordable('marriage', to)) continue;
+      for (const res of ['rare', 'energy', 'steel', 'grain']) {
+        const value = marriageValue(s, p, to, res);
+        const partner = marriageValue(s, to, p, res);
+        if (value < 2 || partner < 2) continue;
+        const mutual = value + partner * 0.25;
+        if (mutual > bestValue) { bestValue = mutual; best = { type: 'marriage', to, res }; }
+      }
     }
-    return null;
+    return best;
   }
 
   return { pickCapital, relocateCapital, chooseAction, chooseLow, candidates, planTurn, mctsChoose, allianceTarget, acceptAlliance, blocCallTarget, diploTarget, acceptDiplo };
