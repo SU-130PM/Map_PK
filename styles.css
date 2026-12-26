@@ -423,10 +423,28 @@ body.side-resizing{user-select:none;cursor:row-resize}
 
 /* ---- 左上角同盟与世祚面板紧凑化（16 方不遮挡底栏图例） ---- */
 .map-topleft{left:10px;top:10px;bottom:68px;gap:6px;width:154px;max-width:168px}
-.alliance-board{pointer-events:auto;max-height:46%;overflow-y:auto;padding:5px 7px;border-radius:8px;font-size:10.5px;scrollbar-width:thin}
+.alliance-board{pointer-events:auto;max-height:46%;overflow-y:auto;overflow-x:hidden;padding:5px 7px;border-radius:8px;font-size:10.5px;scrollbar-width:thin}
 .alliance-board h5{margin:0 0 2px;font-size:9.5px}
-.alliance-board .ally-row{gap:4px;line-height:1.32}
+.alliance-board .ally-row{gap:3px 4px;line-height:1.32;white-space:normal;flex-wrap:wrap;min-width:0}
+.alliance-board .ally-row > span{min-width:0;overflow-wrap:anywhere}
+.alliance-board .ally-status{font-size:9.5px;color:#cbd6e2}
 .alliance-board .ally-dot{width:6.5px;height:6.5px}
+.alliance-board h5.ally-hd-bloc{color:#93c5fd;font-weight:700}
+.alliance-board h5.ally-hd-vassal{color:#fcd34d;font-weight:700}
+.alliance-board h5.ally-hd-peace{color:#7dd3fc;font-weight:700}
+.alliance-board h5.ally-hd-marriage{color:#f9a8d4;font-weight:700}
+.alliance-board .ally-group{margin-top:3px;padding:3px 5px;border-radius:5px;border-left:2px solid transparent}
+.alliance-board .ally-group.bloc{background:#3b82f61a;border-left-color:#60a5fa;color:#e2ecff}
+.alliance-board .ally-group.vassal{background:#f59e0b1a;border-left-color:#fbbf24;color:#fef3c7}
+.alliance-board .ally-sub{color:#94a3b8;font-size:10px;width:10px;text-align:center;flex:none}
+.alliance-board .ally-pact{margin-top:2px;padding:2px 5px;border-radius:5px;border-left:2px solid transparent}
+.alliance-board .ally-pact.peace{background:#38bdf818;border-left-color:#38bdf8;color:#e0f2fe}
+.alliance-board .ally-pact.marriage{background:#f472b61c;border-left-color:#f472b6;color:#fce7f3}
+.alliance-board .pact-tag{font-size:9px;font-weight:700;padding:0 4px;border-radius:3px;line-height:1.45;flex:none}
+.alliance-board .pact-tag.bloc{background:#3b82f636;color:#93c5fd}
+.alliance-board .pact-tag.vassal{background:#f59e0b36;color:#fcd34d}
+.alliance-board .pact-tag.peace{background:#38bdf833;color:#7dd3fc}
+.alliance-board .pact-tag.marriage{background:#f472b638;color:#f9a8d4}
 #allianceBoard h5:not(:first-child){margin-top:5px}
 #epochBoard{pointer-events:auto;max-height:52%;overflow-y:auto;scrollbar-width:thin}
 #epochBoard .epoch-row{gap:5px;margin-top:3px;font-size:10.5px;line-height:1.25}
@@ -767,3 +785,104 @@ body.side-resizing{user-select:none;cursor:row-resize}
 #epochBoard .epoch-row.rust .edot{background:var(--p-rust)}#epochBoard .epoch-row.rust .epoch-fill{background:var(--p-rust)}
 .win-rust{color:#f2f6fb}
 .online-player.rust .dot{background:var(--p-rust)}
+
+
+/* ---- 多端响应式适配（桌面 / 平板 / 手机） ---- */
+html,body{height:100dvh;height:100%}
+.mobile-only{display:none!important}
+.hud-toggle{pointer-events:auto;align-self:flex-start;padding:4px 9px;font-size:11px;font-weight:600;border-radius:999px;background:#0d1520e8;border:1px solid #4d6a8a88;color:#e2ecff;box-shadow:0 3px 12px #0006;backdrop-filter:blur(4px)}
+
+/* 平板 / 小笔记本（<= 1120px） */
+@media (max-width:1120px){
+  #topbar{gap:10px;padding:0 10px}
+  .brand small{display:none}
+  .brand b{font-size:16px;letter-spacing:2px}
+  .roundbox{font-size:13px;white-space:nowrap}
+  .roundbox b{font-size:16px}
+  .turnbox{padding:2px 10px;font-size:12.5px;white-space:nowrap}
+  .top-actions{gap:5px}
+  .top-actions button{padding:5px 8px;font-size:12px;white-space:nowrap}
+  #side{width:290px;padding:8px;gap:8px}
+  .legend{max-width:calc(100% - 210px);font-size:10.5px;gap:3px 8px;padding:4px 8px}
+  .sansha-inset{width:154px;padding:6px 8px}
+}
+
+/* 手机 / 窄屏（<= 768px）：双行紧凑顶栏 + 地图主视野 + 可收起底部面板 */
+@media (max-width:768px){
+  html,body{height:100dvh;overflow:hidden}
+  body{display:flex;flex-direction:column}
+  .mobile-only{display:inline-flex!important;align-items:center;justify-content:center}
+  #topbar{
+    flex:none;height:auto;min-height:46px;flex-wrap:wrap;gap:6px 8px;
+    padding:6px 10px 6px;
+    padding-top:max(6px,env(safe-area-inset-top));
+  }
+  .brand{gap:6px}
+  .seal{width:26px;height:26px;font-size:15px}
+  .brand b{font-size:14px;letter-spacing:1.5px}
+  .brand small{display:none}
+  .roundbox{font-size:12px}
+  .roundbox b{font-size:14px}
+  .turnbox{padding:2px 9px;font-size:11.5px;max-width:44vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .top-actions{
+    width:100%;margin-left:0;gap:5px;
+    overflow-x:auto;scrollbar-width:none;padding-bottom:1px;
+    -webkit-overflow-scrolling:touch;
+  }
+  .top-actions::-webkit-scrollbar{display:none}
+  .top-actions button{padding:5px 9px;font-size:11.5px;flex:none;white-space:nowrap}
+
+  #main{flex:1;min-height:0;height:auto;flex-direction:column}
+  #mapWrap{flex:1 1 58%;min-height:0;height:auto!important}
+  #side{
+    width:auto!important;flex:0 0 42%;height:42%!important;min-height:180px;
+    border-left:0;border-top:1px solid var(--line);
+    padding:8px 8px max(8px,env(safe-area-inset-bottom));gap:6px;
+  }
+  body.mobile-panel-collapsed #mapWrap{flex:1 1 100%}
+  body.mobile-panel-collapsed #side{display:none}
+
+  /* 手机端地图浮层：默认收起外交/世祚，隐藏冗长图例，缩小三沙框，放大缩放按钮 */
+  .map-topleft{left:8px;top:8px;bottom:auto;max-height:calc(100% - 16px);width:auto;max-width:62vw}
+  .map-topleft:not(.hud-open) .alliance-board{display:none!important}
+  .map-topleft.hud-open{width:min(210px,62vw);bottom:8px}
+  .map-topleft.hud-open .alliance-board{max-height:42%}
+  .legend{display:none!important}
+  .sansha-inset{right:8px;bottom:8px;width:128px;padding:5px 7px;border-radius:8px}
+  .sansha-head{font-size:10.5px}
+  .sansha-body{height:18px}
+  .sansha-foot{font-size:9px;padding-top:2px}
+  .zoom{right:8px;top:8px;gap:5px}
+  .zoom button{width:34px;height:34px;font-size:16px}
+  .banner{font-size:11.5px;padding:5px 10px;max-width:92%;top:8px}
+
+  /* 手机端底部面板：压缩战报默认高度（点标题可展开），把空间留给势力卡与行动按钮 */
+  #sideSplitter{display:none}
+  #sideScroll{gap:6px;padding-right:0}
+  #side .card{padding:8px 9px;border-radius:10px}
+  #side .logcard{flex:0 0 78px!important;height:78px!important;min-height:78px!important;padding:6px 9px}
+  #side .logcard.log-expanded{flex:0 0 48%!important;height:48%!important}
+  #side .logcard h4{cursor:pointer;display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;font-size:11.5px}
+  #side .logcard h4::after{content:'点击展开 ▴';font-size:10px;color:var(--gold);font-weight:400}
+  #side .logcard.log-expanded h4::after{content:'点击收起 ▾'}
+  #endRow{display:flex;flex-wrap:wrap;gap:6px}
+  #endRow button{flex:1 1 auto;min-height:36px;font-size:12.5px;padding:6px 10px}
+
+  /* 轮盘按钮小屏紧凑且易点 */
+  .radial-btn{width:52px;height:52px;margin-left:-26px;margin-top:-26px}
+  .radial-btn .ri{font-size:13px}
+  .radial-btn .rn{font-size:9.5px}
+  .radial-btn .rc{font-size:8px}
+  .radial-tip{display:none!important}
+
+  /* 弹窗全屏紧凑适配 */
+  .dialog,#setup .dialog{width:96vw!important;max-width:96vw!important;max-height:92dvh!important;padding:14px 14px!important}
+  #setup .form{grid-template-columns:1fr!important;gap:8px}
+  .codex-table{font-size:11.5px}
+}
+
+@media (max-width:420px){
+  .brand b{font-size:13px;letter-spacing:1px}
+  .pcard .row{font-size:11.5px;gap:4px 8px}
+  .pcard .big{font-size:20px}
+}

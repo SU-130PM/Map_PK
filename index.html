@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>山河对弈 · CHINA TERRITORY DUEL</title>
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -12,9 +12,11 @@
   <div id="roundBox" class="roundbox"></div>
   <div id="turnBox" class="turnbox"></div>
   <div class="top-actions">
+    <button id="btnMobilePanel" class="ghost mobile-only" title="展开/收起操作面板">收起面板</button>
     <button id="btnOnline" class="ghost" title="创建或加入远程联机房间">联机</button>
     <button id="btnCodex" class="ghost" title="查看全部城市的六维属性、工业、等级、港口、资源与标签">城市图鉴</button>
     <button id="btnTargets" class="ghost" title="高亮当前可扩张/可进攻的目标（快捷键 Tab）">战线</button>
+    <button id="btnBlocView" class="ghost" title="按同盟/宗藩阵营统一着色，便于看清阵营对抗战线">阵营视图</button>
     <button id="btnSpecial" class="ghost" title="显示/隐藏战略区域高亮；城市名前标记常驻">战略点</button>
     <button id="btnRules" class="ghost">规则</button>
     <button id="btnSurrender" class="ghost" title="发起投降表决" disabled>投降</button>
@@ -76,7 +78,8 @@
       </g>
     </svg>
     <div id="banner" class="banner hidden"></div>
-    <div class="map-topleft">
+    <div class="map-topleft" id="mapTopleft">
+      <button type="button" id="btnHudToggle" class="hud-toggle mobile-only" title="展开/收起外交与世祚面板">外交/世祚 ▾</button>
       <div id="allianceBoard" class="alliance-board hidden"></div>
       <div id="epochBoard" class="alliance-board epoch-board hidden"></div>
     </div>

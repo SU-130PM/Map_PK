@@ -351,6 +351,7 @@ function startGame(room, token, ws) {
         id: sc.id, name: sc.name, title: sc.title, owners: sc.owners, capitals: sc.capitals,
         factions: sc.factions, noCapitalFactions: sc.noCapitalFactions,
         frontForts: sc.frontForts, supplyLinks: sc.supplyLinks, blocs: sc.blocs,
+        vassals: sc.vassals, noMarriage: sc.noMarriage,
       },
     });
   } else {

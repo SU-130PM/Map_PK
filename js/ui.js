@@ -7,7 +7,7 @@
   const PN = E.PNAME;
 
   let G = null, graph = null, cfg = null, ctrl = { red: 'human', blue: 'human' };
-  let sel = null, aiTimer = null, showSpecial = false, showTargets = false, spectatorOver = false, showAllPlayers = false;
+  let sel = null, aiTimer = null, showSpecial = false, showTargets = false, showBlocView = false, spectatorOver = false, showAllPlayers = false;
   const playerCardOpen = {};
   let aiWorker = null, aiPending = null, aiRequestId = 0, aiWorkerBroken = false;
   const online = {
@@ -283,6 +283,17 @@
   }
   const CODEX = D.regions;
   const codexState = { q: '', tier: 'all', trait: 'all', res: 'all', sort: 'tier' };
+  function blocDisplayColor(p) {
+    if (!G || !p) return p;
+    const b = E.findBloc(G, p);
+    if (b) return b.leader;
+    const suz = E.vassalOf(G, p);
+    if (suz) {
+      const sb = E.findBloc(G, suz);
+      return sb ? sb.leader : suz;
+    }
+    return p;
+  }
   function renderMap() {
     const v = viewer();
     for (const id in els) {
@@ -293,7 +304,8 @@
       else if (G.rules.story && E.isStoryScorched(G, id)) c += ' off';
       else if (G.owner[id]) {
         const iso = !G.supplied[id] && (G.phase === 'playing' || G.phase === 'over');
-        c += ' o-' + G.owner[id] + (iso ? ' iso' : '');
+        const colorKey = showBlocView ? blocDisplayColor(G.owner[id]) : G.owner[id];
+        c += ' o-' + colorKey + (iso ? ' iso' : '');
         if (iso && E.isPersistentIsolation(G, id)) c += ' persistent-iso';
       }
       else c += ' n-' + r.terrain;
@@ -529,6 +541,13 @@
       ['高雄', '澎湖', [[865, 701]]],
       ['厦门', '澎湖', [[836, 687]]],
       ['大连', '基隆', [[868, 344], [886, 384], [902, 466], [906, 540], [898, 608]]],
+      ['上海', '大连', [[884, 514], [874, 466], [860, 418], [875, 378], [860, 344]]],
+      ['上海', '基隆', [[888, 554], [886, 606], [886, 642]]],
+      ['上海', '广州', [[888, 554], [876, 606], [852, 654], [830, 694], [794, 730], [744, 750]]],
+      ['基隆', '厦门', [[862, 646], [840, 678]]],
+      ['厦门', '汕头', [[820, 704], [796, 722]]],
+      ['汕头', '广州', [[786, 738], [744, 750]]],
+      ['广州', '海口', [[744, 750], [708, 776], [676, 788]]],
     ];
     const seaRouteMap = new Map();
     for (const [s1, s2, wps] of SEA_ROUTES) {
@@ -654,7 +673,7 @@
       return `<div class="pcard ${p} ${active ? 'active' : ''}" data-ptoggle="${p}" title="点击切换为缩略"><i class="dot"></i>
         <div class="hd"><b>${onlineLabel(p)}</b><span class="tag">${factionTag}${role}${ctrl[p] === 'ai' ? ' · AI' : ''}</span><span class="big" title="${G.rules.story ? '世祚' : '总分 = 领土 + 区域 + 战略'}">${G.rules.story ? (G.epoch ? (G.epoch[p] ?? 0) : 0) : sc.total}</span></div>
         <div class="row"><span>领土 <b>${sc.s1}</b></span><span>区域分 <b>${sc.s2}</b></span><span>战略分 <b>${sc.s3}</b></span></div>
-        <div class="row"><span>金币 <b>${pl.gold}</b>/${G.rules.goldCap}</span><span>首都 <b>${cap}</b></span><span>省域 <b>${E.provinceControl(G, p).length}</b></span></div>
+        <div class="row"><span>金币 <b>${pl.gold}</b>/${G.rules.goldCap}</span><span>首都 <b>${cap}</b></span><span>省域 <b>${E.provinceControl(G, p).length}</b></span>${pl.prep ? `<span style="color:var(--gold)" title="整军备战：下次进攻攻击 +${pl.prep}，进攻后消耗">战备 <b>+${pl.prep}/${G.rules.prepareMax ?? 3}</b></span>` : ''}</div>
         ${active && G.phase === 'playing' ? `<div class="row"><span>行动力 ${pips(pl.ap, apTotal, G.rules.ap)}</span></div>` : ''}
         ${ci ? `<div class="row"><span>每回合收入 <b>+${ci.income}</b>（城市产出 ${ci.output}/${G.rules.cityOutputCap}${ci.marketGold ? ` + 产销 ${ci.marketGold}` : ''}）</span><span>战略区域 <b>${(pl.zones || []).length}</b></span></div>` : ''}
         ${ml ? `<div class="row"><span>产销配对 <b>${ml.pairs}/${ml.pairCap || G.rules.marketPairCap}</b>（工 ${ml.indTotal} × 商 ${ml.mktTotal}${ml.seaUsed ? ' · 铁水联运' : ''}）</span>${ml.score ? `<span>产销 <b>+${ml.score}分</b></span>` : ''}${ml.mobilizedReady ? `<span style="color:var(--ok)">动员可用（-1 AP）</span>` : ''}</div>` : ''}
@@ -702,7 +721,7 @@
     const blocs = G.blocs || [];
     const offer = G.allianceOffer;
     const diploOffer = G.diploOffer;
-    let h = '<h5>外交</h5><h5>联盟</h5>';
+    let h = '<h5>外交</h5><h5 class="ally-hd-bloc">🛡 联盟</h5>';
     if (!blocs.length) h += '<div class="hint">暂无联盟</div>';
     for (const b of blocs) {
       const call = b.call;
@@ -712,34 +731,38 @@
         else if (G.round <= call.throughRound) callText = `召集令：${RMAP[call.target].short}${call.mode === 'attack' ? '（强攻 +1）' : '（协饷 −2 金）'}`;
       }
       const bcap = E.blocCap(G);
-      const btxt = b.locked ? `${b.members.length}方` : (b.members.length > bcap ? `${b.members.length}方（上限${bcap}）` : `${b.members.length}/${bcap}`);
-      h += `<div class="ally-row"><span style="color:var(--gold)">★</span><i class="ally-dot ${b.leader}"></i><span>${onlineLabel(b.leader)}</span><span class="ally-status">${btxt}</span></div>`;
+      const btxt = b.locked ? `${b.members.length}方·锁` : (b.members.length > bcap ? `${b.members.length}方（上限${bcap}）` : `${b.members.length}/${bcap}`);
+      h += `<div class="ally-group bloc">`;
+      h += `<div class="ally-row"><span class="pact-tag bloc">盟主</span><i class="ally-dot ${b.leader}"></i><span>${onlineLabel(b.leader)}</span><span class="ally-status">${btxt}</span></div>`;
       if (callText) h += `<div class="ally-row ally-call"><span></span><span class="ally-status">${callText}</span></div>`;
       for (const m of b.members) {
         if (m === b.leader) continue;
-        h += `<div class="ally-row"><span></span><i class="ally-dot ${m}"></i><span>${onlineLabel(m)}</span><span class="ally-status">成员</span></div>`;
+        h += `<div class="ally-row"><span class="ally-sub">·</span><i class="ally-dot ${m}"></i><span>${onlineLabel(m)}</span><span class="ally-status">成员</span></div>`;
       }
+      h += `</div>`;
     }
     const vassals = G.vassalOf || {};
     const suzerains = G.order.filter((z) => Object.values(vassals).includes(z));
     if (suzerains.length) {
-      h += '<h5>宗藩</h5>';
+      h += '<h5 class="ally-hd-vassal">👑 宗藩</h5>';
       for (const z of suzerains) {
         const list = G.order.filter((v) => vassals[v] === z);
-        h += `<div class="ally-row"><span style="color:var(--gold)">★</span><i class="ally-dot ${z}"></i><span>${onlineLabel(z)}</span><span class="ally-status">宗主 · 附庸 ${list.length}/${E.vassalCap(G)}</span></div>`;
-        for (const v of list) h += `<div class="ally-row"><span></span><i class="ally-dot ${v}"></i><span>${onlineLabel(v)}</span><span class="ally-status">附庸</span></div>`;
+        h += `<div class="ally-group vassal">`;
+        h += `<div class="ally-row"><span class="pact-tag vassal">宗主</span><i class="ally-dot ${z}"></i><span>${onlineLabel(z)}</span><span class="ally-status">附庸 ${list.length}/${E.vassalCap(G)}</span></div>`;
+        for (const v of list) h += `<div class="ally-row"><span class="ally-sub">↳</span><i class="ally-dot ${v}"></i><span>${onlineLabel(v)}</span><span class="ally-status">附庸</span></div>`;
+        h += `</div>`;
       }
     }
     const pacts = (G.pacts || []).filter((x) => x.until >= G.round);
     const peace = pacts.filter((x) => x.type === 'peace');
     const marriage = pacts.filter((x) => x.type === 'marriage');
     if (peace.length) {
-      h += '<h5>停战</h5>';
-      for (const x of peace) h += `<div class="ally-row"><i class="ally-dot ${x.a}"></i><span>${onlineLabel(x.a)}</span><span class="ally-arrow">↔</span><i class="ally-dot ${x.b}"></i><span>${onlineLabel(x.b)}</span><span class="ally-status">剩${Math.max(1, x.until - G.round)}回合</span></div>`;
+      h += '<h5 class="ally-hd-peace">🕊 停战</h5>';
+      for (const x of peace) h += `<div class="ally-row ally-pact peace"><span class="pact-tag peace">停战</span><i class="ally-dot ${x.a}"></i><span>${onlineLabel(x.a)}</span><span class="ally-arrow">↔</span><i class="ally-dot ${x.b}"></i><span>${onlineLabel(x.b)}</span><span class="ally-status">剩${Math.max(1, x.until - G.round)}回合</span></div>`;
     }
     if (marriage.length) {
-      h += '<h5>和亲</h5>';
-      for (const x of marriage) h += `<div class="ally-row"><i class="ally-dot ${x.a}"></i><span>${onlineLabel(x.a)}</span><span class="ally-arrow">↔</span><i class="ally-dot ${x.b}"></i><span>${onlineLabel(x.b)}</span><span class="ally-status">剩${Math.max(1, x.until - G.round)}回合${x.res ? ' · 共享' + E.RES_NAME[x.res] : ''}</span></div>`;
+      h += '<h5 class="ally-hd-marriage">💍 和亲</h5>';
+      for (const x of marriage) h += `<div class="ally-row ally-pact marriage"><span class="pact-tag marriage">和亲</span><i class="ally-dot ${x.a}"></i><span>${onlineLabel(x.a)}</span><span class="ally-arrow">↔</span><i class="ally-dot ${x.b}"></i><span>${onlineLabel(x.b)}</span><span class="ally-status">剩${Math.max(1, x.until - G.round)}回合${x.res ? ' · 共享' + E.RES_NAME[x.res] : ''}</span></div>`;
     }
     if (offer || diploOffer) {
       h += '<h5>待回应</h5>';
@@ -793,13 +816,19 @@
         const okR = E.canRally(G, G.current);
         return `<button id="btnRally" class="ghost" ${okR ? '' : 'disabled'} title="狂热模式：每回合限 1 次，花 ${G.rules.frenzyRallyBase} 金币征调 +1 AP">征调 +1 AP · ${rc.gold} 金${rc.used ? '（已征调）' : ''}</button>`;
       })() : '';
+      const prepBtn = (() => {
+        const pc = E.costOf(G, G.current, { type: 'prepare' });
+        const okP = E.canPrepare(G, G.current);
+        return `<button id="btnPrepare" class="ghost" ${okP ? '' : 'disabled'} title="整军备战：消耗 ${pc.ap} AP + ${pc.gold} 金币，攒 +1 战备攻势（上限 +${pc.max}），下次进攻生效并消耗">整军 +1 攻（${pc.stack}/${pc.max}）· ${pc.ap}A ${pc.gold}金</button>`;
+      })();
       const endGain = G ? E.endPhaseGain(G, G.current) : { ap: 0, gold: 0 };
       const endText = endGain.ap > 0
         ? (endGain.gold > 0 ? `结束行动（余 ${endGain.ap} AP，屯田 +${endGain.gold} 金）` : `结束行动（余 ${endGain.ap} AP，金币已达上限）`)
         : '结束行动';
-      endRow.innerHTML = rallyBtn + `<button id="btnEnd" class="${G.players[G.current].ap > 0 ? '' : 'primary'}">${endText}</button>`;
+      endRow.innerHTML = rallyBtn + prepBtn + `<button id="btnEnd" class="${G.players[G.current].ap > 0 ? '' : 'primary'}">${endText}</button>`;
       $('#btnEnd').onclick = () => humanEnd();
       const br = $('#btnRally'); if (br) br.onclick = () => humanRally();
+      const bp = $('#btnPrepare'); if (bp) bp.onclick = () => humanPrepare();
     }
     if (!sel) { box.innerHTML = '<h4>区域</h4><div class="hint">点击地图选择一个地区。地图颜色只是状态的显示；所有操作都在这里确认。</div>'; return; }
     const r = RMAP[sel]; const ok = graph.idSet.has(sel);
@@ -1028,8 +1057,9 @@
       const pv = E.preview(G, p, id, openInfo());
       const ls = E.industryLootReady(G, id);
       const lootHint = ls ? (ls.ready ? `｜攻占可缴获 +${G.rules.industryLootGold} 金（扣敌最多 ${G.rules.industryLootSteal} 金）` : `｜缴获冷却中（剩 ${ls.cooldownLeft} 回合）`) : '';
-      d = (G.rules.city ? `攻击 ${pv.atk}（基础 ${G.rules.cityAtkBase} + 交通支援 ${pv.atkSupport}${pv.atkRail ? '（含铁路 ' + pv.atkRail + '）' : ''}${pv.atkNaval ? '（含海运 ' + pv.atkNaval + '）' : ''}${pv.surround ? '+包围' + pv.surround : ''}${pv.siege ? '+围攻' + pv.siege : ''}） vs 防御 ${pv.def}（基础 ${G.rules.cityDefBase} + 天然 ${pv.terrain}${pv.barrier ? ' + 屏障 ' + pv.barrier : ''} + 工事 ${pv.level}${pv.steelDef ? ' + ⚙钢铁 ' + pv.steelDef : ''} + 支援 ${pv.defSupport}${pv.defRail ? '（含铁路 ' + pv.defRail + '）' : ''}${pv.defNaval ? '（含海运 ' + pv.defNaval + '）' : ''}${pv.rarePierce ? ' - 💎稀土破甲 ' + pv.rarePierce + '（' + (pv.rarePierceParts && pv.rarePierceParts.length ? pv.rarePierceParts.join('、') : (pv.rarePierceFrom === 'steel' ? '钢铁' : '地形')) + '）' : ''}${G.rules.cityDefBonusCap < 6 ? '，加成上限 +' + G.rules.cityDefBonusCap : ''}）${pv.autoReveal ? '（💎稀土透视）' : pv.exact ? '' : '（估算）'} → ${pv.win ? '预计成功' : '预计失败'}` : `攻击 ${pv.atk}（支援 ${pv.atkSupport}${pv.siege ? '+围攻' : ''}） vs 防御 ${pv.def}${pv.exact ? '' : '（估算，等级按已知情报）'} → ${pv.win ? '预计成功' : '预计失败'}`) + lootHint;
+      d = (G.rules.city ? `攻击 ${pv.atk}（基础 ${G.rules.cityAtkBase} + 交通支援 ${pv.atkSupport}${pv.atkRail ? '（含铁路 ' + pv.atkRail + '）' : ''}${pv.atkNaval ? '（含海运 ' + pv.atkNaval + '）' : ''}${pv.surround ? '+包围' + pv.surround : ''}${pv.siege ? '+围攻' + pv.siege : ''}${pv.atkPrep ? '+整军' + pv.atkPrep : ''}） vs 防御 ${pv.def}（基础 ${G.rules.cityDefBase} + 天然 ${pv.terrain}${pv.barrier ? ' + 屏障 ' + pv.barrier : ''} + 工事 ${pv.level}${pv.steelDef ? ' + ⚙钢铁 ' + pv.steelDef : ''} + 支援 ${pv.defSupport}${pv.defRail ? '（含铁路 ' + pv.defRail + '）' : ''}${pv.defNaval ? '（含海运 ' + pv.defNaval + '）' : ''}${pv.rarePierce ? ' - 💎稀土破甲 ' + pv.rarePierce + '（' + (pv.rarePierceParts && pv.rarePierceParts.length ? pv.rarePierceParts.join('、') : (pv.rarePierceFrom === 'steel' ? '钢铁' : '地形')) + '）' : ''}${G.rules.cityDefBonusCap < 6 ? '，加成上限 +' + G.rules.cityDefBonusCap : ''}）${pv.autoReveal ? '（💎稀土透视）' : pv.exact ? '' : '（估算）'} → ${pv.win ? '预计成功' : '预计失败'}` : `攻击 ${pv.atk}（支援 ${pv.atkSupport}${pv.siege ? '+围攻' : ''}${pv.atkPrep ? '+整军' + pv.atkPrep : ''}） vs 防御 ${pv.def}${pv.exact ? '' : '（估算，等级按已知情报）'} → ${pv.win ? '预计成功' : '预计失败'}`) + lootHint;
       if (E.isAllied(G, p, G.owner[id])) d += `｜进攻联盟成员会自动退出联盟，并额外扣除 ${G.rules.betrayalCost ?? 10} 金`;
+      if (c.railAtkSave) d += `｜长铁路网后勤 −${c.railAtkSave} 金`;
       if (c.callSave) d += `｜召集令协饷 −${c.callSave} 金`;
       else if (pv.atkCall) d += `｜召集令强攻 +${pv.atkCall} 攻击`;
       cls = pv.win ? 'good' : '';
@@ -1071,10 +1101,12 @@
     if (!c) return;
     const btns = box.querySelectorAll('.radial-btn');
     const n = btns.length;
-    const radius = n <= 1 ? 0 : n === 2 ? 56 : n <= 4 ? 68 : 78;
-    const pad = 42;
+    const compact = c.w < 520;
+    const radius = n <= 1 ? 0 : compact ? (n === 2 ? 46 : n <= 4 ? 54 : 62) : (n === 2 ? 56 : n <= 4 ? 68 : 78);
+    const pad = compact ? 34 : 42;
+    const bottomPad = compact ? 52 : 72;
     const cx = Math.max(pad + radius, Math.min(c.w - pad - radius, c.x));
-    const cy = Math.max(pad + radius, Math.min(c.h - 72 - radius, c.y));
+    const cy = Math.max(pad + radius, Math.min(c.h - bottomPad - radius, c.y));
     radialCenter = { x: cx, y: cy, w: c.w, h: c.h, radius };
     const ring = box.querySelector('.radial-ring');
     if (ring) { ring.style.left = c.x + 'px'; ring.style.top = c.y + 'px'; }
@@ -1200,6 +1232,15 @@
     toast(`征调成功：花 ${r.gold} 金币 → +1 AP`, 'good');
     saveLocalGame(); render();
   }
+  function humanPrepare() {
+    if (!humanTurn()) return;
+    if (online.active) return onlineSend({ type: 'action', action: { type: 'prepare' } });
+    const r = E.perform(G, G.current, { type: 'prepare' });
+    if (!r.ok) return toast(r.msg, 'warn');
+    toast(`整军备战：战备攻势 +${r.prep}/${G.rules.prepareMax ?? 3}（下次进攻生效）`, 'good');
+    if (r.autoEnd) { const e = E.endPhase(G, G.current); if (!e.ok) toast(e.msg, 'warn'); }
+    saveLocalGame(); render(); tick();
+  }
   function humanAct(type, id, dir) {
     if (!humanTurn()) return;
     if (online.active) return onlineSend({ type: 'action', action: { type, id, dir } });
@@ -1214,6 +1255,7 @@
   }
   function reportResult(p, r) {
     if (r.type === 'rally') { toast(`${PN[p]}花 ${r.gold} 金币征调 +1 AP`, ''); return; }
+    if (r.type === 'prepare') { toast(`${PN[p]}整军备战：战备攻势 +${r.prep}`, ''); return; }
     if (r.type === 'expand') flash(r.id, 'flash-capture');
     if (r.type === 'attack') flash(r.id, r.battle && r.battle.win ? 'flash-capture' : 'flash-repel');
   }
@@ -2105,7 +2147,7 @@
       rules.storyVariant = storyVariantOf($('#optStoryScore').value);
       rules.rounds = cfg.rounds > 0 ? cfg.rounds : 9999;
       rules.storyRoundLimit = cfg.rounds > 0 ? cfg.rounds : 0;
-      G = E.newStoryGame(graph, { rules, players, first, story: { id: sc.id, name: sc.name, title: sc.title, owners: sc.owners, capitals: sc.capitals, factions: sc.factions, noCapitalFactions: sc.noCapitalFactions, frontForts: sc.frontForts, supplyLinks: sc.supplyLinks, blocs: sc.blocs } });
+      G = E.newStoryGame(graph, { rules, players, first, story: { id: sc.id, name: sc.name, title: sc.title, owners: sc.owners, capitals: sc.capitals, factions: sc.factions, noCapitalFactions: sc.noCapitalFactions, frontForts: sc.frontForts, supplyLinks: sc.supplyLinks, blocs: sc.blocs, vassals: sc.vassals, noMarriage: sc.noMarriage } });
       cfg.aiOnly = aiOnly; cfg.playerSide = side; cfg.first = first; cfg.storyId = sc.id; cfg.storyVariant = rules.storyVariant;
       sel = null;
       $('#setup').classList.add('hidden'); $('#gameover').classList.add('hidden');
@@ -2498,6 +2540,33 @@
     selectRegion('460300');
   };
   $('#btnSpecial').onclick = () => { showSpecial = !showSpecial; $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; renderZones(); updateLabelVisibility(); };
+  $('#btnBlocView').onclick = () => { showBlocView = !showBlocView; $('#btnBlocView').style.opacity = showBlocView ? 1 : .5; renderMap(); };
+  // 移动端小屏面板与左上角浮层折叠控制
+  const btnMobPanel = $('#btnMobilePanel');
+  if (btnMobPanel) {
+    btnMobPanel.onclick = () => {
+      const collapsed = document.body.classList.toggle('mobile-panel-collapsed');
+      btnMobPanel.textContent = collapsed ? '展开面板' : '收起面板';
+      setTimeout(() => { applyView(); positionRadialMenu(); }, 60);
+    };
+  }
+  const btnHud = $('#btnHudToggle');
+  if (btnHud) {
+    const tl = $('#mapTopleft');
+    btnHud.onclick = () => {
+      const open = tl.classList.toggle('hud-open');
+      btnHud.textContent = open ? '外交/世祚 ▴' : '外交/世祚 ▾';
+    };
+  }
+  const logHead = document.querySelector('#side .logcard h4');
+  if (logHead) {
+    logHead.onclick = () => {
+      if (window.innerWidth > 768) return;
+      const lc = logHead.closest('.logcard');
+      if (lc) lc.classList.toggle('log-expanded');
+    };
+  }
+  window.addEventListener('resize', () => { positionRadialMenu(); });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { selectRegion(null); $('#rulesModal').classList.add('hidden'); $('#codexModal').classList.add('hidden'); return; }
     const tag = document.activeElement && document.activeElement.tagName;
@@ -2553,7 +2622,7 @@
       <li><b>焦土</b>：非首都城市反复易手达到 3 次，进入 5 回合临时不可用；期间不产金币、不计核心，期满归还最后占领方；若最后占领方已出局则恢复中立。</li>
       <li>易手即扣规则下，汉中、襄阳、合肥、荆州开局预设 1 级工事。</li>
     </ul>
-    <p><b>AI 与剧本</b>：剧情 AI 按世祚差判断局势，优先首都、原属城市和重镇，更重视己方首都与原属城市防守；联盟 AI 按世祚与领土综合判断领先者。现有剧本：-280（战国七雄）、262（三国）、327（东晋前赵后赵）、383（东晋前秦·淝水战前）、384/6（东晋前秦·西域峰值，后燕暂驻荥阳）、386/12（十方并立）、395/12（后秦后燕并立）、409（东晋北魏十方并立）、449（宋魏对峙）、572（陈齐周时期）、639/12（唐讨高昌前夕）、669（唐高宗疆域高峰）、943（五代十国）、1111（辽北宋时期）、1208（金南宋时期）、1920/7（直皖战争前，36色全国剧本）、1926/7（北伐誓师前，23方）、1937/7（七七事变前，16方）、2026（台海剧本）。</p>
+    <p><b>AI 与剧本</b>：剧情 AI 按世祚差判断局势，优先首都、原属城市和重镇，更重视己方首都与原属城市防守；联盟 AI 按世祚与领土综合判断领先者。现有剧本：-280（战国七雄）、262（三国）、327（东晋前赵后赵）、383（东晋前秦·淝水战前）、384/6（东晋前秦·西域峰值，后燕暂驻荥阳）、386/12（十方并立）、395/12（后秦后燕并立）、409（东晋北魏十方并立）、449（宋魏对峙）、572（陈齐周时期）、639/12（唐讨高昌前夕）、669（唐高宗疆域高峰）、943（五代十国）、1111（辽北宋时期）、1208（金南宋时期）、1920/7（直皖战争前，36色全国剧本）、1926/7（北伐誓师前，23方）、1937/7（七七事变前，16方）、-206（戏下分封后14方）、200（官渡战前11方）、619/4（唐初13方）、756（安史之乱7方）、1363（鄱阳湖战前11方）、1644/9（清军入关8方）、1940/8（百团大战前13方）、2026（台海剧本）。</p>
 
     <h3>2. 开局</h3>
     <ul>
@@ -2764,7 +2833,7 @@
 
   // ------------------------------------------------------------------ 初始化
   try {
-    buildMap(); fillPresets(); fillStoryScenarios(); syncSetupStory(); $('#optMode').onchange = updateModeHint; $('#optMatchType').onchange = () => { const toStory = isStoryMatch($('#optMatchType').value); syncSetupStory(); if (toStory) { const sc = storyData($('#optStoryScenario').value); if (sc) $('#optMode').value = 'pve' + sc.colors.length; } updateModeHint(); }; $('#optStoryScenario').onchange = () => { syncSetupStory(); updateModeHint(); }; $('#optStoryScore').onchange = updateMatchHint; $('#optAiDifficulty').onchange = updateDifficultyHint; updateModeHint(); setupSideSplitter(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; $('#btnTargets').style.opacity = showTargets ? 1 : .5; refreshResumeButton(); render();
+    buildMap(); fillPresets(); fillStoryScenarios(); syncSetupStory(); $('#optMode').onchange = updateModeHint; $('#optMatchType').onchange = () => { const toStory = isStoryMatch($('#optMatchType').value); syncSetupStory(); if (toStory) { const sc = storyData($('#optStoryScenario').value); if (sc) $('#optMode').value = 'pve' + sc.colors.length; } updateModeHint(); }; $('#optStoryScenario').onchange = () => { syncSetupStory(); updateModeHint(); }; $('#optStoryScore').onchange = updateMatchHint; $('#optAiDifficulty').onchange = updateDifficultyHint; updateModeHint(); setupSideSplitter(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; $('#btnTargets').style.opacity = showTargets ? 1 : .5; $('#btnBlocView').style.opacity = showBlocView ? 1 : .5; refreshResumeButton(); render();
   } catch (err) {
     console.error('初始化地图失败', err);
   }

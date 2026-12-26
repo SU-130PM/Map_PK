@@ -178,13 +178,19 @@
         out.push({ a: { type: 'rally' }, cost: 0.5, v: pl.ap === 0 ? 1.6 : 0.9 });
       }
     }
-    // 进攻（含 V2.9/V3.0 断链打击 + 主动挂围攻佯攻）
+    // 进攻（含 V2.9/V3.0 断链打击 + 主动挂围攻佯攻 + 围攻叠层）
     const myRi = s.rules.resources ? E.resourceInfo(s, p) : null;
+    const hasLockedRival = s.order.some((x) => x !== p && E.areLockedRivals(s, p, x));
+    const maxPrep = s.rules.prepareMax ?? 3;
+    const curPrep = pl.prep || 0;
+    let hasWinAttack = false, hasHardTarget = false;
     for (const id of E.legalTargets(s, p, 'attack')) {
       const pv = E.preview(s, p, id);
       const r = E.info(s, id);
       const kn = E.knownLevel(s, p, id);
       const o = s.owner[id];
+      const lockedRival = E.areLockedRivals(s, p, o);
+      const onBlocCall = !!E.activeBlocCall(s, p, id);
       const oMl = s.rules.marketLink ? E.marketLinkInfo(s, o) : null;
       const oRi = s.rules.resources ? E.resourceInfo(s, o) : null;
       const isEnemyCap = s.players[o].capital === id;
@@ -196,21 +202,28 @@
       const cut = cutValue(s, o, id);
 
       if (!pv.win) {
-        // 主动挂围攻：在启用围攻且 0 AP 进攻时，只要挂围攻下回合能破防且金币充足，主动发起围攻试探
-        if (s.rules.siege && s.rules.attackFree && roundsLeft(s) > 1) {
-          const alreadySieged = s.siege[id] && s.siege[id].by === p && s.siege[id].round < s.round;
+        if (pv.atk + (maxPrep - curPrep) + (s.rules.siege ? 2 : 0) > pv.def) hasHardTarget = true;
+        // 主动挂围攻/叠层：在启用围攻且 0 AP 进攻时，不浪费已攒的整军，只要继续围攻能在 1-2 回合内破防且金币充足则持续围城
+        if (s.rules.siege && s.rules.attackFree && roundsLeft(s) > 1 && curPrep === 0) {
+          const sg = s.siege[id];
+          const curStacks = sg && sg.by === p && sg.round < s.round ? Math.max(1, sg.stacks || 1) : 0;
           const atkCost = E.costOf(s, p, { type: 'attack', id });
           const resist = s.rules.industrySiege && s.supplied[id] && s.level[id] > 0 && E.effI(s, id) >= 3 ? 1 : 0;
-          const nextGain = Math.max(0, (s.rules.siegeBonus || 2) - resist);
-          const canBreakNext = nextGain > 0 && (pv.atk + nextGain > pv.def);
-          if (!alreadySieged && canBreakNext && pl.gold >= atkCost.gold + 1 && (pl.ap > 0 || !s.rules.mobilize || pl.mobilizedRound === s.round)) {
-            let sv = 1.45 + (isEnemyCap ? 2.6 : 0) + (breaksRes ? 0.9 : 0) + (breaksNet ? 0.75 : 0) + (lootReady ? 0.75 : 0) + (breaksProv ? 0.8 : 0) + cut * 0.35 + (r.res && myRi && myRi[r.res] === 0 ? 0.7 : 0);
+          const cap = s.rules.siegeBonusCap || 4;
+          const curRaw = curStacks ? Math.min(cap, (s.rules.siegeBonus || 2) + (curStacks - 1)) : 0;
+          const nextRaw = curStacks < 3 ? Math.min(cap, (s.rules.siegeBonus || 2) + curStacks) : curRaw;
+          const nextGain = Math.max(0, (nextRaw - resist) - Math.max(0, curRaw - resist));
+          const maxGain = Math.max(0, (Math.min(cap, (s.rules.siegeBonus || 2) + 2) - resist) - Math.max(0, curRaw - resist));
+          const canBreakSoon = nextGain > 0 && (pv.atk + maxGain > pv.def);
+          if (curStacks < 3 && canBreakSoon && pl.gold >= atkCost.gold + 1 && (pl.ap > 0 || !s.rules.mobilize || pl.mobilizedRound === s.round)) {
+            let sv = 1.45 + (isEnemyCap ? 2.6 : 0) + (breaksRes ? 0.9 : 0) + (breaksNet ? 0.75 : 0) + (lootReady ? 0.75 : 0) + (breaksProv ? 0.8 : 0) + cut * 0.35 + (r.res && myRi && myRi[r.res] === 0 ? 0.7 : 0) + (lockedRival ? 0.9 : 0) + (onBlocCall ? 0.8 : 0);
             if (!kn.known) sv *= 0.72;
             out.push({ a: { type: 'attack', id }, cost: 0.7, v: sv * st.atk });
           }
         }
         continue;
       }
+      hasWinAttack = true;
 
       let v = 3.6 + specialPts(s, id) * 1.0 + provinceValue(s, p, id, 1) + (isEnemyCap ? 2 * s.rules.pointsCapitalCapture * 0.5 + 1.5 : 0);
       if (story) {
@@ -238,7 +251,19 @@
         else v += cnt === 0 ? 1.45 : cnt === 1 ? 0.6 : 0.35;
       }
       if (pv.rarePierce) v += 0.35 * pv.rarePierce;
+      if (lockedRival) v += 2.2;
+      else if (hasLockedRival) v -= 1.0;
+      if (onBlocCall) v += 1.6;
       out.push({ a: { type: 'attack', id }, cost: s.rules.attackFree ? 0.6 : 2, v: (v - 0.2) * st.atk });
+    }
+    // 整军备战：把富余 AP 与金币攒成下次进攻的破防爆发（尤其帮助小势力打破僵局）
+    if (E.canPrepare && E.canPrepare(s, p) && roundsLeft(s) > 1) {
+      const pc = E.costOf(s, p, { type: 'prepare' });
+      let pvPrep = 0;
+      if (hasHardTarget && !hasWinAttack) pvPrep = 2.0 + (curPrep > 0 ? 0.35 : 0);
+      else if (hasHardTarget) pvPrep = 1.05;
+      else if (!hasWinAttack && pl.gold >= pc.gold + 4) pvPrep = 0.85;
+      if (pvPrep > 0) out.push({ a: { type: 'prepare' }, cost: pc.ap || 2, v: pvPrep * st.atk });
     }
     // 建设
     for (const id of E.legalTargets(s, p, 'build')) {
@@ -370,7 +395,10 @@
     }
     // 外交：联盟召集令
     const call = blocCallTarget(s, p);
-    if (call) out.push({ a: call, cost: Math.max(0.5, (E.blocCallCost ? E.blocCallCost(s).ap : 1)), v: 0.8 });
+    if (call) {
+      const callRival = call.id && s.owner[call.id] && E.areLockedRivals(s, p, s.owner[call.id]);
+      out.push({ a: call, cost: Math.max(0.5, (E.blocCallCost ? E.blocCallCost(s).ap : 1)), v: callRival ? 1.8 : 0.8 });
+    }
     // 外交：联盟后的主动退出选项（攻击盟友也会自动退出）
     if (E.isAllied(s, p) && s.players[p].gold >= (s.rules.betrayalCost ?? 10)) {
       const b = E.findBloc(s, p);
@@ -416,7 +444,7 @@
     for (const o of rivals(s, p)) enemyBest = Math.max(enemyBest, story ? (s.epoch?.[o] ?? 100) : E.total(s, o));
     const pl = s.players[p];
     let v = story ? (((s.epoch?.[p] ?? 100) - enemyBest) * 35) : ((E.total(s, p) - enemyBest) * 10);
-    v += pl.gold * 0.15 + pl.ap * 2;
+    v += pl.gold * 0.15 + pl.ap * 2 + (pl.prep || 0) * 1.4;
     v += (E.cityIncome(s, p).income || 0) * 0.7;
     let supplied = 0;
     for (const id of s.g.ids) if (s.owner[id] === p && s.supplied[id]) supplied++;
@@ -684,7 +712,7 @@
       if (E.check(s, p, a)) continue;
       const adj = bloc.members.reduce((n, m) => n + s.g.nb[id].filter((x) => s.owner[x] === m).length, 0);
       const def = E.defensePower(s, id, s.level[id]).total;
-      const v = adj * 0.5 + (s.players[owner].capital === id ? 0.5 : 0) + Math.max(0, 8 - def) * 0.12;
+      const v = adj * 0.5 + (s.players[owner].capital === id ? 0.5 : 0) + Math.max(0, 8 - def) * 0.12 + (E.areLockedRivals(s, p, owner) ? 1.5 : 0);
       if (v > bestV) { bestV = v; best = a; }
     }
     return best;
@@ -775,7 +803,7 @@
       return diploPower(s, p) >= diploPower(s, offer.by);
     }
     if (offer.kind === 'peace') return wantsPeace(s, p, offer.by, offer.city);
-    if (offer.kind === 'marriage') return marriageValue(s, p, offer.by, offer.res || 'energy') >= 2;
+    if (offer.kind === 'marriage') return marriageValue(s, p, offer.by, offer.res || 'energy') >= 3.2;
     return false;
   }
 
@@ -812,30 +840,46 @@
   }
 
   function marriageValue(s, p, to, resource) {
+    if ((s.storyMeta && s.storyMeta.noMarriage) || E.areLockedRivals(s, p, to)) return -Infinity;
     const mine = Math.max(1, diploPower(s, p));
     const theirs = Math.max(1, diploPower(s, to));
     const grudge = E.grievance(s, p, to);
     const border = sharesBorder(s, p, to);
     if (grudge >= 5 || capitalInReach(s, p, to)) return -Infinity;
-    let value = (s.rules.marriageIncome ?? 2) * 0.5;
+    const otherThreat = otherFrontThreat(s, p, to);
+    // 没有其他方向威胁时，不为了和平而把唯一接壤的对手和亲冻住。
+    if (border && otherThreat < mine * 0.55) return -Infinity;
+    let value = (s.rules.marriageIncome ?? 2) * 0.4;
     if (border) {
-      value += Math.min(3, theirs / mine * 2);
-      if (mine >= theirs * 1.6 && otherFrontThreat(s, p, to) < mine) value -= 3;
+      value += Math.min(2.4, theirs / mine * 1.5);
+      if (mine >= theirs * 1.6 && otherThreat < mine) value -= 3;
     }
     if (s.rules.marriageResourceShare) {
       const stock = E.resourceInfo(s, p)[resource];
       const partnerStock = E.resourceInfo(s, to)[resource];
-      if (partnerStock > 0) value += stock === 0 ? 3 : stock < 3 ? 1 : 0;
-      else if (stock > 0) value += 1; // 本方供货，对方获益，双方仍获得和亲收入。
+      if (partnerStock > 0) value += stock === 0 ? 2.6 : stock < 3 ? 0.8 : 0;
+      else if (stock > 0) value += 0.6;
     }
-    return value - grudge * 0.65;
+    return value - grudge * 0.75;
   }
 
   /** AI 主动称臣、和亲或割地；入盟后仍可和联盟外势力和亲。 */
   function diploTarget(s, p) {
     if (s.phase !== 'playing' || s.order.length < 3 || s.surrender || s.allianceOffer || s.diploOffer) return null;
     const pl = s.players[p];
-    if (pl.diploRound === s.round || E.vassalOf(s, p)) return null;
+    const suz = E.vassalOf(s, p);
+    if (suz) {
+      if (!E.check(s, p, { type: 'breakVassal' })) {
+        const myPower = diploPower(s, p), suzPower = Math.max(1, diploPower(s, suz));
+        const suzEpoch = s.epoch ? (s.epoch[suz] ?? 100) : 100;
+        const thirdThreat = otherFrontThreat(s, p, suz);
+        const suzDying = !!s.rules.story && suzEpoch < 25;
+        const strongEnough = myPower >= suzPower * 0.75 && thirdThreat < myPower * 1.15;
+        if (suzDying || strongEnough) return { type: 'breakVassal' };
+      }
+      return null;
+    }
+    if (pl.diploRound === s.round) return null;
     const others = s.order.filter((o) => o !== p && !E.vassalOf(s, o));
     if (!others.length) return null;
     const affordable = (kind, to, city, resource) => {
@@ -861,13 +905,14 @@
       }
       if (best) return best;
     }
+    if (s.round < 3 || (s.storyMeta && s.storyMeta.noMarriage)) return null;
     let best = null, bestValue = -Infinity;
     for (const to of others) {
       if (!affordable('marriage', to)) continue;
       for (const res of ['rare', 'energy', 'steel', 'grain']) {
         const value = marriageValue(s, p, to, res);
         const partner = marriageValue(s, to, p, res);
-        if (value < 2 || partner < 2) continue;
+        if (value < 3.2 || partner < 3.2) continue;
         const mutual = value + partner * 0.25;
         if (mutual > bestValue) { bestValue = mutual; best = { type: 'marriage', to, res }; }
       }

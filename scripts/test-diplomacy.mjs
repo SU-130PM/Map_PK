@@ -157,14 +157,15 @@ function game(players = ['red', 'blue', 'green']) {
   s.players.red.s2 = 10;
   s.players.green.s2 = 10;
   s.rules.cityAtkBase = 0;
+  s.round = 3;
   const t = AI.diploTarget(s, 'red');
-  ok(t && t.type === 'marriage' && t.to === 'green' && t.res, '联盟内的 AI 会尝试与联盟外势力和亲');
+  ok(!t, '只有唯一接壤对手时，AI 不会主动和亲');
   s.current = 'red';
-  ok(E.perform(s, 'red', { type: 'marriage', to: t.to, res: t.res }).ok, '联盟内发起对外和亲请求');
-  ok(AI.acceptDiplo(s, 'green'), 'AI 愿意稳定势均力敌的边境');
+  ok(!E.diploRequestInfo(s, 'red', 'marriage', 'green', null).error, '联盟成员仍可手动对外发起和亲');
+  ok(E.perform(s, 'red', { type: 'marriage', to: 'green', res: 'energy' }).ok, '联盟内发起对外和亲请求');
+  ok(E.respondDiplo(s, 'green', true).accepted, '对外和亲请求可被接受');
   s.grudge = { 'green|red': 6 };
   ok(!AI.acceptDiplo(s, 'green'), '近期仇恨使 AI 拒绝和亲');
-  ok(E.respondDiplo(s, 'green', true).accepted, '对外和亲请求可被接受');
 }
 
 // 4e. 宗藩/联盟残局自动解除
@@ -225,14 +226,19 @@ for (const type of ['peace', 'marriage']) {
 // 9. 和亲按实际资源获益排序。
 {
   const s = game();
-  const supplier = g.ids.find(id => E.info(s, id).res === 'rare');
-  const red = g.ids.find(id => id !== supplier && !E.info(s, id).res && !g.land[supplier].includes(id));
-  const blue = g.ids.find(id => id !== red && id !== supplier && !E.info(s, id).res && !g.land[red].includes(id));
+  s.round = 3;
+  const byShort = Object.fromEntries(D.regions.map((r) => [r.short, r.id]));
+  const greenBorder = byShort['呼和浩特'];
+  const rare = byShort['包头'];
+  const redBorder = byShort['朔州'];
+  const redCapital = byShort['西安'];
+  const blueBorder = byShort['忻州'];
+  const blueCapital = byShort['石家庄'];
   for (const id of g.ids) s.owner[id] = null;
-  for (const [p, capital] of Object.entries({ red, blue, green: supplier })) {
-    s.players[p].capital = capital;
-    s.owner[capital] = p;
-  }
+  s.players.red.capital = redCapital; s.owner[redCapital] = 'red'; s.owner[redBorder] = 'red';
+  s.players.blue.capital = blueCapital; s.owner[blueCapital] = 'blue'; s.owner[blueBorder] = 'blue';
+  s.players.green.capital = rare; s.owner[greenBorder] = 'green'; s.owner[rare] = 'green';
+  s.players.red.s2 = 14; s.players.green.s2 = 10; s.players.blue.s2 = 8;
   E.recomputeSupply(s);
   const offer = AI.diploTarget(s, 'red');
   ok(offer?.type === 'marriage' && offer.to === 'green' && offer.res === 'rare', 'AI 优先选择能提供稀土的对象');

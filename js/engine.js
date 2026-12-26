@@ -46,7 +46,8 @@
     cityDefenseLayers: false, fortUpgrade: false, mobilize: false, industrySiege: false,
     industryBaseCost: 5, railRepairCost: { ap: 1, gold: 2 }, mobilizeCost: 4,
     isolatedDefensePenalty: 0, isolationKeepsFort: false, persistentIsolation: false,
-    isolatedPersistentPenalty: 0, isolationLatePenalty: 0, isolationLateFrom: 5, isolationCollapseRounds: 0, supplySiege: false, siegeBonusCap: 3,
+    isolatedPersistentPenalty: 0, isolationLatePenalty: 0, isolationLateFrom: 5, isolationCollapseRounds: 0, supplySiege: false, siegeBonusCap: 4,
+    prepareCost: { ap: 2, gold: 6 }, prepareMax: 3,
     attackFree: false, attackOnce: false,
     frenzy: false, frenzyTaxFree: 25, frenzyTaxRate: 0.25, marketPairSoftFrom: 0, marketPairSoftGold: 1,
     frenzyRally: false, frenzyRallyBase: 8,
@@ -88,7 +89,7 @@
       attackFree: true, attackOnce: true,
       railExpand: true, railExpandDiscount: 2,
       isolatedDefensePenalty: 1, isolationKeepsFort: true, persistentIsolation: true, isolatedPersistentPenalty: 1, isolationLatePenalty: 1, isolationLateFrom: 5, isolationCollapseRounds: 10,
-      supplySiege: true, siegeBonusCap: 3,
+      supplySiege: true, siegeBonusCap: 4,
       cityOutputCap: 6, cityIncomeCap: 12, goldCap: 25, startGold: 6,
       industryBaseCost: 6, railRepairCost: { ap: 1, gold: 3 }, mobilizeCost: 4,
       cityCost: { attack: { ap: 2, gold: 4 }, fort: { ap: 1, gold: 4 }, fortress: { ap: 2, gold: 8 }, commerce: { ap: 2, gold: 6 }, transport: { ap: 2, gold: 5 }, develop: { ap: 1, gold: 2 } },
@@ -103,7 +104,7 @@
       attackFree: true, attackOnce: true,
       railExpand: true, railExpandDiscount: 2,
       isolatedDefensePenalty: 1, isolationKeepsFort: true, persistentIsolation: true, isolatedPersistentPenalty: 1, isolationLatePenalty: 1, isolationLateFrom: 5, isolationCollapseRounds: 10,
-      supplySiege: true, siegeBonusCap: 3,
+      supplySiege: true, siegeBonusCap: 4,
       provinceScoreCap: 2, regionScoreCap: 3,
       cityOutputCap: 6, cityIncomeCap: 12, goldCap: 25, startGold: 6,
       industryBaseCost: 6, railRepairCost: { ap: 1, gold: 3 }, mobilizeCost: 4,
@@ -118,7 +119,7 @@
       attackFree: true, attackOnce: true,
       railExpand: true, railExpandDiscount: 2,
       isolatedDefensePenalty: 1, isolationKeepsFort: true, persistentIsolation: true, isolatedPersistentPenalty: 1, isolationLatePenalty: 1, isolationLateFrom: 5, isolationCollapseRounds: 10,
-      supplySiege: true, siegeBonusCap: 3,
+      supplySiege: true, siegeBonusCap: 4,
       cityOutputCap: 6, cityIncomeCap: 12, goldCap: 25, startGold: 6,
       industryBaseCost: 6, railRepairCost: { ap: 1, gold: 3 }, mobilizeCost: 4,
       cityCost: { attack: { ap: 2, gold: 4 }, fort: { ap: 1, gold: 4 }, fortress: { ap: 2, gold: 8 }, commerce: { ap: 2, gold: 6 }, transport: { ap: 2, gold: 5 }, develop: { ap: 1, gold: 2 } },
@@ -232,7 +233,7 @@
   }
 
   // ------------------------------------------------------------------ 状态
-  function newPlayer() { return { capital: null, gold: 0, ap: 0, s2: 0, s3: 0, pendingCapital: false, initialCapital: false, seen: {}, controlled: [], income: 0, incomeTotal: 0, seaRefundRound: 0, mobilizedRound: 0, attackedRound: 0, marketMobRound: 0, rarePierceRound: 0, allianceRound: 0, diploRound: 0 }; }
+  function newPlayer() { return { capital: null, gold: 0, ap: 0, s2: 0, s3: 0, pendingCapital: false, initialCapital: false, seen: {}, controlled: [], income: 0, incomeTotal: 0, seaRefundRound: 0, mobilizedRound: 0, attackedRound: 0, marketMobRound: 0, rarePierceRound: 0, allianceRound: 0, diploRound: 0, prep: 0 }; }
   function ensureBlocs(s) {
     if (Array.isArray(s.blocs)) {
       if (s.blocSeq == null) s.blocSeq = s.blocs.length;
@@ -418,6 +419,11 @@
   function hasBlocExternal(s, b) {
     return s.order.some((o) => s.players[o] && !s.players[o].out && isBlocExternal(s, b, o));
   }
+  function areLockedRivals(s, a, b) {
+    if (!a || !b || a === b) return false;
+    const ba = findBloc(s, a), bb = findBloc(s, b);
+    return !!(ba && bb && ba.id !== bb.id && ba.locked && bb.locked && hasBlocExternal(s, ba) && hasBlocExternal(s, bb));
+  }
   function enforceAllianceEligibility(s) {
     const blocs = ensureBlocs(s);
     let changed = false;
@@ -544,6 +550,13 @@
       const leader = members.includes(b.leader) ? b.leader : members[0];
       blocs.push({ leader, members, locked: !!b.locked });
     }
+    const vassals = [];
+    for (const v of (scenario.vassals || [])) {
+      if (!v || !v.vassal || !v.suzerain || v.vassal === v.suzerain) continue;
+      if (turnOrder.includes(v.vassal) && turnOrder.includes(v.suzerain)) {
+        vassals.push({ vassal: v.vassal, suzerain: v.suzerain });
+      }
+    }
     return {
       id: scenario.id, name: scenario.name || scenario.id, title: scenario.title || scenario.name || scenario.id,
       description: scenario.description || '', colors, owners, capitals, conflicts, missing, noCapitalFactions,
@@ -551,6 +564,8 @@
       frontForts,
       supplyLinks,
       blocs,
+      vassals,
+      noMarriage: !!scenario.noMarriage,
       roundLimit: scenario.roundLimit || 0,
     };
   }
@@ -585,6 +600,7 @@
     }
     s.storyMeta = {
       id: story.id || '', name: story.name || story.id || '剧情', title: story.title || story.name || '剧情',
+      noMarriage: !!story.noMarriage,
       factions: (story.factions || []).map((f) => ({ color: f.color, name: f.name }))
     };
     for (const id of s.g.ids) {
@@ -611,6 +627,14 @@
         s.blocs.push({ id: 'b' + (++s.blocSeq), leader, members, foundedRound: 1, lastCallRound: null, call: null, locked: !!b.locked });
       }
     }
+    if (Array.isArray(story.vassals) && story.vassals.length) {
+      s.vassalOf = {};
+      for (const v of story.vassals) {
+        if (!v || !activeSet.has(v.vassal) || !activeSet.has(v.suzerain) || v.vassal === v.suzerain) continue;
+        if (findBloc(s, v.vassal)) continue;
+        s.vassalOf[v.vassal] = v.suzerain;
+      }
+    }
     s.pickIdx = s.order.length;
     startPlay(s);
     for (const p of s.order) { s.players[p].controlled = provinceControl(s, p); s.players[p].gold = s.rules.goldCap; }
@@ -629,7 +653,7 @@
     for (const p of s.order) { players[p] = clonePlayer(s.players[p]); zoneCtl[p] = s.zoneCtl[p].slice(); stratPending[p] = s.stratPending[p]; polGain[p] = s.polGain[p]; }
     return Object.assign({}, s, {
       owner: Object.assign({}, s.owner), level: Object.assign({}, s.level), supplied: Object.assign({}, s.supplied),
-      claimed: Object.assign({}, s.claimed), siege: Object.assign({}, s.siege), builtRound: Object.assign({}, s.builtRound),
+      claimed: Object.assign({}, s.claimed), siege: cloneFac(s.siege), builtRound: Object.assign({}, s.builtRound),
       attackedRound: Object.assign({}, s.attackedRound), fac: cloneFac(s.fac), zoneCtl, stratPending, polGain,
       railDown: Object.assign({}, s.railDown),
       mobilized: Object.assign({}, s.mobilized),
@@ -812,8 +836,14 @@
   /** 己方补给正常地区可提供的邻接支援：邻接数量提供基础，最强交通节点提供加成，合计 0~3 */
   function cityTSupport(s, target, player) {
     let n = 0, traffic = 0;
+    const targetOwner = s.owner[target];
+    const allowAlly = targetOwner !== player && (!targetOwner || !isAllied(s, player, targetOwner));
     for (const nb of s.g.land[target]) {
-      if (s.owner[nb] === player && s.supplied[nb]) { n++; traffic = Math.max(traffic, supAbility(s, nb)); }
+      const no = s.owner[nb];
+      if (!no || !s.supplied[nb]) continue;
+      if (no === player || (allowAlly && isAllied(s, player, no))) {
+        n++; traffic = Math.max(traffic, supAbility(s, nb));
+      }
     }
     const base = Math.min(2, Math.floor(n / 2));
     return Math.min(3, base + traffic);
@@ -1114,29 +1144,46 @@
     for (const seg of fixed) delete s.railDown[railKey(seg.from, seg.to)];
     return fixed;
   }
-  function railSupport(s, target, player) {
-    if (!s.rules.rail || !s.rules.city || !s.g.rail) return 0;
+  function railTraverseFor(s, target, player) {
+    const empty = { hasStation: false, hasCapital: false, hasIndustry: false, edges: 0 };
+    if (!s.rules.rail || !s.rules.city || !s.g.rail || !target) return empty;
+    const cap = s.players[player] && s.players[player].capital;
     const q = [];
     const seen = new Set();
+    const edges = new Set();
+    let hasStation = false, hasCapital = false, hasIndustry = false;
     for (const n of s.g.land[target]) {
-      if (s.owner[n] === player && s.supplied[n]) {
-        // 前线自身有站点或天然枢纽，且接入一段未中断的己方铁路，也可组织铁路支援
-        if (isRailStation(s, n) && s.g.rail[n].some((x) => s.owner[x] === player && s.supplied[x] && !railDamaged(s, n, x))) return 1;
-        q.push({ id: n, d: 0 }); seen.add(n);
+      if (s.owner[n] !== player || !s.supplied[n]) continue;
+      if (!(s.g.rail[n] || []).some((x) => s.owner[x] === player && s.supplied[x] && !railDamaged(s, n, x))) continue;
+      if (!seen.has(n)) {
+        seen.add(n); q.push({ id: n, d: 0 });
+        if (isRailStation(s, n)) hasStation = true;
       }
     }
-    if (!q.length) return 0;
+    if (!q.length) return empty;
     while (q.length) {
       const cur = q.shift();
-      if (cur.d > 0 && isRailStation(s, cur.id)) return 1;
-      for (const n of s.g.rail[cur.id]) {
-        if (seen.has(n)) continue;
-        if (s.owner[n] !== player || !s.supplied[n]) continue;
-        if (railDamaged(s, cur.id, n)) continue;
-        seen.add(n); q.push({ id: n, d: cur.d + 1 });
+      if (cur.d > 0 && isRailStation(s, cur.id)) hasStation = true;
+      if (cap && cur.id === cap) hasCapital = true;
+      if (s.rules.industry && effI(s, cur.id) >= 3) hasIndustry = true;
+      for (const n of (s.g.rail[cur.id] || [])) {
+        if (s.owner[n] !== player || !s.supplied[n] || railDamaged(s, cur.id, n)) continue;
+        edges.add(railKey(cur.id, n));
+        if (!seen.has(n)) { seen.add(n); q.push({ id: n, d: cur.d + 1 }); }
       }
     }
-    return 0;
+    return { hasStation, hasCapital, hasIndustry, edges: edges.size };
+  }
+  function railSupport(s, target, player, forAttack) {
+    const infoR = railTraverseFor(s, target, player);
+    if (!infoR.hasStation) return 0;
+    if (forAttack && infoR.hasCapital && infoR.hasIndustry) return 2;
+    return 1;
+  }
+  function railAttackSave(s, target, player) {
+    const infoR = railTraverseFor(s, target, player);
+    const need = s.rules.railLogisticsEdges ?? 8;
+    return infoR.hasStation && infoR.edges >= need ? 1 : 0;
   }
   /** port 值：1=枢纽港(+2)，2=区域港口(+1)；数值越大不代表等级越高 */
   function navalSupport(pa) { return pa.sea ? (pa.best === 1 ? 2 : pa.best === 2 ? 1 : 0) : 0; }
@@ -1212,6 +1259,12 @@
       const used = s.players[p].rallyRound === s.round;
       return { ap: 0, gold: s.rules.frenzyRallyBase, rally: true, used };
     }
+    if (t === 'prepare') {
+      const pc = s.rules.prepareCost || { ap: 2, gold: 6 };
+      const max = s.rules.prepareMax ?? 3;
+      const stack = (s.players[p] && s.players[p].prep) || 0;
+      return { ap: pc.ap ?? 2, gold: pc.gold ?? 6, prepare: true, stack, max };
+    }
     if (t === 'industry') {
       if (!s.rules.industry || !s.rules.city || !a.id || !s.fac[a.id]) return null;
       const energySave = s.rules.resources ? resourceEffects(s, p).energyIndustryDiscount : 0;
@@ -1284,7 +1337,10 @@
     gold -= (discount + steelSave);
     gold = Math.max(1, gold);
     let callSave = 0;
+    let railAtkSave = 0;
     if (t === 'attack') {
+      railAtkSave = id ? railAttackSave(s, id, p) : 0;
+      gold = Math.max(1, gold - railAtkSave);
       callSave = blocCallGoldSave(s, p, id);
       gold = Math.max(0, gold - callSave);
     }
@@ -1296,7 +1352,7 @@
         marketMob = true;
       }
     }
-    return { ap, gold, industrySave, railSave, steelSave, expansionSave, railExpand, marketMob, callSave };
+    return { ap, gold, industrySave, railSave, steelSave, expansionSave, railExpand, marketMob, callSave, railAtkSave };
   }
 
   function defensePower(s, id, level) {
@@ -1334,33 +1390,42 @@
   }
   function surroundCount(s, p, id) {
     let n = 0;
-    for (const nb of s.g.nb[id]) if (s.owner[nb] === p && s.supplied[nb]) n++;
+    const targetOwner = s.owner[id];
+    const allowAlly = !targetOwner || !isAllied(s, p, targetOwner);
+    for (const nb of s.g.nb[id]) {
+      const no = s.owner[nb];
+      if (!no || !s.supplied[nb]) continue;
+      if (no === p || (allowAlly && isAllied(s, p, no))) n++;
+    }
     return n;
   }
   function attackPower(s, p, id) {
     const callAtk = blocCallAttackBonus(s, p, id);
     const protectAtk = vassalProtectBonus(s, p, id);
+    const prepAtk = Math.min(s.rules.prepareMax ?? 3, (s.players[p] && s.players[p].prep) || 0);
     if (s.rules.city) {
       const land = cityTSupport(s, id, p);
       const pa = portAssist(s, id, p);
       const naval = pa.sea && seaOnly(s, id, p) ? navalSupport(pa) : 0;
-      const rail = railSupport(s, id, p);
+      const rail = railSupport(s, id, p, true);
       const t = Math.min(3, land + naval + rail);
       let surround = 0;
       if (s.rules.citySurround) { const n = surroundCount(s, p, id); surround = n >= 5 ? 2 : n >= s.rules.citySurroundMin ? 1 : 0; surround *= s.rules.citySurroundBonus; }
       const sg = s.siege[id];
-      const baseSiege = s.rules.siege && sg && sg.by === p && sg.round < s.round ? s.rules.siegeBonus : 0;
+      const siegeStacks = s.rules.siege && sg && sg.by === p && sg.round < s.round ? Math.max(1, sg.stacks || 1) : 0;
+      const baseSiege = siegeStacks ? (s.rules.siegeBonus + Math.max(0, siegeStacks - 1)) : 0;
       const defender = s.owner[id];
       const supplySiegeBonus = s.rules.supplySiege && defender && !s.supplied[id] ? 1 : 0;
-      const rawSiege = Math.min(s.rules.siegeBonusCap || 3, baseSiege + supplySiegeBonus);
+      const rawSiege = Math.min(s.rules.siegeBonusCap || 4, baseSiege + supplySiegeBonus);
       const siegeResisted = s.rules.industrySiege && defender && s.supplied[id] && s.level[id] > 0 && effI(s, id) >= 3 ? Math.min(1, rawSiege) : 0;
       const siege = rawSiege - siegeResisted;
-      return { total: s.rules.cityAtkBase + t + surround + siege + callAtk + protectAtk, support: t, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, surround, siege, rawSiege, baseSiege, supplySiegeBonus, siegeResisted, callAtk, protectAtk };
+      return { total: s.rules.cityAtkBase + t + surround + siege + callAtk + protectAtk + prepAtk, support: t, landSupport: land, naval, rail, sea: pa.sea, bestPort: pa.best, surround, siege, siegeStacks, rawSiege, baseSiege, supplySiegeBonus, siegeResisted, callAtk, protectAtk, prepAtk };
     }
     const sup = supportCount(s, id, p, s.rules.atkSupportCap);
     const sg = s.siege[id];
-    const sb = s.rules.siege && sg && sg.by === p && sg.round < s.round ? s.rules.siegeBonus : 0;
-    return { total: s.rules.baseAtk + sup + sb + callAtk + protectAtk, support: sup, siege: sb, callAtk, protectAtk };
+    const siegeStacks = s.rules.siege && sg && sg.by === p && sg.round < s.round ? Math.max(1, sg.stacks || 1) : 0;
+    const sb = siegeStacks ? Math.min(s.rules.siegeBonusCap || 4, s.rules.siegeBonus + Math.max(0, siegeStacks - 1)) : 0;
+    return { total: s.rules.baseAtk + sup + sb + callAtk + protectAtk + prepAtk, support: sup, siege: sb, siegeStacks, callAtk, protectAtk, prepAtk };
   }
   /** 对 viewer 可见的战斗预估 */
   function preview(s, p, id, useTrue) {
@@ -1369,7 +1434,7 @@
     const d = defensePower(s, id, kn.level);
     const rp = rarePierceFor(s, p, id, d);
     const finalDef = Math.max(0, d.total - rp.amt);
-    return { atk: a.total, def: finalDef, atkSupport: a.support, atkNaval: a.naval || 0, atkRail: a.rail || 0, atkSiege: a.siege || 0, atkSiegeResisted: a.siegeResisted || 0, atkSupplySiege: a.supplySiegeBonus || 0, atkCall: a.callAtk || 0, steelDef: d.steelDef || 0, rarePierce: rp.amt, rarePierceFrom: rp.from, rarePierceParts: rp.parts || [], defSupport: d.support, defNaval: d.naval || 0, defRail: d.rail || 0, defIsolated: !!d.isolated, defPersistent: !!d.persistent, defIsolationRounds: d.isolatedRounds || 0, defIsolationPenalty: d.isolatedPenalty || 0, defPersistentPenalty: d.persistentPenalty || 0, defLatePenalty: d.latePenalty || 0, sea: !!a.sea, surround: a.surround || 0, siege: a.siege, terrain: d.terrain, barrier: d.barrier || 0, level: kn.level, exact: !!kn.exact, autoReveal: !!kn.autoReveal, win: a.total > finalDef };
+    return { atk: a.total, def: finalDef, atkSupport: a.support, atkNaval: a.naval || 0, atkRail: a.rail || 0, atkSiege: a.siege || 0, atkSiegeStacks: a.siegeStacks || 0, atkSiegeResisted: a.siegeResisted || 0, atkSupplySiege: a.supplySiegeBonus || 0, atkCall: a.callAtk || 0, atkPrep: a.prepAtk || 0, steelDef: d.steelDef || 0, rarePierce: rp.amt, rarePierceFrom: rp.from, rarePierceParts: rp.parts || [], defSupport: d.support, defNaval: d.naval || 0, defRail: d.rail || 0, defIsolated: !!d.isolated, defPersistent: !!d.persistent, defIsolationRounds: d.isolatedRounds || 0, defIsolationPenalty: d.isolatedPenalty || 0, defPersistentPenalty: d.persistentPenalty || 0, defLatePenalty: d.latePenalty || 0, sea: !!a.sea, surround: a.surround || 0, siege: a.siege, terrain: d.terrain, barrier: d.barrier || 0, level: kn.level, exact: !!kn.exact, autoReveal: !!kn.autoReveal, win: a.total > finalDef };
   }
 
   // ------------------------------------------------------------------ 首都选择
@@ -1436,6 +1501,11 @@
     const c = costOf(s, p, { type: 'rally' });
     return !!c && !c.used && s.players[p].gold >= c.gold;
   }
+  function canPrepare(s, p) {
+    if (phaseErr(s, p)) return false;
+    const c = costOf(s, p, { type: 'prepare' });
+    return !!c && c.stack < c.max && s.players[p].ap >= c.ap && s.players[p].gold >= c.gold;
+  }
   function phaseErr(s, p) {
     if (s.phase !== 'playing') return '对局未在进行';
     if (s.current !== p) return '现在不是你的行动阶段';
@@ -1448,7 +1518,14 @@
   function hasSuppliedNeighbor(s, id, p) { return s.g.nb[id].some((n) => s.owner[n] === p && s.supplied[n]); }
   function hasAttackSource(s, id, p) {
     const fresh = s.rules.story && s.storyFreshCapture;
-    return s.g.nb[id].some((n) => s.owner[n] === p && s.supplied[n] && !(fresh && fresh[n] === s.round));
+    const targetOwner = s.owner[id];
+    const allowAlly = !targetOwner || !isAllied(s, p, targetOwner);
+    return s.g.nb[id].some((n) => {
+      const no = s.owner[n];
+      if (!no || !s.supplied[n]) return false;
+      if (fresh && fresh[n] === s.round) return false;
+      return no === p || (allowAlly && isAllied(s, p, no));
+    });
   }
 
   /** 返回 null 表示可执行，否则返回原因 */
@@ -1463,6 +1540,12 @@
     if (a.type === 'rally') {
       if (c.used) return '本回合已征调过（每回合限 1 次）';
       return pl.gold < c.gold ? `金币不足（需要 ${c.gold} 金币）` : null;
+    }
+    if (a.type === 'prepare') {
+      if (c.stack >= c.max) return `战备攻势已达上限（+${c.max}）`;
+      if (pl.ap < c.ap) return `行动力不足（需要 ${c.ap} AP）`;
+      if (pl.gold < c.gold) return `金币不足（需要 ${c.gold} 金币）`;
+      return null;
     }
     if (a.type === 'alliance') {
       const info = allianceRequestInfo(s, p, a.to);
@@ -1648,6 +1731,16 @@
       addLog(s, `${PNAME[p]}花 ${c.gold} 金币征调：本阶段 +1 AP（每回合限 1 次）。`, p);
       return { ok: true, type: 'rally', id: null, gold: c.gold };
     }
+    if (a.type === 'prepare') {
+      const pl = s.players[p]; const c = costOf(s, p, a);
+      pl.ap -= c.ap; pl.gold -= c.gold; pl.prep = Math.min(c.max, (pl.prep || 0) + 1);
+      s.stats[p].prepare = (s.stats[p].prepare || 0) + 1;
+      bumpVer(s);
+      addLog(s, `${PNAME[p]}整军备战：战备攻势 +1（当前 +${pl.prep}/${c.max}，下次进攻生效并消耗）。`, p);
+      const out = { ok: true, type: 'prepare', id: null, ap: c.ap, gold: c.gold, prep: pl.prep };
+      if (s.phase === 'playing' && pl.ap <= 0 && !canRally(s, p)) out.autoEnd = true;
+      return out;
+    }
     if (a.type === 'alliance') return requestAlliance(s, p, a.to);
     if (a.type === 'breakAlliance') return breakAlliance(s, p);
     if (a.type === 'blocCall') return issueBlocCall(s, p, a);
@@ -1738,6 +1831,7 @@
       s.players[p].attackedRound = s.round;
       const defender = s.owner[id];
       const atk = attackPower(s, p, id);
+      if (atk.prepAtk > 0) s.players[p].prep = 0;
       const def = defensePower(s, id, s.level[id]);
       const rp = rarePierceFor(s, p, id, def);
       const finalDef = Math.max(0, def.total - rp.amt);
@@ -1755,9 +1849,9 @@
       const rpTxt = rp.amt ? ` - 💎稀土破甲 ${rp.amt}（${rp.parts.join('、')}）` : '';
       const detail = s.rules.city
         ? (s.rules.cityDefenseLayers
-          ? `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.rail ? '（含铁路 '+atk.rail+'）' : ''}${atk.naval ? '（含海运 '+atk.naval+'）' : ''}${atk.surround ? '+包围' + atk.surround : ''}${atk.baseSiege ? '+围攻' + atk.baseSiege : ''}${atk.supplySiegeBonus ? '+孤立围攻' + atk.supplySiegeBonus : ''}${atk.siegeResisted ? '（工业抵抗 '+atk.siegeResisted+'）' : ''}） vs 防御 ${finalDef}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level}${def.steelDef ? ' + ⚙钢铁 ' + def.steelDef : ''} + 支援 ${def.support}${def.mobilized ? ' + 动员 ' + def.mobilized : ''}${def.isolatedPenalty ? ' - 补给中断 ' + def.isolatedPenalty : ''}${def.persistentPenalty ? ' - 持续孤立 ' + def.persistentPenalty : ''}${def.latePenalty ? ' - 长期孤立 ' + def.latePenalty : ''}${rpTxt}）`
-          : `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.rail ? '（含铁路 '+atk.rail+'）' : ''}${atk.naval ? '（含海运 '+atk.naval+'）' : ''}${atk.surround ? '+包围' + atk.surround : ''}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${finalDef}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level}${def.steelDef ? ' + ⚙钢铁 ' + def.steelDef : ''} + 支援 ${def.support}${def.rail ? '（含铁路 '+def.rail+'）' : ''}${def.naval ? '（含海运 '+def.naval+'）' : ''}${s.rules.cityDefBonusCap < 6 ? '，加成上限 +' + s.rules.cityDefBonusCap : ''}${rpTxt}）`)
-        : `攻击 ${atk.total}（基础${s.rules.baseAtk}+支援${atk.support}${atk.siege ? '+围攻' + atk.siege : ''}） vs 防御 ${finalDef}（基础${s.rules.baseDef}+等级${def.level}+地形${def.terrain}+支援${def.support}）`;
+          ? `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.rail ? '（含铁路 '+atk.rail+'）' : ''}${atk.naval ? '（含海运 '+atk.naval+'）' : ''}${atk.surround ? '+包围' + atk.surround : ''}${atk.baseSiege ? '+围攻' + atk.baseSiege : ''}${atk.supplySiegeBonus ? '+孤立围攻' + atk.supplySiegeBonus : ''}${atk.siegeResisted ? '（工业抵抗 '+atk.siegeResisted+'）' : ''}${atk.prepAtk ? '+整军' + atk.prepAtk : ''}） vs 防御 ${finalDef}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level}${def.steelDef ? ' + ⚙钢铁 ' + def.steelDef : ''} + 支援 ${def.support}${def.mobilized ? ' + 动员 ' + def.mobilized : ''}${def.isolatedPenalty ? ' - 补给中断 ' + def.isolatedPenalty : ''}${def.persistentPenalty ? ' - 持续孤立 ' + def.persistentPenalty : ''}${def.latePenalty ? ' - 长期孤立 ' + def.latePenalty : ''}${rpTxt}）`
+          : `攻击 ${atk.total}（基础 ${s.rules.cityAtkBase} + 交通支援 ${atk.support}${atk.rail ? '（含铁路 '+atk.rail+'）' : ''}${atk.naval ? '（含海运 '+atk.naval+'）' : ''}${atk.surround ? '+包围' + atk.surround : ''}${atk.siege ? '+围攻' + atk.siege : ''}${atk.prepAtk ? '+整军' + atk.prepAtk : ''}） vs 防御 ${finalDef}（基础 ${s.rules.cityDefBase} + 天然 ${def.terrain}${def.barrier ? ' + 屏障 ' + def.barrier : ''} + 工事 ${def.level}${def.steelDef ? ' + ⚙钢铁 ' + def.steelDef : ''} + 支援 ${def.support}${def.rail ? '（含铁路 '+def.rail+'）' : ''}${def.naval ? '（含海运 '+def.naval+'）' : ''}${s.rules.cityDefBonusCap < 6 ? '，加成上限 +' + s.rules.cityDefBonusCap : ''}${rpTxt}）`)
+        : `攻击 ${atk.total}（基础${s.rules.baseAtk}+支援${atk.support}${atk.siege ? '+围攻' + atk.siege : ''}${atk.prepAtk ? '+整军' + atk.prepAtk : ''}） vs 防御 ${finalDef}（基础${s.rules.baseDef}+等级${def.level}+地形${def.terrain}+支援${def.support}）`;
       if (win) {
         addGrudge(s, defender, p, 2);
         st.attackWin++;
@@ -1821,7 +1915,11 @@
           else finish(s, p, `${PNAME[defender]}失去全部领土`);
         }
       } else {
-        if (s.rules.siege) s.siege[id] = { by: p, round: s.round };
+        if (s.rules.siege) {
+          const prev = s.siege[id];
+          const stacks = prev && prev.by === p && prev.round < s.round ? Math.min(3, (prev.stacks || 1) + 1) : 1;
+          s.siege[id] = { by: p, round: s.round, stacks };
+        }
         addLog(s, `${PNAME[p]}进攻 ${r.short} 失败。`);
         addLog(s, detail, p);
         s.events.push({ type: 'repelled', id, p });
@@ -2781,6 +2879,7 @@
     }
     if (kind === 'peace') {
       if (pVassal || tVassal) return { error: '附庸不能割地求和' };
+      if (areLockedRivals(s, p, to)) return { error: '对立锁定阵营之间不能割地求和' };
       const id = city;
       if (!id || s.owner[id] !== p) return { error: '只能割让自己的城市' };
       if (s.players[p].capital === id) return { error: '首都不能割让' };
@@ -2792,7 +2891,9 @@
       return { cost: { ap: 1, gold: 0 } };
     }
     if (kind === 'marriage') {
+      if (s.storyMeta && s.storyMeta.noMarriage) return { error: '该剧本未启用和亲外交' };
       if (pVassal || tVassal) return { error: '附庸不能和亲' };
+      if (areLockedRivals(s, p, to)) return { error: '对立锁定阵营之间不能和亲' };
       const shared = res || 'energy';
       if (!['energy', 'steel', 'grain', 'rare'].includes(shared)) return { error: '请选择要共享的战略资源' };
       if (isAllied(s, p, to)) return { error: '联盟成员之间不需要和亲' };
@@ -2931,10 +3032,10 @@
 
   return {
     OPP, PNAME, TERRAIN_NAME, DIR_NAME, TRAIT_NAME, RES_NAME, RES_ICON, BASE_RULES, FRENZY_RULES, PRESETS, makeRules, buildGraph, newGame, newStoryGame, resolveStoryScenario, clone, distance,
-    costOf, canRally, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, marketAccess, isMarketNode, isMarketHubNode, industryLootReady, resourceInfo, resourceEffects, rareRevealAt, rarePierceFor, marketLinkInfo, railSupport, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
+    costOf, canRally, canPrepare, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, marketAccess, isMarketNode, isMarketHubNode, industryLootReady, resourceInfo, resourceEffects, rareRevealAt, rarePierceFor, marketLinkInfo, railSupport, railAttackSave, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
     pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, endPhaseGain, recomputeSupply, isPersistentIsolation, isolationRounds, supplyInfo, railExpandSource, railExpandSave, settle,
     requestSurrender, cancelSurrender, voteSurrender,
-    isAllied, requestAlliance, respondAlliance, cancelAlliance, breakAlliance, issueBlocCall, transferBlocLeader, findBloc, blocCap, blocCallCost, activeBlocCall, allianceRequestInfo, allianceJoinCost, ensureBlocs, hasBlocExternal,
+    isAllied, requestAlliance, respondAlliance, cancelAlliance, breakAlliance, issueBlocCall, transferBlocLeader, findBloc, blocCap, blocCallCost, activeBlocCall, allianceRequestInfo, allianceJoinCost, ensureBlocs, hasBlocExternal, areLockedRivals,
     vassalOf, vassalCap, activePact, sharesLandBorder, diploRequestInfo, requestDiplo, respondDiplo, cancelDiplo, breakVassal, breakMarriage, enforceAllianceEligibility,
     storyDistance, storyKeyValue, storyFlipFactor, storyApBonus, storyRanking, storySettle, storyDominanceLoss, isStoryScorched, isStoryDynamicCoreOf,
     territory, total, scoreParts, ownedIds, provinceControl, provinceProgress, knownLevel, preview, attackPower, defensePower,

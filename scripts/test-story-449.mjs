@@ -37,5 +37,5 @@ const expected = {
 };
 for (const [name, color] of Object.entries(expected)) ok((sc.owners[by[name].id] || 'neutral') === color, `${name} 归 ${color}`);
 for (const r of D.regions.filter((r) => ['安徽省', '江苏省'].includes(r.prov))) ok(sc.owners[r.id] === 'green', `${r.short} 归宋`);
-ok(globalThis.window.STORY_DATA.scenarios.map((x) => x.id).join(',') === '-280,262,327,383,384/6,386/12,395/12,409,449,572,639/12,669,943,1111,1208,1920/7,1926/7,1937/7,2026', '剧本下拉按年月递增');
+ok(globalThis.window.STORY_DATA.scenarios.map((x) => x.id).join(',') === '-280,-206,200,262,327,383,384/6,386/12,395/12,409,449,572,619/4,639/12,669,756,943,1111,1208,1363,1644/9,1920/7,1926/7,1937/7,1940/8,2026', '剧本下拉按年月递增');
 console.log('Story 449 unit tests passed: ' + passed);
