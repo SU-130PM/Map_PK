@@ -538,11 +538,6 @@
       const a = byShort[pair[0]], b = byShort[pair[1]];
       if (a && b) supplyLinks.push([a.id, b.id]); else missing.push('补给线:' + pair.join('-'));
     }
-    for (const c of turnOrder) colors.push(c);
-    const orderedFactions = turnOrder.map((c) => {
-      const f = scenario.factions.find((x) => x.color === c);
-      return { color: f.color, name: f.name };
-    });
     const blocs = [];
     for (const b of (scenario.blocs || [])) {
       const members = (b.members || []).filter((c) => turnOrder.includes(c));
@@ -557,6 +552,48 @@
         vassals.push({ vassal: v.vassal, suzerain: v.suzerain });
       }
     }
+    // 预设同盟或宗藩视为同一阵营，自动交错行动顺序，避免同一阵营连续行动造成过强先手滚雪球
+    let finalOrder = turnOrder;
+    if (blocs.length || vassals.length) {
+      const parent = {};
+      for (const c of turnOrder) parent[c] = c;
+      const find = (x) => (parent[x] === x ? x : (parent[x] = find(parent[x])));
+      const unite = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[rb] = ra; };
+      for (const b of blocs) for (let i = 1; i < b.members.length; i++) unite(b.members[0], b.members[i]);
+      for (const v of vassals) unite(v.suzerain, v.vassal);
+      const groups = new Map();
+      for (const c of turnOrder) {
+        const g = find(c);
+        if (!groups.has(g)) groups.set(g, []);
+        groups.get(g).push(c);
+      }
+      const orderIdx = Object.fromEntries(turnOrder.map((c, i) => [c, i]));
+      const interleaved = [];
+      let prevGroup = null;
+      while (interleaved.length < turnOrder.length) {
+        const active = [...groups.entries()].filter(([, arr]) => arr.length > 0);
+        let pool = active.filter(([g]) => g !== prevGroup);
+        if (!pool.length) pool = active;
+        if (interleaved.length === 0) {
+          const firstG = find(turnOrder[0]);
+          const hit = pool.find(([g]) => g === firstG);
+          if (hit) pool = [hit];
+        } else {
+          // 优先从剩余人数最多的非同阵营中取人；同人数时按原顺位先后
+          pool.sort((a, b) => (b[1].length - a[1].length) || (orderIdx[a[1][0]] - orderIdx[b[1][0]]));
+        }
+        const [chosenG, arr] = pool[0];
+        interleaved.push(arr.shift());
+        prevGroup = chosenG;
+      }
+      finalOrder = interleaved;
+    }
+    noCapitalFactions.sort((a, b) => finalOrder.indexOf(a) - finalOrder.indexOf(b));
+    for (const c of finalOrder) colors.push(c);
+    const orderedFactions = finalOrder.map((c) => {
+      const f = scenario.factions.find((x) => x.color === c);
+      return { color: f.color, name: f.name };
+    });
     return {
       id: scenario.id, name: scenario.name || scenario.id, title: scenario.title || scenario.name || scenario.id,
       description: scenario.description || '', colors, owners, capitals, conflicts, missing, noCapitalFactions,
@@ -1620,6 +1657,7 @@
           const mySuz = vassalOf(s, p), targetSuz = vassalOf(s, owner);
           if (activePact(s, p, owner)) return '停战或和亲期间不能进攻';
           if (mySuz && owner === mySuz) return '附庸不能进攻宗主';
+          if (mySuz && isAllied(s, mySuz, owner)) return '附庸不能进攻宗主的盟友';
           if (targetSuz === p) return '不能进攻自己的附庸';
           if (mySuz && targetSuz === mySuz) return '不能进攻同一宗主下的其他附庸';
           if (targetSuz && (isAllied(s, p, targetSuz) || activePact(s, p, targetSuz))) return '需先解除与宗主的联盟/停战/和亲';
@@ -2181,7 +2219,7 @@
     return !!(c && c.owner === p && c.streak >= need);
   }
   function isStoryScorched(s, id) {
-    return !!(s.storyScorch && s.storyScorch[id] && s.round < s.storyScorch[id].until);
+    return !!(s.storyScorch && s.storyScorch[id]);
   }
   function maybeScorchCity(s, id) {
     if (!storyIsA(s) || isStoryAnyCapital(s, id)) return;

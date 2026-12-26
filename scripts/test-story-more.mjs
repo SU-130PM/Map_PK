@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import E from '../js/engine.js';
 
@@ -17,7 +17,7 @@ const checks = [
   ['756', 7, 364, 1, 0, false],
   ['1363', 11, 366, 0, 4, false],
   ['1644/9', 8, 367, 0, 1, false],
-  ['1940/8', 13, 386, 2, 0, true],
+  ['1940/8', 13, 386, 2, 4, true],
 ];
 for (const [id, factions, owners, blocs, vassals, noMarriage] of checks) {
   const raw = window.STORY_DATA.scenarios.find((s) => s.id === id);

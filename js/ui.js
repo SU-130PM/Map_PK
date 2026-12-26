@@ -748,7 +748,9 @@
       for (const z of suzerains) {
         const list = G.order.filter((v) => vassals[v] === z);
         h += `<div class="ally-group vassal">`;
-        h += `<div class="ally-row"><span class="pact-tag vassal">宗主</span><i class="ally-dot ${z}"></i><span>${onlineLabel(z)}</span><span class="ally-status">附庸 ${list.length}/${E.vassalCap(G)}</span></div>`;
+        const vcap = E.vassalCap(G);
+        const vtxt = list.length > vcap ? `附庸 ${list.length}方` : `附庸 ${list.length}/${vcap}`;
+        h += `<div class="ally-row"><span class="pact-tag vassal">宗主</span><i class="ally-dot ${z}"></i><span>${onlineLabel(z)}</span><span class="ally-status">${vtxt}</span></div>`;
         for (const v of list) h += `<div class="ally-row"><span class="ally-sub">↳</span><i class="ally-dot ${v}"></i><span>${onlineLabel(v)}</span><span class="ally-status">附庸</span></div>`;
         h += `</div>`;
       }
