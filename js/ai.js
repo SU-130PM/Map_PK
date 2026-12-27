@@ -160,6 +160,35 @@
     return Math.min(bonus,12);
   }
 
+  const distCache = new WeakMap();
+  function distToCity(s, targetId) {
+    if (!targetId) return null;
+    let byGraph = distCache.get(s.g);
+    if (!byGraph) { byGraph = new Map(); distCache.set(s.g, byGraph); }
+    let dist = byGraph.get(targetId);
+    if (dist) return dist;
+    dist = { [targetId]: 0 };
+    const q = [targetId];
+    for (let i = 0; i < q.length; i++) {
+      const cur = q[i], d = dist[cur] + 1;
+      for (const n of (s.g.nb[cur] || [])) {
+        if (dist[n] === undefined) { dist[n] = d; q.push(n); }
+      }
+    }
+    byGraph.set(targetId, dist);
+    return dist;
+  }
+  function goalApproach(s, p) {
+    const goal = s.campaign?.goals?.[p];
+    if (!goal || s.round > goal.round || !goal.second || s.owner[goal.second] === p) return null;
+    const dist = distToCity(s, goal.second);
+    let minD = Infinity;
+    for (const id of s.g.ids) {
+      if (s.owner[id] === p && dist[id] !== undefined && dist[id] < minD) minD = dist[id];
+    }
+    return minD < Infinity ? { goal, dist, minD, rem: goal.round - s.round } : null;
+  }
+
   function objective(s,p,id,plan) {
     const o = s.owner[id], r = E.info(s,id);
     const key = E.storyKeyValue(s,id) > 0;
@@ -208,6 +237,10 @@
     const pl = s.players[p];
     const last = roundsLeft(s) <= 1;
     const story = !!s.rules.story;
+    const gApp = story ? goalApproach(s, p) : null;
+    const offUntil = s.campaign?.offensive?.[p] || 0;
+    const offRem = offUntil >= s.round ? (offUntil - s.round + 1) : 0;
+    const inAusterity = (s.campaign?.austerity?.[p] || 0) >= s.round;
     const startOwned = s.startOwned || {};
     const isolatedOwn = E.ownedIds(s, p).filter((id) => !s.supplied[id]);
     const nearIsolated = (id) => isolatedOwn.some((x) => s.g.land[id].includes(x) || s.g.sea[id].includes(x));
@@ -260,6 +293,9 @@
         }
       }
       if (nearIsolated(id)) v += 0.60;
+      if (gApp && gApp.dist[id] !== undefined && gApp.dist[id] < gApp.minD) {
+        v += Math.max(0.7, 2.0 - gApp.dist[id] * 0.22) * (gApp.rem <= 3 ? 1.35 : 1);
+      }
       out.push({ a: { type: 'expand', id }, cost: 1, v });
     }
     // 狂热模式：金币征调（每回合 1 次，8 金换 +1 AP），作为高金币储备的出口
@@ -313,6 +349,8 @@
           if (curStacks < 3 && canBreakSoon && pl.gold >= atkCost.gold + 1 && (pl.ap > 0 || !s.rules.mobilize || pl.mobilizedRound === s.round)) {
             let sv = 1.45 + (isEnemyCap ? 2.6 : 0) + (breaksRes ? 0.9 : 0) + (breaksNet ? 0.75 : 0) + (lootReady ? 0.75 : 0) + (breaksProv ? 0.8 : 0) + cut * 0.35 + (r.res && myRi && myRi[r.res] === 0 ? 0.7 : 0) + (lockedRival ? 0.9 : 0) + (onBlocCall ? 0.8 : 0);
             sv += stance * 0.6;
+            if (gApp && gApp.dist[id] !== undefined && gApp.dist[id] < gApp.minD) sv += 0.7;
+            if (offRem > 0) sv += 0.35;
             if (!kn.known) sv *= 0.72;
             out.push({ a: { type: 'attack', id }, cost: 0.7, v: sv * st.atk });
           }
@@ -325,6 +363,10 @@
       if (story) {
         const goal = s.campaign?.goals[p];
         if (goal && s.round <= goal.round && (goal.id === id || goal.second === id)) v += 3;
+        if (gApp && gApp.dist[id] > 0 && gApp.dist[id] < gApp.minD) {
+          v += Math.max(0.95, 2.6 - gApp.dist[id] * 0.24) * (gApp.rem <= 3 ? 1.4 : 1);
+        }
+        if (offRem > 0) v += offRem <= 2 ? 1.15 : 0.7;
         if (E.resistanceAt(s, id) === p) v += 1;
         const orig = startOwned[id];
         if (orig === p) v += 2.2;
@@ -376,6 +418,7 @@
       if (plan && th.can && (isCap || E.storyKeyValue(s,id))) v += 2*plan.urgency + (plan.transition ? 2 : 0);
       const goal = s.campaign?.goals[p];
       if (goal && s.round <= goal.round && (goal.id === id || goal.second === id)) v += 1.5;
+      if (inAusterity && th.can && (isCap || E.storyKeyValue(s, id) > 0)) v += 0.55;
       if (story && startOwned[id] === p) {
         const r0 = E.info(s, id);
         if (r0.provCap || r0.hub || r0.res) v += 0.4;
@@ -408,6 +451,8 @@
         if (s.rules.railNetwork && E.railNetworkCenter(s, id)) v += 0.10;
         v += rem * 0.02;
         v *= Math.max(0.35, 1 - proj * 0.10);
+        if (offRem > 0) v *= 0.80;
+        if (inAusterity && pl.gold < 14) v *= 0.72;
         out.push({ a: { type: 'industry', id }, cost: 2, v });
       }
     }
@@ -424,6 +469,8 @@
           if (ml && ml.pairs < (s.rules.marketPairCap || 3) && E.isMarketHubNode(s, id) && !E.isMarketNode(s, id) && (E.railNetworkCenter(s, id) || r.port === 1)) {
             if (ml.mktTotal <= ml.indTotal) v += ml.pairs === 0 ? 1.8 : ml.pairs === 1 ? 1.5 : 0.9;
           }
+          if (offRem > 0) v *= 0.72;
+          if (inAusterity && pl.gold < 14) v *= 0.68;
           out.push({ a: { type: 'commerce', id }, cost: 2, v });
         }
         if (!E.check(s, p, { type: 'transport', id })) {
@@ -585,6 +632,16 @@
         }
       }
       if (E.activeBlocCall(s,p)) v += 4;
+    }
+    if (story && s.campaign?.goals?.[p]) {
+      const g = s.campaign.goals[p];
+      if (s.round <= g.round && g.second) {
+        if (s.owner[g.second] === p) v += 16;
+        else {
+          const ga = goalApproach(s, p);
+          if (ga) v += Math.max(0, 12 - ga.minD) * (ga.rem <= 3 ? 5.5 : 4.0);
+        }
+      }
     }
     v += pl.gold * 0.15 + pl.ap * 2 + (pl.prep || 0) * 1.4;
     v += (E.cityIncome(s, p).income || 0) * 0.7;
