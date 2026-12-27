@@ -60,7 +60,7 @@ for (const variant of ['a', 'v1']) {
   assert.ok(civil.supplied[id.太原]);
 }
 const crossing = game('1949/4', 'cyan');
-assert.equal(crossing.players.blue.capital, id.广州);
+assert.equal(crossing.players.blue.capital, id.南京);
 for (const name of ['安阳','新乡','榆林','大同']) assert.equal(crossing.owner[id[name]], 'blue');
 assert.ok(!E.breakAlliance(crossing, 'cyan').ok);
 advance(crossing, 5);

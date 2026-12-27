@@ -465,15 +465,25 @@
     s.grudge ||= {};
     s.grudge[`${p}|${other}`] = Math.min(12, grievance(s, p, other) + amount);
   }
+  function vassalProtectSpec(s, vassal) {
+    const b = bond(s, vassal);
+    if (b === '自治') return { rounds: 3, bonus: s.rules.vassalProtectBonus ?? 1 };
+    if (b === '松散') return { rounds: s.rules.vassalProtectRounds ?? 5, bonus: s.rules.vassalProtectBonus ?? 1 };
+    return { rounds: 2, bonus: 2 };
+  }
   function vassalProtectBonus(s, p, id) {
     const owner = s.owner[id];
     if (!owner || !s.protect) return 0;
-    const until = s.protect[`${p}|${owner}`];
-    return until && s.round <= until ? (s.rules.vassalProtectBonus ?? 1) : 0;
+    const rec = s.protect[`${p}|${owner}`];
+    if (!rec) return 0;
+    if (typeof rec === 'number') return s.round <= rec ? (s.rules.vassalProtectBonus ?? 1) : 0;
+    return rec.until && s.round <= rec.until ? (rec.bonus ?? (s.rules.vassalProtectBonus ?? 1)) : 0;
   }
   function vassalDefenseBonus(s, id) {
     const owner = s.owner[id];
-    return owner && vassalOf(s, owner) ? (s.rules.vassalDefenseBonus ?? 1) : 0;
+    if (!owner || !vassalOf(s, owner)) return 0;
+    if (bond(s, owner) === '自治') return 0;
+    return s.rules.vassalDefenseBonus ?? 1;
   }
   function clearVassalFor(s, p) {
     if (!s.vassalOf) s.vassalOf = {};
@@ -826,8 +836,17 @@
       }
     }
     const capitals = {};
+    const capitalChains = {};
     const noCapitalFactions = [];
     for (const f of scenario.factions) {
+      if (Array.isArray(f.capitalChain) && f.capitalChain.length) {
+        const list = [];
+        for (const name of f.capitalChain) {
+          const r = byShort[name];
+          if (r) list.push(r.id); else missing.push('迁都:' + name);
+        }
+        if (list.length) capitalChains[f.color] = list;
+      }
       if (f.noCapital) { noCapitalFactions.push(f.color); continue; }
       const r = byShort[f.capital];
       if (r && owners[r.id] === f.color) capitals[f.color] = r.id;
@@ -909,7 +928,7 @@
     });
     return {
       id: scenario.id, name: scenario.name || scenario.id, title: scenario.title || scenario.name || scenario.id,
-      description: scenario.description || '', colors, owners, capitals, conflicts, missing, noCapitalFactions,
+      description: scenario.description || '', colors, owners, capitals, capitalChains, conflicts, missing, noCapitalFactions,
       factions: orderedFactions,
       campaign: resolveCampaign(scenario.campaign, byShort, colors, owners, missing),
       frontForts,
@@ -935,6 +954,8 @@
     const activeSet = new Set(s.order);
     for (const id of Object.keys(s.startOwned)) if (!activeSet.has(s.startOwned[id])) delete s.startOwned[id];
     s.startCapitals = Object.assign({}, story.capitals || {});
+    s.storyCapitalChains = {};
+    for (const [k, arr] of Object.entries(story.capitalChains || {})) s.storyCapitalChains[k] = arr.slice();
     s.epoch = {};
     for (const p of s.order) s.epoch[p] = s.rules.storyStart ?? 100;
     s.storyOut = [];
@@ -1048,7 +1069,7 @@
       allianceOffer: s.allianceOffer ? Object.assign({}, s.allianceOffer) : null,
       diploOffer: s.diploOffer ? Object.assign({}, s.diploOffer) : null,
       vassalOf: Object.assign({}, s.vassalOf || {}),
-      protect: Object.assign({}, s.protect || {}),
+      protect: Object.fromEntries(Object.entries(s.protect || {}).map(([k, v]) => [k, typeof v === 'object' && v ? Object.assign({}, v) : v])),
       pacts: (s.pacts || []).map((x) => Object.assign({}, x)),
       peaceCooldown: Object.assign({}, s.peaceCooldown || {}),
       grudge: Object.assign({}, s.grudge || {}),
@@ -1072,6 +1093,7 @@
       storyFreshCapture: Object.assign({}, s.storyFreshCapture || {}),
       storyFlipCount: Object.assign({}, s.storyFlipCount || {}),
       storySupplyExtra: s.storySupplyExtra ? Object.fromEntries(Object.entries(s.storySupplyExtra).map(([k, v]) => [k, v.slice()])) : null,
+      storyCapitalChains: s.storyCapitalChains ? Object.fromEntries(Object.entries(s.storyCapitalChains).map(([k, v]) => [k, v.slice()])) : null,
     });
   }
   function cloneFac(f) { const o = {}; for (const k in f) o[k] = Object.assign({}, f[k]); return o; }
@@ -1115,7 +1137,7 @@
         for (const n of nbs) {
           if (seen.has(n)) continue;
           const no = s.owner[n];
-          if (!(no === p || passage(s, p, no) || activePact(s, p, no, 'marriage'))) continue;
+          if (!(no === p || passage(s, p, no) || activePact(s, p, no, 'marriage') || (vassalOf(s, p) === no && bond(s, p) === '直属'))) continue;
           seen.add(n);
           if (no === p) s.supplied[n] = true;
           q.push(n);
@@ -2183,9 +2205,15 @@
       shift(s,s.owner[id],p,-12,-4);
       const suz = vassalOf(s, s.owner[id]);
       if (suz && suz !== p) {
+        const spec = vassalProtectSpec(s, s.owner[id]);
         s.protect = s.protect || {};
-        s.protect[`${suz}|${p}`] = s.round + (s.rules.vassalProtectRounds ?? 5);
-        addLog(s, `${PNAME[p]}进攻${PNAME[s.owner[id]]}的附庸，${PNAME[suz]}进入保护状态（${s.rules.vassalProtectRounds ?? 5} 回合内对${PNAME[p]}进攻 +${s.rules.vassalProtectBonus ?? 1}）。`);
+        const key = `${suz}|${p}`;
+        const prev = s.protect[key];
+        const nextUntil = s.round + spec.rounds;
+        if (!prev || typeof prev === 'number' || spec.bonus > (prev.bonus || 0) || (spec.bonus === prev.bonus && nextUntil > prev.until)) {
+          s.protect[key] = { until: nextUntil, bonus: spec.bonus };
+        }
+        addLog(s, `${PNAME[p]}进攻${PNAME[suz]}的${bond(s, s.owner[id])}附庸${PNAME[s.owner[id]]}，${PNAME[suz]}进入保护状态（${spec.rounds} 回合内对${PNAME[p]}进攻 +${spec.bonus}）。`);
       }
     }
     s.events = [];
@@ -2337,6 +2365,23 @@
           s.players[defender].pendingCapital = true;
           addLog(s, `${PNAME[p]}攻陷了${PNAME[defender]}首都 ${r.short}！${PNAME[p]} +${s.rules.pointsCapitalCapture} 分，${PNAME[defender]} −${s.rules.pointsCapitalLoss} 分。`);
           if (s.rules.story) storyCapitalHit(s, defender, p);
+          if (s.phase === 'playing' && !s.players[defender].out) {
+            const chain = s.storyCapitalChains && s.storyCapitalChains[defender];
+            if (Array.isArray(chain) && chain.length) {
+              const curIdx = chain.indexOf(id);
+              const startIdx = curIdx >= 0 ? curIdx + 1 : 0;
+              let nextCap = null;
+              for (let i = startIdx; i < chain.length; i++) {
+                if (s.owner[chain[i]] === defender) { nextCap = chain[i]; break; }
+              }
+              if (nextCap) {
+                s.players[defender].capital = nextCap;
+                s.players[defender].pendingCapital = false;
+                if (s.mustChoose === defender) s.mustChoose = null;
+                addLog(s, `${PNAME[defender]}按预定顺序迁都 ${info(s, nextCap).short}。`);
+              }
+            }
+          }
         }
         if (s.rules.story && storyIsA(s)) {
           const orig = s.startOwned && s.startOwned[id];

@@ -449,6 +449,19 @@ body.side-resizing{user-select:none;cursor:row-resize}
 .alliance-board .pact-tag.vassal{background:#f59e0b36;color:#fcd34d}
 .alliance-board .pact-tag.peace{background:#38bdf833;color:#7dd3fc}
 .alliance-board .pact-tag.marriage{background:#f472b638;color:#f9a8d4}
+.ally-tier{font-weight:700;cursor:help}
+.ally-tier.joint{color:#6ee7b7!important}
+.ally-tier.pass{color:#7dd3fc!important}
+.ally-tier.weak{color:#94a3b8!important}
+.ally-tier.v-direct{color:#fcd34d!important}
+.ally-tier.v-loose{color:#fdba74!important}
+.ally-tier.v-auto{color:#c4b5fd!important}
+.dip-tags .ally-tier.joint{border-color:#6ee7b766;background:#10b98122}
+.dip-tags .ally-tier.pass{border-color:#7dd3fc66;background:#38bdf822}
+.dip-tags .ally-tier.weak{border-color:#94a3b855;background:#64748b22}
+.dip-tags .ally-tier.v-direct{border-color:#fcd34d66;background:#f59e0b22}
+.dip-tags .ally-tier.v-loose{border-color:#fdba7466;background:#f9731622}
+.dip-tags .ally-tier.v-auto{border-color:#c4b5fd66;background:#8b5cf622}
 #allianceBoard h5:not(:first-child){margin-top:5px}
 #epochBoard{pointer-events:auto;max-height:52%;overflow-y:auto;scrollbar-width:thin}
 #epochBoard .epoch-row{gap:5px;margin-top:3px;font-size:10.5px;line-height:1.25}

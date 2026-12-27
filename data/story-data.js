@@ -8355,6 +8355,7 @@
           "color": "blue",
           "name": "国民政府",
           "capital": "南京",
+          "capitalChain": ["南京", "广州", "重庆", "成都", "台北"],
           "regions": [
             "青岛",
             "南京",
@@ -8962,7 +8963,8 @@
         {
           "color": "blue",
           "name": "国民政府",
-          "capital": "广州",
+          "capital": "南京",
+          "capitalChain": ["南京", "广州", "重庆", "成都", "台北"],
           "regions": [
             "青岛",
             "南京",

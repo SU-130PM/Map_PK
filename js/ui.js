@@ -730,6 +730,29 @@
       : `胜利条件：占领 ≥60% 地区，或领先 ${G.rules.leadDiff} 分并保持 ${G.rules.leadRounds} 个完整回合${L.who ? ` ｜ <b style="color:var(--gold)">${onlineLabel(L.who)}已领先 ${L.count}/${G.rules.leadRounds}</b>` : ''}`;
   }
 
+  function allyTierInfo(a, b) {
+    if (!G || !G.foreign) return { name: '联军', cls: 'joint', tip: '联军：允许借道补给与联合出兵' };
+    const m = Math.min(E.opinion(G, a, b), E.opinion(G, b, a));
+    if (E.joint(G, a, b)) return { name: '联军', cls: 'joint', tip: `联军（双方最低好感 ${m} ≥ 41）：可借道联合出兵，穿过 1~2 盟城免费，3~5 城 +4 金` };
+    if (E.passage(G, a, b)) return { name: '通援', cls: 'pass', tip: `通援（双方最低好感 ${m}，16~40）：允许借道补给，暂不可联合出兵` };
+    return { name: '虚盟', cls: 'weak', tip: `虚盟（双方最低好感 ${m} ≤ 15）：仅互不侵犯，不共享补给与出兵` };
+  }
+  function vassalTierInfo(v, z) {
+    const b = E.bond(G, v) || '直属';
+    const pct = Math.round((E.taxRate ? E.taxRate(G, v) : (G.rules.vassalTaxRate ?? 0.2)) * 100);
+    const cap = G.rules.vassalTaxCap ?? 4;
+    const cost = G.rules.vassalIndependenceCost ?? 10;
+    const hint = E.independenceHint ? E.independenceHint(G, v) : '领土达到宗主60%或宗主世祚低于40时可独立';
+    const opTxt = G.foreign ? `，对宗主好感 ${E.opinion(G, v, z) > 0 ? '+' : ''}${E.opinion(G, v, z)}` : '';
+    const cls = b === '自治' ? 'v-auto' : b === '松散' ? 'v-loose' : 'v-direct';
+    const perk = b === '直属'
+      ? `可借道宗主补给，全城防御 +${G.rules.vassalDefenseBonus ?? 1}，受攻时宗主获 2 回合反击 +2 攻`
+      : b === '松散'
+        ? `全城防御 +${G.rules.vassalDefenseBonus ?? 1}，受攻时宗主获 ${G.rules.vassalProtectRounds ?? 5} 回合反击 +${G.rules.vassalProtectBonus ?? 1} 攻`
+        : `无防御加成，受攻时宗主获 3 回合反击 +${G.rules.vassalProtectBonus ?? 1} 攻`;
+    const tip = `${b}附庸（宗主 ${onlineLabel(z)}${opTxt}）：每回合上贡 ${pct}%（上限 ${cap} 金）；${perk}；${hint}（独立费 ${cost} 金）`;
+    return { name: `${b}附庸`, cls, tip };
+  }
   function renderAllianceBoard() {
     const box = $('#allianceBoard');
     if (!box) return;
@@ -755,7 +778,9 @@
       if (callText) h += `<div class="ally-row ally-call"><span></span><span class="ally-status">${callText}</span></div>`;
       for (const m of b.members) {
         if (m === b.leader) continue;
-        h += `<div class="ally-row"><span class="ally-sub">·</span><i class="ally-dot ${m}"></i><span>${onlineLabel(m)}</span><span class="ally-status">成员</span></div>`;
+        const ref = G.current && b.members.includes(G.current) && G.current !== m ? G.current : b.leader;
+        const t = G.foreign ? allyTierInfo(ref, m) : null;
+        h += `<div class="ally-row"><span class="ally-sub">·</span><i class="ally-dot ${m}"></i><span>${onlineLabel(m)}</span>${t ? `<span class="ally-status ally-tier ${t.cls}" title="${escapeHtml(t.tip)}">${t.name}</span>` : '<span class="ally-status">成员</span>'}</div>`;
       }
       h += `</div>`;
     }
@@ -769,7 +794,10 @@
         const vcap = E.vassalCap(G);
         const vtxt = list.length > vcap ? `附庸 ${list.length}方` : `附庸 ${list.length}/${vcap}`;
         h += `<div class="ally-row"><span class="pact-tag vassal">宗主</span><i class="ally-dot ${z}"></i><span>${onlineLabel(z)}</span><span class="ally-status">${vtxt}</span></div>`;
-        for (const v of list) h += `<div class="ally-row"><span class="ally-sub">↳</span><i class="ally-dot ${v}"></i><span>${onlineLabel(v)}</span><span class="ally-status">${E.bond(G,v)}附庸</span></div>`;
+        for (const v of list) {
+          const vt = vassalTierInfo(v, z);
+          h += `<div class="ally-row"><span class="ally-sub">↳</span><i class="ally-dot ${v}"></i><span>${onlineLabel(v)}</span><span class="ally-status ally-tier ${vt.cls}" title="${escapeHtml(vt.tip)}">${vt.name}</span></div>`;
+        }
         h += `</div>`;
       }
     }
@@ -1553,21 +1581,35 @@
     const links = [];
     if (group) links.push(group.name + (group.members.includes(p) ? ' · 共同胜利' : ''));
     if (bloc) links.push(bloc.leader === to ? '盟主 · ' + bloc.members.length + ' 方' : '盟主 ' + onlineLabel(bloc.leader));
-    if (E.isAllied(G,p,to)) links.push(!G.foreign ? '同盟 · 可借道' : E.joint(G,p,to) ? '联合作战' : E.passage(G,p,to) ? '补给通行' : '普通同盟');
+    let allyTag = null;
+    if (E.isAllied(G,p,to)) {
+      const t = allyTierInfo(p, to);
+      allyTag = { text: t.name, tip: t.tip, cls: 'ally-tier ' + t.cls };
+    }
     const followers = G.order.filter(o => E.vassalOf(G,o) === to);
     if (followers.length) links.push('附庸 '+followers.length+' 方');
-    if (suz) links.push(suz === p ? '我方附庸' : '宗主 ' + onlineLabel(suz));
-    if (E.vassalOf(G,p) === to) links.push('我方宗主');
+    let vassalTag = null;
+    if (suz) {
+      const vt = vassalTierInfo(to, suz);
+      vassalTag = { text: suz === p ? `我方${vt.name}` : `${vt.name} · 宗主 ${onlineLabel(suz)}`, tip: vt.tip, cls: 'ally-tier ' + vt.cls };
+    }
+    if (E.vassalOf(G,p) === to) {
+      const vt = vassalTierInfo(p, to);
+      vassalTag = { text: `我方宗主（${vt.name}）`, tip: vt.tip, cls: 'ally-tier ' + vt.cls };
+    }
     if (E.areLockedRivals(G,p,to)) links.push('对立阵营');
     const pact = E.activePact(G,p,to);
     if (pact) links.push((pact.type === 'peace' ? '停战' : '和亲' + (pact.res ? ' · 共享'+E.RES_NAME[pact.res] : '')) + '至第 '+pact.until+' 回合末');
     if (E.blockedPartner(G,p,to)) links.push('敌意过深，暂不可结盟、称臣或和亲');
-    if (!links.length) links.push('双方暂无盟约');
+    if (!links.length && !allyTag && !vassalTag) links.push('双方暂无盟约');
     const relation = (a,b,label) => {
       const n = E.opinion(G,a,b);
       return `<div><span>${label}</span><b class="${n < -15 ? 'cold' : n > 15 ? 'warm' : ''}">${E.attitude(n)} ${n > 0 ? '+' : ''}${n}</b><small>仇恨 ${E.grievance(G,a,b)}/12</small></div>`;
     };
-    return '<div class="dip-tags">' + links.map(t=>'<span>'+t+'</span>').join('') + '</div>' +
+    const tagHtml = (allyTag ? `<span class="${allyTag.cls}" title="${escapeHtml(allyTag.tip)}">${allyTag.text}</span>` : '')
+      + (vassalTag ? `<span class="${vassalTag.cls}" title="${escapeHtml(vassalTag.tip)}">${vassalTag.text}</span>` : '')
+      + links.map(t=>'<span>'+t+'</span>').join('');
+    return '<div class="dip-tags">' + tagHtml + '</div>' +
       (G.foreign ? '<div class="attitudes">'+relation(p,to,'我方对其')+relation(to,p,'对方对我')+'</div>' : '');
   }
 
