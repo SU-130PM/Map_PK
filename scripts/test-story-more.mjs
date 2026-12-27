@@ -11,12 +11,14 @@ const graph = E.buildGraph(d, { sea: true, sar: true });
 const rules = E.makeRules('v31');
 rules.story = true; rules.rounds = 9999;
 const checks = [
-  ['-206', 14, 249, 0, 4, false],
-  ['200', 11, 302, 0, 0, false],
-  ['619/4', 13, 301, 0, 3, false],
+  ['-206', 21, 249, 0, 6, false],
+  ['200', 15, 271, 0, 0, false],
+  ['619/4', 20, 266, 0, 2, false],
   ['756', 7, 364, 1, 0, false],
-  ['1363', 11, 366, 0, 4, false],
-  ['1644/9', 8, 367, 0, 1, false],
+  ['1363', 11, 366, 0, 3, false],
+  ['1644/9', 11, 367, 0, 4, false],
+  ['1948/9', 12, 386, 2, 4, true],
+  ['1949/4', 10, 386, 2, 4, true],
   ['1940/8', 13, 386, 2, 4, true],
 ];
 for (const [id, factions, owners, blocs, vassals, noMarriage] of checks) {
@@ -41,4 +43,4 @@ for (const [id, factions, owners, blocs, vassals, noMarriage] of checks) {
     assert.ok(own.every((city) => s.supplied[city]), id + ' 全境补给: ' + p);
   }
 }
-console.log('Additional historical scenarios (-206/200/619/4/756/1363/1644/9/1940/8) tests passed');
+console.log('Additional historical scenarios (-206/200/619/4/756/1363/1644/9/1940/8/1948/9/1949/4) tests passed');

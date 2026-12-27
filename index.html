@@ -113,6 +113,7 @@
     <div id="sideScroll">
       <div id="players"></div>
       <div id="leadMeter"></div>
+      <button id="btnMerit" class="ghost hidden">阵营胜负与战功榜</button>
       <div id="diplomacy" class="card hidden"></div>
       <div id="regionPanel" class="card"></div>
       <div id="endRow"></div>
@@ -247,6 +248,9 @@
             <select id="onlineRounds"><option value="30">30</option><option value="50">50</option><option value="0">不限</option></select>
           </label>
         </div>
+        <label>AI 难度（空余剧本席位）
+          <select id="onlineAiDifficulty"><option value="low">低 · 即时决策</option><option value="medium">中 · 协同作战</option><option value="high">高 · 战略推演</option></select>
+        </label>
         <label class="check"><input type="checkbox" id="onlineSea" checked> 开启跨海渡口</label>
         <label class="check"><input type="checkbox" id="onlineSar" checked> 纳入港澳台</label>
       </div>
@@ -296,6 +300,7 @@
 </div>
 
 <!-- 外交请求 -->
+<section id="dipCard" class="audience hidden" aria-labelledby="dipName"></section>
 <div id="allianceModal" class="modal hidden">
   <div class="dialog">
     <h2 id="allianceTitle">结盟请求</h2>
@@ -340,6 +345,10 @@
 </div>
 
 <!-- 结束 -->
+<dialog id="meritDialog" class="dialog" aria-labelledby="meritTitle">
+  <form method="dialog"><button class="ghost">关闭</button><h2 id="meritTitle">阵营胜负与战功榜</h2></form>
+  <div id="meritBody"></div>
+</dialog>
 <div id="gameover" class="modal hidden"><div class="dialog"><h2 id="goTitle"></h2><div id="goBody"></div><div class="dialog-actions"><button id="btnAgain" class="primary">再来一局</button><button id="btnLook" class="ghost">查看棋盘</button></div></div></div>
 
 <script src="data/game-data.js"></script>

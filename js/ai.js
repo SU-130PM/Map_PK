@@ -6,7 +6,10 @@
   else root.AI = factory(root.Engine);
 })(typeof self !== 'undefined' ? self : this, function (E) {
   'use strict';
-  const rivals = (s, p) => s.order.filter((x) => x !== p);
+  const rivals = (s, p) => {
+    const team = E.victoryGroup(s,p);
+    return s.order.filter(x => x !== p && !team?.members.includes(x));
+  };
   const power = (s, p) => (s.rules.story ? (s.epoch?.[p] ?? 0) : E.total(s, p));
   const diploPower = (s, p) => (s.rules.story ? ((s.epoch?.[p] ?? 0) + E.territory(s, p) * 0.5) : E.total(s, p));
 
@@ -111,7 +114,95 @@
     return lost;
   }
 
+  // 难度只影响决策。战场情报仍以行动方的侦察结果为准。
+  function strategy(s,p,difficulty) {
+    if (!s.campaign || !['medium','high'].includes(difficulty)) return null;
+    const high = difficulty === 'high', team = E.victoryGroup(s,p);
+    const friends = team?.members || [p];
+    const war = s.politics?.groups.find(g => g.victoryMode !== 'shared' &&
+      g.members.includes(p) && !s.politics.ended[g.leader] && E.findBloc(s,p)?.id === g.blocId);
+    const enemy = war?.enemy && s.politics.groups.find(g => g.leader === war.enemy);
+    const remnants = enemy?.members.filter(x => s.order.includes(x));
+    const transition = high && remnants?.length && (remnants.length === 1 ||
+      remnants.every(x => s.epoch[x] <= 30 || E.territory(s,x) <= 2));
+    const role = transition && (p === war.leader ? 'central' : p === war.rival ? 'base' : 'regional');
+    const rows = s.rules.storyRoundLimit ? E.campaignStandings(s) : [];
+    const own = rows.find(r => r.members.includes(p));
+    const closest = rows.find(r => r !== own);
+    const margin = own && closest ? own.score-closest.score : 0;
+    const urgency = own ? Math.min(1, (high ? 8 : 4)/Math.max(1,roundsLeft(s))) : 0;
+    return { high, friends, war, transition, role, closest, margin, urgency };
+  }
+
+  function crisis(s,p) {
+    const pl = s.players[p], cap = pl.capital;
+    if (!cap || pl.pendingCapital) return 3;
+    const threatened = s.g.nb[cap].some(n => {
+      const o = s.owner[n];
+      return o && o !== p && !E.isAllied(s,p,o) && !E.activePact(s,p,o) &&
+        !E.victoryGroup(s,p)?.members.includes(o) && E.vassalOf(s,o) !== p && E.vassalOf(s,p) !== o;
+    });
+    return (s.epoch[p] <= 25 ? 2 : s.epoch[p] <= 45 ? 1 : 0) + Number(threatened);
+  }
+
+  // 邻接断供友城只能说明有救援机会，搜索时再按实际恢复的补给计分。
+  function cooperation(s,p,id,plan) {
+    let bonus = 0;
+    for (const n of s.g.nb[id]) {
+      const o = s.owner[n];
+      if (!o || o === p || !E.isAllied(s,p,o)) continue;
+      const core = plan.friends.includes(o);
+      const weight = core ? 1 : plan.transition ? 0.15 : 0.5;
+      if (s.players[o].capital === n || !s.supplied[n]) {
+        bonus += weight * (2 + crisis(s,o)) * (plan.high ? 1.6 : 1);
+      }
+    }
+    return Math.min(bonus,12);
+  }
+
+  function objective(s,p,id,plan) {
+    const o = s.owner[id], r = E.info(s,id);
+    const key = E.storyKeyValue(s,id) > 0;
+    let value = cooperation(s,p,id,plan);
+    if (plan.closest?.members.includes(o)) value += plan.urgency * (key ? 5 : 2);
+    if (key) value += plan.urgency * (plan.margin < 0 ? 4 : 2);
+    const goal = s.campaign.goals[p];
+    if (goal && goal.round >= s.round && goal.round-s.round <= 2 &&
+        (goal.id === id || goal.second === id || E.territory(s,p) < goal.count)) value += plan.high ? 5 : 3;
+    if (plan.role) {
+      const adjacent = s.g.nb[id].filter(n => s.owner[n] === p).length;
+      if (plan.role === 'central') value += r.hub || r.provCap ? 4 : 0;
+      if (plan.role === 'base') value += (E.resistanceAt(s,id) === p || adjacent >= 2) ? 4 : 0;
+      if (plan.role === 'regional') value += adjacent >= 2 || s.startOwned[id] === p ? 3 : -1;
+    }
+    if (plan.high && s.politics && o && s.startOwned[id] && !plan.friends.includes(s.startOwned[id])) {
+      const leader = E.victoryGroup(s,p)?.leader || p;
+      if (!s.politics.seen[leader+'|'+id]) value += r.provCap ? 0.8 : 0.4;
+    }
+    return value;
+  }
+
+  function strategicSupport(s,p,plan) {
+    const me = s.players[p];
+    if (me.ap < 1 || s.foreign.visits[p] === s.round) return null;
+    let best = null, score = -Infinity;
+    for (const o of s.order) {
+      if (o === p || E.check(s,p,{type:'aid',to:o})) continue;
+      const core = plan.friends.includes(o), risk = crisis(s,o);
+      const emergency = risk >= 2;
+      if (s.players[o].gold > (emergency ? 9 : 6) || E.opinion(s,p,o) < (core ? 0 : 30)) continue;
+      if (plan.transition && !core && !emergency) continue;
+      const cost = E.costOf(s,p,{type:'aid',to:o}).gold;
+      const reserve = crisis(s,p) >= 2 ? 8 : emergency && core ? (plan.high ? 2 : 4) : core ? 6 : 8;
+      if (me.gold-cost < reserve || (me.ap === 1 && !emergency)) continue;
+      const value = risk*5 + (core ? 7 : 0) - s.players[o].gold*0.4 + E.opinion(s,p,o)/50;
+      if (value > score) { best = {type:'aid',to:o}; score = value; }
+    }
+    return best;
+  }
+
   function candidates(s, p, st) {
+    const plan = strategy(s,p,st?.difficulty);
     st = Object.assign({ econ: 1, atk: 1, def: 1, tr: 1, exp: 1 }, st || {});
     const out = [];
     const pl = s.players[p];
@@ -124,6 +215,7 @@
     for (const id of E.legalTargets(s, p, 'expand')) {
       const r = E.info(s, id);
       let v = 1.0 + specialPts(s, id) * 0.95 + provinceValue(s, p, id, 1);
+      if (plan) v += objective(s,p,id,plan);
       // 潜力：周围中立邻居
       const open = s.g.nb[id].filter((n) => !s.owner[n]).length;
       v += Math.min(open, 4) * 0.08;
@@ -190,6 +282,9 @@
       const kn = E.knownLevel(s, p, id);
       const o = s.owner[id];
       const lockedRival = E.areLockedRivals(s, p, o);
+      const opinion = E.opinion(s,p,o);
+      if (s.foreign && E.isAllied(s,p,o) && opinion > -41) continue;
+      const stance = -opinion / 23 - (E.march(s,p,id) > 2 ? 0.8 : 0);
       const onBlocCall = !!E.activeBlocCall(s, p, id);
       const oMl = s.rules.marketLink ? E.marketLinkInfo(s, o) : null;
       const oRi = s.rules.resources ? E.resourceInfo(s, o) : null;
@@ -217,6 +312,7 @@
           const canBreakSoon = nextGain > 0 && (pv.atk + maxGain > pv.def);
           if (curStacks < 3 && canBreakSoon && pl.gold >= atkCost.gold + 1 && (pl.ap > 0 || !s.rules.mobilize || pl.mobilizedRound === s.round)) {
             let sv = 1.45 + (isEnemyCap ? 2.6 : 0) + (breaksRes ? 0.9 : 0) + (breaksNet ? 0.75 : 0) + (lootReady ? 0.75 : 0) + (breaksProv ? 0.8 : 0) + cut * 0.35 + (r.res && myRi && myRi[r.res] === 0 ? 0.7 : 0) + (lockedRival ? 0.9 : 0) + (onBlocCall ? 0.8 : 0);
+            sv += stance * 0.6;
             if (!kn.known) sv *= 0.72;
             out.push({ a: { type: 'attack', id }, cost: 0.7, v: sv * st.atk });
           }
@@ -227,6 +323,9 @@
 
       let v = 3.6 + specialPts(s, id) * 1.0 + provinceValue(s, p, id, 1) + (isEnemyCap ? 2 * s.rules.pointsCapitalCapture * 0.5 + 1.5 : 0);
       if (story) {
+        const goal = s.campaign?.goals[p];
+        if (goal && s.round <= goal.round && (goal.id === id || goal.second === id)) v += 3;
+        if (E.resistanceAt(s, id) === p) v += 1;
         const orig = startOwned[id];
         if (orig === p) v += 2.2;
         if (orig === o) {
@@ -251,9 +350,11 @@
         else v += cnt === 0 ? 1.45 : cnt === 1 ? 0.6 : 0.35;
       }
       if (pv.rarePierce) v += 0.35 * pv.rarePierce;
+      v += stance;
       if (lockedRival) v += 2.2;
       else if (hasLockedRival) v -= 1.0;
-      if (onBlocCall) v += 1.6;
+      if (plan) v += objective(s,p,id,plan);
+      if (onBlocCall) v += 1.6 + E.opinion(s,p,E.commandGroup(s,p)?.leader)/50;
       out.push({ a: { type: 'attack', id }, cost: s.rules.attackFree ? 0.6 : 2, v: (v - 0.2) * st.atk });
     }
     // 整军备战：把富余 AP 与金币攒成下次进攻的破防爆发（尤其帮助小势力打破僵局）
@@ -272,6 +373,9 @@
       const isCap = pl.capital === id;
       if (story && startOwned[id] === p) v += enemyThreat(s, p, id).can ? 1.0 : 0.35;
       if (story && isCap) v += 0.8;
+      if (plan && th.can && (isCap || E.storyKeyValue(s,id))) v += 2*plan.urgency + (plan.transition ? 2 : 0);
+      const goal = s.campaign?.goals[p];
+      if (goal && s.round <= goal.round && (goal.id === id || goal.second === id)) v += 1.5;
       if (story && startOwned[id] === p) {
         const r0 = E.info(s, id);
         if (r0.provCap || r0.hub || r0.res) v += 0.4;
@@ -394,16 +498,17 @@
       }
     }
     // 外交：联盟召集令
-    const call = blocCallTarget(s, p);
+    const call = blocCallTarget(s, p, st.difficulty, plan);
     if (call) {
       const callRival = call.id && s.owner[call.id] && E.areLockedRivals(s, p, s.owner[call.id]);
-      out.push({ a: call, cost: Math.max(0.5, (E.blocCallCost ? E.blocCallCost(s).ap : 1)), v: callRival ? 1.8 : 0.8 });
+      out.push({ a: call, cost: Math.max(0.5, (E.blocCallCost ? E.blocCallCost(s).ap : 1)), v: (callRival ? 1.8 : 0.8) + (plan ? 2 + cooperation(s,p,call.id,plan) : 0) });
     }
     // 外交：联盟后的主动退出选项（攻击盟友也会自动退出）
     if (E.isAllied(s, p) && s.players[p].gold >= (s.rules.betrayalCost ?? 10)) {
       const b = E.findBloc(s, p);
       if (!b || !b.locked || !E.hasBlocExternal(s, b)) {
-        out.push({ a: { type: 'breakAlliance' }, cost: 0.6, v: 0.1 });
+        const hostile = b?.members.some(o => o !== p && E.opinion(s,p,o) <= -41);
+        if (!E.check(s,p,{type:'breakAlliance'})) out.push({ a: { type: 'breakAlliance' }, cost: 0.6, v: hostile ? 2.5 : 0.1 });
       }
     }
     return out;
@@ -437,13 +542,50 @@
     return c;
   }
 
-  function evaluate(s, p) {
-    if (s.phase === 'over') return s.winner === p ? 1e7 : -1e7;
+  function evaluate(s, p, difficulty) {
+    if (s.phase === 'over' && s.winner === 'draw') return 0;
+    if (s.phase !== 'over' && !s.order.includes(p)) return -1e6;
+    if (s.phase === 'over') return (s.winners?.includes(p) || s.recognized?.includes(p) || s.winner === p) ? 1e7 : -1e7;
     const story = !!s.rules.story;
     let enemyBest = 0;
     for (const o of rivals(s, p)) enemyBest = Math.max(enemyBest, story ? (s.epoch?.[o] ?? 100) : E.total(s, o));
+    const team = E.victoryGroup(s,p);
     const pl = s.players[p];
     let v = story ? (((s.epoch?.[p] ?? 100) - enemyBest) * 35) : ((E.total(s, p) - enemyBest) * 10);
+    if (team) {
+      const mean = team.members.reduce((n,x) => n+(s.epoch[x] || 0),0)/team.members.length;
+      v += (mean-s.epoch[p])*17.5;
+    }
+    const plan = strategy(s,p,difficulty);
+    if (plan) {
+      if (plan.urgency) {
+        // 逼近截止回合时，用与最强对手的真实分差逐步替换单方世祚差。
+        const weight = (plan.high ? 0.55 : 0.3) + plan.urgency * (plan.high ? 0.45 : 0.6);
+        v = v*(1-weight) + plan.margin*55*weight;
+      }
+      for (const o of plan.friends) {
+        if (!s.order.includes(o)) continue;
+        if (o !== p) {
+          v -= crisis(s,o)*(plan.high ? 10 : 5);
+          for (const id of s.g.ids) if (s.owner[id] === o && !s.supplied[id]) v -= plan.high ? 6 : 3;
+        }
+        const goal = s.campaign.goals[o];
+        if (goal && goal.round >= s.round && goal.round-s.round <= 2) {
+          for (const id of [goal.id,goal.second]) if (id && s.owner[id] === o) v += 12;
+          if (E.territory(s,o) >= goal.count) v += 5;
+        }
+      }
+      if (plan.high && s.politics) v += s.politics.merit[p].points*0.3;
+      if (plan.role) {
+        v += Math.min(pl.gold,8)*0.7 + (pl.prep || 0)*2;
+        for (const id of s.g.ids) if (s.owner[id] === p && s.supplied[id]) {
+          const r = E.info(s,id);
+          if (plan.role === 'central' ? r.hub || r.provCap :
+              plan.role === 'base' ? E.resistanceAt(s,id) === p : s.startOwned[id] === p) v += 3;
+        }
+      }
+      if (E.activeBlocCall(s,p)) v += 4;
+    }
     v += pl.gold * 0.15 + pl.ap * 2 + (pl.prep || 0) * 1.4;
     v += (E.cityIncome(s, p).income || 0) * 0.7;
     let supplied = 0;
@@ -526,12 +668,12 @@
   }
 
   /** 只模拟对手一个完整行动阶段，使用低难度 AI，作为搜索后的回应估计。 */
-  function opponentReply(state, p, style) {
+  function opponentReply(state, p, style, deadline) {
     const q = state;
     if (q.phase !== 'playing') return q;
     if (q.current === p) E.endPhase(q, p);
     let guard = 0;
-    while (q.phase === 'playing' && q.current !== p && guard++ < 12) {
+    while (q.phase === 'playing' && q.current !== p && guard++ < 12 && Date.now() < deadline) {
       const o = q.current;
       if (q.mustChoose === o) {
         const id = relocateCapital(q, o);
@@ -553,7 +695,14 @@
    * - 隐藏信息模式使用已知敌方等级，避免搜索泄露未侦察工事
    */
   function planTurn(s, p, style, openInfo) {
+    style = {...style, difficulty:style?.difficulty || 'medium'};
+    const scores = new WeakMap();
+    const scoreOf = state => {
+      if (!scores.has(state)) scores.set(state,evaluate(state,p,style.difficulty));
+      return scores.get(state);
+    };
     const started = Date.now();
+    const budget = style.budgetMs || 1200;
     const root = searchState(s, p, openInfo);
     let beam = [{ state: root, first: null }];
     const terminals = [];
@@ -562,7 +711,7 @@
       const next = [];
       for (const node of beam) {
         if (node.state.phase !== 'playing' || node.state.current !== p || node.state.mustChoose === p) { terminals.push(node); continue; }
-        if (Date.now() - started > 1200) { terminals.push(node); continue; }
+        if (Date.now() - started > budget * 0.75) { terminals.push(node); continue; }
         const cs = ranked(node.state, p, style, TOP);
         if (!cs.length) { terminals.push(node); continue; }
         for (const c of cs) {
@@ -575,18 +724,19 @@
         }
       }
       if (!next.length) break;
-      next.sort((a, b) => evaluate(b.state, p) - evaluate(a.state, p));
+      next.sort((a, b) => scoreOf(b.state) - scoreOf(a.state));
       beam = next.slice(0, WIDTH);
       if (Date.now() - started > 1200) break;
     }
     for (const node of beam) if (!terminals.includes(node)) terminals.push(node);
     if (!terminals.length) return null;
-    const top = terminals.sort((a, b) => evaluate(b.state, p) - evaluate(a.state, p)).slice(0, 4);
+    const top = terminals.sort((a, b) => scoreOf(b.state) - scoreOf(a.state)).slice(0, 4);
+    const replyTime = Math.max(0, (started + budget - Date.now()) / top.length);
     let best = null, bestScore = -Infinity;
     for (const node of top) {
       if (!node.first) continue;
-      const after = opponentReply(E.clone(node.state), p, style);
-      const score = evaluate(after, p) + evaluate(node.state, p) * 0.15;
+      const after = replyTime < 30 ? node.state : opponentReply(E.clone(node.state), p, style, Date.now()+replyTime);
+      const score = scoreOf(after) + scoreOf(node.state) * 0.15;
       if (score > bestScore) { bestScore = score; best = node.first; }
     }
     return best;
@@ -608,7 +758,7 @@
       const r = E.perform(q, cur, a);
       if (!r.ok || r.autoEnd) E.endPhase(q, cur);
     }
-    return evaluate(q, p);
+    return evaluate(q, p, style.difficulty);
   }
 
   /**
@@ -616,10 +766,11 @@
    * 与旧版根节点 UCT 不同，会继续展开“我方后续行动”，搜索完整回合连招。
    */
   function mctsChoose(s, p, style, openInfo) {
+    style = {...style,difficulty:'high'};
     const rootState = searchState(s, p, openInfo);
     if (rootState.phase !== 'playing' || rootState.current !== p || rootState.mustChoose === p) return null;
     const started = Date.now();
-    const deadline = started + 1600;
+    const deadline = started + (style.budgetMs || 1600);
     const startRound = rootState.round;
     const root = { state: rootState, parent: null, children: [], untried: null, visits: 0, value: 0, terminal: false, turnEnded: false };
     function terminalNode(node) {
@@ -659,7 +810,9 @@
       }
       const q = E.clone(node.state);
       if (node.turnEnded && q.phase === 'playing' && q.current === p) E.endPhase(q, p);
-      let val = rolloutValue(q, p, style, startRound, deadline);
+      // 给根节点的其他候选留出推演时间，避免大剧本只试到第一步。
+      const slice = Math.max(5, Math.floor((style.budgetMs || 1600)/12));
+      let val = rolloutValue(q, p, style, startRound, Math.min(deadline, Date.now()+slice));
       if (!Number.isFinite(val)) val = 0;
       val = Math.max(-5000, Math.min(5000, val));
       let back = node;
@@ -674,6 +827,7 @@
   }
 
   function chooseAction(s, p, style, difficulty, openInfo) {
+    style = {...style,difficulty};
     if (difficulty === 'high') {
       try {
         const a = mctsChoose(s, p, style, !!openInfo);
@@ -694,9 +848,9 @@
   }
 
   /** AI 盟主选择召集令目标：优先与最多成员接壤的敌城。 */
-  function blocCallTarget(s, p) {
+  function blocCallTarget(s, p, difficulty, plan = strategy(s,p,difficulty)) {
     if (s.phase !== 'playing' || s.surrender || s.allianceOffer) return null;
-    const bloc = E.findBloc(s, p);
+    const bloc = E.commandGroup(s, p);
     if (!bloc || bloc.leader !== p) return null;
     if (E.activeBlocCall(s, p)) return null;
     if (bloc.lastCallRound != null && s.round - bloc.lastCallRound < (s.rules.blocCallInterval ?? 5)) return null;
@@ -711,25 +865,47 @@
       const a = { type: 'blocCall', id, mode: 'attack' };
       if (E.check(s, p, a)) continue;
       const adj = bloc.members.reduce((n, m) => n + s.g.nb[id].filter((x) => s.owner[x] === m).length, 0);
-      const def = E.defensePower(s, id, s.level[id]).total;
-      const v = adj * 0.5 + (s.players[owner].capital === id ? 0.5 : 0) + Math.max(0, 8 - def) * 0.12 + (E.areLockedRivals(s, p, owner) ? 1.5 : 0);
+      const def = E.defensePower(s, id, E.knownLevel(s,p,id).level).total;
+      let v = adj * 0.5 + (s.players[owner].capital === id ? 0.5 : 0) + Math.max(0, 8 - def) * 0.12 + (E.areLockedRivals(s, p, owner) ? 1.5 : 0);
+      if (plan) {
+        const front = bloc.members.filter(m => s.g.nb[id].some(n => s.owner[n] === m && s.supplied[n]));
+        const needsGold = front.some(m => s.players[m].gold <= 5 && E.attackPower(s,m,id).total > def);
+        const needsAttack = front.some(m => E.attackPower(s,m,id).total === def);
+        if (needsGold && !needsAttack) a.mode = 'gold';
+        v += objective(s,p,id,plan) + (needsAttack || needsGold ? 2 : 0) + front.length;
+      }
       if (v > bestV) { bestV = v; best = a; }
     }
     return best;
   }
 
+  function isBitterRival(s, a, b) {
+    return E.mutual(s,a,b) <= -35 || E.grievance(s, a, b) >= 5 || E.grievance(s, b, a) >= 5;
+  }
+  function hasBitterInBloc(s, p, bloc) {
+    return !!(bloc && bloc.members.some((m) => isBitterRival(s, p, m)));
+  }
+
   /** AI 发起/参与联盟：盟主邀请未结盟者，未结盟者可申请加入现有联盟或与同阵营结盟。 */
+  function partnerValue(s,p,o) {
+    return diploPower(s,o) + E.opinion(s,p,o) * 0.65 + E.opinion(s,o,p) * 0.35;
+  }
   function allianceTarget(s, p) {
     if (s.phase !== 'playing' || s.order.length < 3 || s.surrender || s.allianceOffer) return null;
     const pl = s.players[p];
     if (pl.allianceRound === s.round) return null;
     const top = globalLeader(s);
     const myBloc = E.findBloc(s, p);
+    const switchTo = s.campaign?.switchSide?.[p];
+    if (!myBloc && switchTo && s.foreign?.events['switch|'+p] && s.order.includes(switchTo)) {
+      const leader = E.findBloc(s,switchTo)?.leader;
+      if (leader && !E.check(s,p,{type:'alliance',to:leader})) return leader;
+    }
     if (myBloc) {
       if (myBloc.leader !== p || top === p || myBloc.members.length >= E.blocCap(s)) return null;
       const candidates = s.order
-        .filter((o) => o !== p && o !== top && !E.findBloc(s, o) && sharesBorder(s, p, o))
-        .map((o) => ({ o, v: diploPower(s, o) }))
+        .filter((o) => o !== p && o !== top && !E.findBloc(s, o) && sharesBorder(s, p, o) && !hasBitterInBloc(s, o, myBloc))
+        .map((o) => ({ o, v: partnerValue(s,p,o) }))
         .sort((a, b) => b.v - a.v);
       for (const x of candidates) {
         const info = E.allianceRequestInfo(s, p, x.o);
@@ -741,19 +917,19 @@
     const totals = s.order.map((o) => ({ o, v: diploPower(s, o) })).sort((a, b) => b.v - a.v);
     const leader = totals[0]; const me = totals.find((x) => x.o === p);
     if (!leader || !me || me.v >= leader.v) return null;
-    // 优先申请加入现有联盟（避免所有人都另起山头）；只考虑有共同边界的联盟。
+    // 优先申请加入现有联盟（避免所有人都另起山头）；只考虑有共同边界且不含世仇的联盟。
     const blocs = E.ensureBlocs(s).slice()
-      .filter((b) => b.leader !== p && b.leader !== leader.o && b.members.length < E.blocCap(s) && sharesBorder(s, p, b.leader))
-      .sort((a, b) => diploPower(s, b.leader) - diploPower(s, a.leader));
+      .filter((b) => b.leader !== p && b.leader !== leader.o && b.members.length < E.blocCap(s) && sharesBorder(s, p, b.leader) && !hasBitterInBloc(s, p, b))
+      .sort((a, b) => partnerValue(s,p,b.leader) - partnerValue(s,p,a.leader));
     for (const b of blocs) {
       const info = E.allianceRequestInfo(s, p, b.leader);
       if (info.error || !info.cost || pl.ap < info.cost.ap || pl.gold < info.cost.gold) continue;
       return b.leader;
     }
-    // 没有可加入的联盟时，找一个有共同边界的非领先者共同建盟。
+    // 没有可加入的联盟时，找一个有共同边界且非世仇的非领先者共同建盟。
     const candidates = s.order
-      .filter((o) => o !== p && o !== leader.o && !E.findBloc(s, o) && sharesBorder(s, p, o))
-      .map((o) => ({ o, v: diploPower(s, o) }))
+      .filter((o) => o !== p && o !== leader.o && !E.findBloc(s, o) && sharesBorder(s, p, o) && !isBitterRival(s, p, o))
+      .map((o) => ({ o, v: partnerValue(s,p,o) }))
       .sort((a, b) => b.v - a.v);
     for (const x of candidates) {
       const info = E.allianceRequestInfo(s, p, x.o);
@@ -766,20 +942,23 @@
   /** AI 是否接受入盟/称臣/割地/和亲请求。 */
   function acceptAlliance(s, p, from) {
     if (!s.players[p] || !s.players[from] || p === from || s.order.length < 3) return false;
+    if (isBitterRival(s, p, from)) return false;
+    if (hasBitterInBloc(s, p, E.findBloc(s, from)) || hasBitterInBloc(s, from, E.findBloc(s, p))) return false;
     if (E.grievance(s, p, from) >= 4) return false;
     const offer = s.allianceOffer;
     const role = offer && offer.to === p ? (offer.role || 'found') : 'found';
     const mine = E.findBloc(s, p), theirs = E.findBloc(s, from);
     const top = globalLeader(s);
     // 第一势力不会加入别人的联盟，也不接受别人加入自己；避免“谁发起都秒组联合政府”。
-    if (p === top || from === top) return false;
+    const realigning = s.foreign?.events['switch|'+from] && s.campaign.switchSide[from] === p;
+    if (!realigning && (p === top || from === top)) return false;
     // 现行联盟没有自动参战义务，远距离成员既不能借道补给，也不能替你挡刀。
     if (!sharesBorder(s, p, from)) return false;
     const myPower = diploPower(s, p);
     const theirPower = diploPower(s, from);
     if (role === 'join') {
       if (!mine || mine.leader !== p || theirs || mine.members.length >= E.blocCap(s)) return false;
-      if (theirPower > myPower * 1.35) return false;
+      if (theirPower > myPower * (1.35 + E.opinion(s,p,from)/300)) return false;
       return true;
     }
     if (mine) return false;
@@ -789,7 +968,7 @@
     const join = E.allianceJoinCost(s);
     if (s.players[p].gold < join.gold) return false;
     // 自己明显更强、又没有邻国压境时，不加入一个更弱联盟当搬运工。
-    if (myPower > theirPower * 1.35 && borderThreat(s, p) <= myPower * 0.95) return false;
+    if (myPower > theirPower * (1.35 + E.opinion(s,p,from)/300) && borderThreat(s, p) <= myPower * 0.95) return false;
     return true;
   }
 
@@ -800,7 +979,7 @@
       if (E.vassalOf(s, p) || E.findBloc(s, offer.by) || E.vassalOf(s, offer.by)) return false;
       const count = Object.values(s.vassalOf || {}).filter((z) => z === p).length;
       if (count >= E.vassalCap(s)) return false;
-      return diploPower(s, p) >= diploPower(s, offer.by);
+      return !E.blockedPartner(s,p,offer.by) && diploPower(s, p) + E.opinion(s,p,offer.by)/4 >= diploPower(s, offer.by);
     }
     if (offer.kind === 'peace') return wantsPeace(s, p, offer.by, offer.city);
     if (offer.kind === 'marriage') return marriageValue(s, p, offer.by, offer.res || 'energy') >= 3.2;
@@ -836,7 +1015,7 @@
     if (capitalInReach(s, p, from) && thirdFront < mine && value < 4) return false;
     if (mine >= theirs * 2 && thirdFront < mine && value < 3) return false;
     const pressure = Math.min(3, thirdFront / mine * 2 + Math.max(0, theirs / mine - 1));
-    return value + pressure >= 2 + E.grievance(s, p, from) * 0.4;
+    return value + pressure + E.opinion(s,p,from)/50 >= 2 + E.grievance(s, p, from) * 0.4;
   }
 
   function marriageValue(s, p, to, resource) {
@@ -860,14 +1039,42 @@
       if (partnerStock > 0) value += stock === 0 ? 2.6 : stock < 3 ? 0.8 : 0;
       else if (stock > 0) value += 0.6;
     }
-    return value - grudge * 0.75;
+    return value - grudge * 0.75 + E.opinion(s,p,to)/32;
   }
 
   /** AI 主动称臣、和亲或割地；入盟后仍可和联盟外势力和亲。 */
-  function diploTarget(s, p) {
+  function diploTarget(s, p, difficulty) {
     if (s.phase !== 'playing' || s.order.length < 3 || s.surrender || s.allianceOffer || s.diploOffer) return null;
     const pl = s.players[p];
     const suz = E.vassalOf(s, p);
+    const target = s.campaign?.switchSide?.[p];
+    if (target && s.order.includes(target) && E.findBloc(s,target) && pl.gold >= 15 &&
+        E.opinion(s,p,target) >= 0 && !E.check(s,p,{type:'breakAlliance'})) {
+      const patron = E.findBloc(s,p).leader;
+      if (E.opinion(s,p,patron) <= E.opinion(s,p,target) || s.epoch[patron] < 65) return {type:'breakAlliance'};
+    }
+    const plan = strategy(s,p,difficulty);
+    if (plan && s.foreign) {
+      const support = strategicSupport(s,p,plan);
+      if (support) return support;
+      if (plan.transition && pl.ap >= 2 && pl.gold >= 9 && s.foreign.visits[p] !== s.round) {
+        const ally = plan.war.members.find(o => o !== p && o !== plan.war.leader && o !== plan.war.rival &&
+          s.order.includes(o) && sharesBorder(s,p,o) && E.mutual(s,p,o) < 65 && !E.check(s,p,{type:'envoy',to:o}));
+        if (ally) return {type:'envoy',to:ally};
+      }
+    }
+    if (s.foreign && pl.ap >= 2 && pl.gold >= 14 && s.foreign.visits[p] !== s.round) {
+      const needy = s.order.filter(o => o !== p && s.players[o].gold <= 6 && E.opinion(s,p,o) >= 30 &&
+        !E.check(s,p,{type:'aid',to:o})).sort((a,b) => {
+          const team = E.victoryGroup(s,p);
+          return (team ? Number(team.members.includes(b))-Number(team.members.includes(a)) : 0)
+            || E.opinion(s,p,b)-E.opinion(s,p,a);
+        });
+      if (!plan && needy.length) return {type:'aid',to:needy[0]};
+      const ally = !plan?.transition && E.findBloc(s,p)?.members.find(o => o !== p && E.mutual(s,p,o) < 41 &&
+        E.opinion(s,p,o) >= 0 && sharesBorder(s,p,o) && !E.check(s,p,{type:'envoy',to:o}));
+      if (ally) return {type:'envoy',to:ally};
+    }
     if (suz) {
       if (!E.check(s, p, { type: 'breakVassal' })) {
         const myPower = diploPower(s, p), suzPower = Math.max(1, diploPower(s, suz));
@@ -875,7 +1082,10 @@
         const thirdThreat = otherFrontThreat(s, p, suz);
         const suzDying = !!s.rules.story && suzEpoch < 25;
         const strongEnough = myPower >= suzPower * 0.75 && thirdThreat < myPower * 1.15;
-        if (suzDying || strongEnough) return { type: 'breakVassal' };
+        const status = E.bond(s,p);
+        if (status === '自治' && (suzEpoch < 65 || (E.opinion(s,p,suz) < 40 && !E.legalTargets(s,p,'attack').length && !E.legalTargets(s,p,'expand').length))) return { type:'breakVassal' };
+        if (status === '松散' && (suzEpoch < 75 || E.opinion(s,p,suz) < 0 || s.players[suz].pendingCapital)) return {type:'breakVassal'};
+        if (suzDying || (strongEnough && status === '直属')) return { type: 'breakVassal' };
       }
       return null;
     }

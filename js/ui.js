@@ -261,7 +261,7 @@
 
   // ------------------------------------------------------------------ 渲染
   function render() {
-    renderMap(); renderTop(); renderPlayers(); renderDiplomacy(); renderAllianceBoard(); renderEpochBoard(); renderRegionPanel(); renderRadialMenu(); renderLog(); renderBanner(); syncAllianceModal(); syncSurrenderModal(); syncSurrenderButton();
+    renderMap(); renderTop(); renderPlayers(); renderAllianceBoard(); renderEpochBoard(); renderDiplomacy(); renderRegionPanel(); renderRadialMenu(); renderLog(); renderBanner(); syncAllianceModal(); syncSurrenderModal(); syncSurrenderButton();
   }
   const RMAP = {}; for (const r of D.regions) RMAP[r.id] = r;
   const ZONE_COLORS = ['#f2c14e', '#4ea3ff', '#7bd389', '#ff8a5c', '#c792ea', '#4dd0e1', '#ff6b9d', '#a3e635', '#f59e0b', '#93c5fd', '#fb7185', '#34d399'];
@@ -331,6 +331,7 @@
       if (r.coast) mk.push('<tspan class="mk-coast">≈</tspan>');
       if (G && G.rules.resources && r.res) mk.push(`<tspan class="mk-res-${r.res}">${E.RES_ICON[r.res]}</tspan>`);
       if (G && G.rules.story && E.isStoryScorched(G, id)) mk.push('<tspan class="mk-scorch">💀</tspan>');
+      if (G && E.resistanceAt(G, id)) mk.push('<tspan>游</tspan>');
       if ((ZONES_OF[id] || []).length) mk.push('<tspan class="mk-zone">※</tspan>');
       const html = mk.join('') + (mk.length ? ' ' : '') + r.short;
       if (m.nm._html !== html) { m.nm._html = html; m.nm.innerHTML = html; }
@@ -548,6 +549,9 @@
       ['厦门', '汕头', [[820, 704], [796, 722]]],
       ['汕头', '广州', [[786, 738], [744, 750]]],
       ['广州', '海口', [[744, 750], [708, 776], [676, 788]]],
+      ['葫芦岛', '天津', [[808, 336], [792, 344]]],
+      ['天津', '青岛', [[808, 344], [848, 346], [875, 378], [855, 418]]],
+      ['基隆', '澎湖', [[872, 668], [860, 686]]],
     ];
     const seaRouteMap = new Map();
     for (const [s1, s2, wps] of SEA_ROUTES) {
@@ -654,6 +658,17 @@
       const active = G.phase !== 'over' && G.current === p;
       const apTotal = Math.max(G.rules.ap, pl.ap);
       const role = G.first === p ? '先手' : (G.order.length > 2 ? (G.last === p ? '末位' : `第${G.order.indexOf(p) + 1}位`) : '后手');
+      const goal = G.campaign?.goals[p];
+      const notes = [];
+      if (goal) {
+        const target = RMAP[goal.id].short + (goal.second ? '、' + RMAP[goal.second].short : '') + (goal.count ? '并控制至少' + goal.count + '城' : '');
+        notes.push('第' + goal.round + '回合末控制' + target + ' · ' + ((G.goalResults[p] || '世祚恢复8、整军+1，均受上限限制') + (G.goalResults[p] === '未达成' ? '' : ' · ' + E.rewardText(G,p))));
+      }
+      if (G.round <= G.campaign?.offensive[p]) notes.push('攻势 +1 至第' + G.campaign.offensive[p] + '回合');
+      if (G.round <= G.campaign?.austerity[p]) notes.push('财政紧缩至第' + G.campaign.austerity[p] + '回合，收入65%，上限12金');
+      if (G.foreign?.events['due|'+p]) notes.push('待入库军费 ' + G.foreign.events['due|'+p] + ' 金');
+      if (G.foreign?.events['switch|'+p]) notes.push('绥远已脱离原阵营');
+      else if (G.campaign?.exitAfter[p]) notes.push('第' + G.campaign.exitAfter[p] + '回合起可主动退盟');
       const ci = G.rules.city && G.phase !== 'pick' ? E.cityIncome(G, p) : null;
       const ml = G.rules.marketLink && G.phase !== 'pick' ? E.marketLinkInfo(G, p) : null;
       const ri = G.rules.resources && G.phase !== 'pick' ? E.resourceInfo(G, p) : null;
@@ -675,7 +690,8 @@
         <div class="row"><span>领土 <b>${sc.s1}</b></span><span>区域分 <b>${sc.s2}</b></span><span>战略分 <b>${sc.s3}</b></span></div>
         <div class="row"><span>金币 <b>${pl.gold}</b>/${G.rules.goldCap}</span><span>首都 <b>${cap}</b></span><span>省域 <b>${E.provinceControl(G, p).length}</b></span>${pl.prep ? `<span style="color:var(--gold)" title="整军备战：下次进攻攻击 +${pl.prep}，进攻后消耗">战备 <b>+${pl.prep}/${G.rules.prepareMax ?? 3}</b></span>` : ''}</div>
         ${active && G.phase === 'playing' ? `<div class="row"><span>行动力 ${pips(pl.ap, apTotal, G.rules.ap)}</span></div>` : ''}
-        ${ci ? `<div class="row"><span>每回合收入 <b>+${ci.income}</b>（城市产出 ${ci.output}/${G.rules.cityOutputCap}${ci.marketGold ? ` + 产销 ${ci.marketGold}` : ''}）</span><span>战略区域 <b>${(pl.zones || []).length}</b></span></div>` : ''}
+        ${notes.map(n => `<div class="row"><span>${n}</span></div>`).join('')}
+        ${ci ? `<div class="row"><span>每回合收入 <b>+${ci.income}</b>${ci.adjustment ? `（战局调整 ${ci.adjustment > 0 ? "+" : ""}${ci.adjustment}）` : ""}（城市产出 ${ci.output}/${G.rules.cityOutputCap}${ci.marketGold ? ` + 产销 ${ci.marketGold}` : ''}）</span><span>战略区域 <b>${(pl.zones || []).length}</b></span></div>` : ''}
         ${ml ? `<div class="row"><span>产销配对 <b>${ml.pairs}/${ml.pairCap || G.rules.marketPairCap}</b>（工 ${ml.indTotal} × 商 ${ml.mktTotal}${ml.seaUsed ? ' · 铁水联运' : ''}）</span>${ml.score ? `<span>产销 <b>+${ml.score}分</b></span>` : ''}${ml.mobilizedReady ? `<span style="color:var(--ok)">动员可用（-1 AP）</span>` : ''}</div>` : ''}
         ${resHtml}</div>`;
     };
@@ -705,7 +721,9 @@
     const bt = $('#btnPlayersToggle');
     if (bt) bt.onclick = () => { showAllPlayers = !showAllPlayers; renderPlayers(); };
     const L = G.lead;
-    $('#leadMeter').innerHTML = G.rules.story
+    $('#leadMeter').innerHTML = G.politics
+      ? '共赢集团消灭独立对手即可同胜。战时联盟战后解散。' + (G.rules.storyRoundLimit ? '限时按综合得分结算。' : '')
+      : G.rules.story
       ? (G.rules.storyVariant === 'a'
         ? '胜利条件：让其他势力世祚归零；多方最后存活者胜。易手即扣：失地/收复一次性结算，首都 −25，重镇每回合最多 −2。'
         : `胜利条件：让其他势力世祚归零；多方最后存活者胜。首都陷落 −${G.rules.storyCapitalLoss ?? 35} 世祚，失地与重镇每回合结算。`)
@@ -751,7 +769,7 @@
         const vcap = E.vassalCap(G);
         const vtxt = list.length > vcap ? `附庸 ${list.length}方` : `附庸 ${list.length}/${vcap}`;
         h += `<div class="ally-row"><span class="pact-tag vassal">宗主</span><i class="ally-dot ${z}"></i><span>${onlineLabel(z)}</span><span class="ally-status">${vtxt}</span></div>`;
-        for (const v of list) h += `<div class="ally-row"><span class="ally-sub">↳</span><i class="ally-dot ${v}"></i><span>${onlineLabel(v)}</span><span class="ally-status">附庸</span></div>`;
+        for (const v of list) h += `<div class="ally-row"><span class="ally-sub">↳</span><i class="ally-dot ${v}"></i><span>${onlineLabel(v)}</span><span class="ally-status">${E.bond(G,v)}附庸</span></div>`;
         h += `</div>`;
       }
     }
@@ -832,7 +850,7 @@
       const br = $('#btnRally'); if (br) br.onclick = () => humanRally();
       const bp = $('#btnPrepare'); if (bp) bp.onclick = () => humanPrepare();
     }
-    if (!sel) { box.innerHTML = '<h4>区域</h4><div class="hint">点击地图选择一个地区。地图颜色只是状态的显示；所有操作都在这里确认。</div>'; return; }
+    if (!sel) { box.innerHTML = '<h4>区域</h4><div class="hint">点选地图上的城市查看详情，通过城市周围的圆形按钮操作。</div>'; return; }
     const r = RMAP[sel]; const ok = graph.idSet.has(sel);
     let h = `<div class="rp-title">${r.name}<small>${r.prov}</small></div>`;
     if (!ok) { box.innerHTML = h + '<div class="hint">该地区不参与本局（海岛 / 港澳台 / 未开放跨海）。</div>'; return; }
@@ -869,63 +887,10 @@
     } else h += `<span>省域</span><span>${r.prov}（直辖市/特区，无省域奖励）</span>`;
     h += `<span>相邻</span><span>${graph.nb[sel].length} 个地区</span></div>`;
 
-    // 行动按钮
-    const p = G.current;
-    if (G.phase === 'pick') {
-      if (humanTurn()) {
-        const err = E.capitalCheck(G, p, sel);
-        h += `<div class="acts"><button class="act ${err ? '' : 'good'}" id="btnPick" ${err ? 'disabled' : ''}><span class="t">设为${onlineLabel(p)}首都</span><span class="d">${err || `首都初始防御 ${G.rules.capitalLevel}，每回合 +${G.rules.capitalIncome} 金币。注意地形与周围邻居数。`}</span></button></div>`;
-      }
-    } else if (G.phase === 'playing' && humanTurn()) {
-      if (G.mustChoose === p) {
-        const can = o === p;
-        const initial = !!G.players[p].initialCapital;
-        h += `<div class="acts"><button class="act ${can ? 'good' : ''}" id="btnMove" ${can ? '' : 'disabled'}><span class="t">${initial ? '设为首都' : '迁都至此'}</span><span class="d">${can ? (initial ? '开局选择首都，免费。首都初始防御等级 1。' : '免费。新首都保留该地区当前防御等级。') : '必须选择己方地区'}</span></button></div>`;
-      } else {
-        h += '<div class="acts">';
-        const types = !o ? ['expand'] : o === p ? (G.rules.city ? ['commerce', 'transport', 'fort', 'fortress'] : ['build']) : (openInfo() ? ['attack'] : ['attack', 'scout']);
-        if (G.rules.industry && o === p) types.push('industry');
-        if (G.rules.railRepair && o === p) types.push('repair');
-        if (G.rules.mobilize && o === p) types.push('mobilize');
-        for (const t of types) h += actButton(t, p, sel);
-        if (G.rules.city && o === p) h += devButtons(p, sel);
-        h += '</div>';
-      }
-    }
-    if (G.phase === 'playing' && humanTurn() && o && o !== p) {
-      const bloc = E.findBloc(G, p);
-      if (bloc && bloc.leader === p) {
-        const cc = E.blocCallCost(G);
-        h += '<div class="acts">';
-        for (const mode of ['attack', 'gold']) {
-          const err = E.check(G, p, { type: 'blocCall', id: sel, mode });
-          const label = mode === 'attack' ? '召集令 · 强攻' : '召集令 · 协饷';
-          const desc = err || (mode === 'attack' ? '本城成为联盟下一回合的强攻目标，成员进攻 +1 攻击。' : '本城成为联盟下一回合的协饷目标，成员进攻 −2 金。');
-          h += `<button class="act ${err ? 'bad' : 'good'}" data-bloc-call="${mode}" ${err ? 'disabled' : ''}><span class="t"><span>${label}</span><span class="c">${cc.ap} AP · ${cc.gold} 金币</span></span><span class="d">${desc}</span></button>`;
-        }
-        h += '</div>';
-      }
-    }
-    if (G.phase === 'playing' && humanTurn() && o === p) {
-      const targets = [...new Set(graph.nb[sel].map((n) => G.owner[n]).filter((x) => x && x !== p))];
-      const options = targets.map((to) => ({ to, info: E.diploRequestInfo(G, p, 'peace', to, sel) })).filter((x) => !x.info.error);
-      if (options.length) {
-        h += '<div class="acts">';
-        for (const x of options) {
-          h += `<button class="act ghost" data-diplo-peace="${x.to}"><span class="t"><span>割让 ${r.short} 向 ${onlineLabel(x.to)} 求和</span><span class="c">1 AP</span></span><span class="d">割出这座非首都边境城，换取 ${G.rules.peaceTruceRounds ?? 5} 回合停战。</span></button>`;
-        }
-        h += '</div>';
-      }
-    }
     // 相邻地区
     h += '<div class="nbrs">' + graph.nb[sel].map((n) => `<span class="n ${G.owner[n] || ''}" data-n="${n}">${RMAP[n].short}</span>`).join('') + '</div>';
     box.innerHTML = '<h4>区域</h4>' + h;
     box.querySelectorAll('.n').forEach((el) => (el.onclick = () => selectRegion(el.dataset.n)));
-    const bp = $('#btnPick'); if (bp) bp.onclick = () => humanPick(sel);
-    const bm = $('#btnMove'); if (bm) bm.onclick = () => humanRelocate(sel);
-    box.querySelectorAll('[data-act]').forEach((b) => (b.onclick = () => humanAct(b.dataset.act, sel, b.dataset.dir)));
-    box.querySelectorAll('[data-bloc-call]').forEach((b) => (b.onclick = () => humanBlocCall(sel, b.dataset.blocCall)));
-    box.querySelectorAll('[data-diplo-peace]').forEach((b) => (b.onclick = () => humanDiploRequest('peace', b.dataset.diploPeace, sel)));
   }
   const BAR = (n) => '<span class="bar">' + '■'.repeat(n) + '<i>' + '■'.repeat(5 - n) + '</i></span>';
   function cityBlock(id) {
@@ -991,9 +956,16 @@
         : `<span>当前防御力</span><span>${dp.total}（天然 ${dp.terrain}${dp.barrier ? ' + 屏障 ' + dp.barrier : ''} + 工事 ${dp.level} + 支援 ${dp.support}${dp.isolatedPenalty ? ' - 补给中断 ' + dp.isolatedPenalty : ''}${dp.persistentPenalty ? ' - 持续孤立 ' + dp.persistentPenalty : ''}${dp.latePenalty ? ' - 长期孤立 ' + dp.latePenalty : ''}，加成上限 +${G.rules.cityDefBonusCap}）</span>`;
       if (o) {
         const si = E.supplyInfo(G, id);
-        const collapseLeft = G.rules.isolationCollapseRounds ? Math.max(0, G.rules.isolationCollapseRounds - si.rounds) : null;
+        const collapseLeft = G.players[o].capital !== id && G.rules.isolationCollapseRounds ? Math.max(0, G.rules.isolationCollapseRounds - si.rounds) : null;
         const status = si.supplied ? '补给正常' : `${si.rounds >= 5 ? '长期孤立' : si.persistent ? '持续孤立' : '补给中断'}（第 ${si.rounds} 回合${collapseLeft !== null ? `，距失去控制 ${collapseLeft} 回合` : ''}）`;
         h += `<span>补给状态</span><span>${status}${si.seaNeighbor ? '；有己方海运邻接' : ''}</span>`;
+        if (G.reserveUntil?.[id]) h += '<span>守城储备</span><span>' + (G.round <= G.reserveUntil[id] ? '可维持至第' + G.reserveUntil[id] + '回合末' : '已耗尽，依赖外援') + '</span>';
+        if (G.outposts?.[id]) h += '<span>远征据点</span><span>自带补给至第' + G.outposts[id].until + '回合末</span>';
+        const guerrilla = E.resistanceAt(G, id);
+        if (guerrilla) h += '<span>敌后根据地</span><span>' + onlineLabel(guerrilla) + '可直接进攻，攻击 +1，守方交通支援能力 −1</span>';
+        if (G.foreign?.forts[id] === o) h += '<span>守军奖励</span><span>防御 +1</span>';
+        const rate = E.campaignRate(G, id);
+        if (rate !== 100) h += '<span>地区经济权重</span><span>' + rate + '%（按已补给领地平均调整收入）</span>';
         if (si.isolatedPenalty || si.persistentPenalty || si.latePenalty) h += `<span>孤立惩罚</span><span>${si.isolatedPenalty ? '防御 -' + si.isolatedPenalty : ''}${si.persistentPenalty ? '；持续 -' + si.persistentPenalty : ''}${si.latePenalty ? '；长期 -' + si.latePenalty : ''}</span>`;
       }
     }
@@ -1007,13 +979,8 @@
     return h + '</div>';
   }
   const DEV_TIP = { econ: '产出等级 E+1，商业设施减 1 金', transport: '支援能力 +1，交通设施减 1 金', defense: '天然防御属性 +1，防御设施减 1 金', balanced: '商业、交通设施各减 1 金' };
-  function devButtons(p, id) {
-    const f = G.fac[id]; if (f.dir) return '';
-    const c = E.costOf(G, p, { type: 'develop', id }); const err = E.check(G, p, { type: 'develop', id });
-    return `<div class="hint" style="margin-top:8px">选择发展方向（每地区仅一次，${c.ap} AP · ${c.gold} 金币）${err ? '：' + err : ''}</div><div class="devs">` + Object.keys(E.DIR_NAME).map((d) => `<button data-act="develop" data-dir="${d}" title="${DEV_TIP[d]}" ${err ? 'disabled' : ''}>${E.DIR_NAME[d]}</button>`).join('') + '</div>';
-  }
   const ACT_NAME = { expand: '扩张', attack: '进攻', build: '建设', scout: '侦察', commerce: '商业设施', transport: '交通设施', fort: '防御工事', fortress: '要塞', develop: '发展方向', industry: '工业化', repair: '抢修铁路', mobilize: '战备动员' };
-  function actButton(type, p, id) {
+  function radialAction(type, p, id) {
     const c = E.costOf(G, p, { type, id }); const err = E.check(G, p, { type, id });
     const indSave = c.industrySave || 0;
     const railSave = c.railSave || 0;
@@ -1059,15 +1026,19 @@
       const pv = E.preview(G, p, id, openInfo());
       const ls = E.industryLootReady(G, id);
       const lootHint = ls ? (ls.ready ? `｜攻占可缴获 +${G.rules.industryLootGold} 金（扣敌最多 ${G.rules.industryLootSteal} 金）` : `｜缴获冷却中（剩 ${ls.cooldownLeft} 回合）`) : '';
-      d = (G.rules.city ? `攻击 ${pv.atk}（基础 ${G.rules.cityAtkBase} + 交通支援 ${pv.atkSupport}${pv.atkRail ? '（含铁路 ' + pv.atkRail + '）' : ''}${pv.atkNaval ? '（含海运 ' + pv.atkNaval + '）' : ''}${pv.surround ? '+包围' + pv.surround : ''}${pv.siege ? '+围攻' + pv.siege : ''}${pv.atkPrep ? '+整军' + pv.atkPrep : ''}） vs 防御 ${pv.def}（基础 ${G.rules.cityDefBase} + 天然 ${pv.terrain}${pv.barrier ? ' + 屏障 ' + pv.barrier : ''} + 工事 ${pv.level}${pv.steelDef ? ' + ⚙钢铁 ' + pv.steelDef : ''} + 支援 ${pv.defSupport}${pv.defRail ? '（含铁路 ' + pv.defRail + '）' : ''}${pv.defNaval ? '（含海运 ' + pv.defNaval + '）' : ''}${pv.rarePierce ? ' - 💎稀土破甲 ' + pv.rarePierce + '（' + (pv.rarePierceParts && pv.rarePierceParts.length ? pv.rarePierceParts.join('、') : (pv.rarePierceFrom === 'steel' ? '钢铁' : '地形')) + '）' : ''}${G.rules.cityDefBonusCap < 6 ? '，加成上限 +' + G.rules.cityDefBonusCap : ''}）${pv.autoReveal ? '（💎稀土透视）' : pv.exact ? '' : '（估算）'} → ${pv.win ? '预计成功' : '预计失败'}` : `攻击 ${pv.atk}（支援 ${pv.atkSupport}${pv.siege ? '+围攻' : ''}${pv.atkPrep ? '+整军' + pv.atkPrep : ''}） vs 防御 ${pv.def}${pv.exact ? '' : '（估算，等级按已知情报）'} → ${pv.win ? '预计成功' : '预计失败'}`) + lootHint;
+      d = (G.rules.city ? `攻击 ${pv.atk}（基础 ${G.rules.cityAtkBase} + 交通支援 ${pv.atkSupport}${pv.atkRail ? '（含铁路 ' + pv.atkRail + '）' : ''}${pv.atkNaval ? '（含海运 ' + pv.atkNaval + '）' : ''}${pv.surround ? '+包围' + pv.surround : ''}${pv.siege ? '+围攻' + pv.siege : ''}${pv.campaignAtk ? '+战局' + pv.campaignAtk : ''}${pv.atkPrep ? '+整军' + pv.atkPrep : ''}） vs 防御 ${pv.def}（基础 ${G.rules.cityDefBase} + 天然 ${pv.terrain}${pv.barrier ? ' + 屏障 ' + pv.barrier : ''} + 工事 ${pv.level}${pv.steelDef ? ' + ⚙钢铁 ' + pv.steelDef : ''} + 支援 ${pv.defSupport}${pv.defRail ? '（含铁路 ' + pv.defRail + '）' : ''}${pv.defNaval ? '（含海运 ' + pv.defNaval + '）' : ''}${pv.rarePierce ? ' - 💎稀土破甲 ' + pv.rarePierce + '（' + (pv.rarePierceParts && pv.rarePierceParts.length ? pv.rarePierceParts.join('、') : (pv.rarePierceFrom === 'steel' ? '钢铁' : '地形')) + '）' : ''}${G.rules.cityDefBonusCap < 6 ? '，加成上限 +' + G.rules.cityDefBonusCap : ''}）${pv.autoReveal ? '（💎稀土透视）' : pv.exact ? '' : '（估算）'} → ${pv.win ? '预计成功' : '预计失败'}` : `攻击 ${pv.atk}（支援 ${pv.atkSupport}${pv.siege ? '+围攻' : ''}${pv.campaignAtk ? '+战局' + pv.campaignAtk : ''}${pv.atkPrep ? '+整军' + pv.atkPrep : ''}） vs 防御 ${pv.def}${pv.exact ? '' : '（估算，等级按已知情报）'} → ${pv.win ? '预计成功' : '预计失败'}`) + lootHint;
+      if (E.resistanceAt(G, id) === p) d += '｜敌后游击队接应';
+      else if (G.foreign && E.march(G,p,id) > 0) d += '｜借道 ' + E.march(G,p,id) + ' 座盟城' + (c.expedition ? ' · 远征 +4 金' : '');
+      else if (!E.hasSuppliedNeighbor(G, id, p)) d += '｜借盟军前线出击';
+      if (c.fleet) d += '｜郑氏水师 −' + c.fleet + ' 金';
+      if (pv.campaignDef) d += '｜守军奖励 +1 防御';
       if (E.isAllied(G, p, G.owner[id])) d += `｜进攻联盟成员会自动退出联盟，并额外扣除 ${G.rules.betrayalCost ?? 10} 金`;
       if (c.railAtkSave) d += `｜长铁路网后勤 −${c.railAtkSave} 金`;
       if (c.callSave) d += `｜召集令协饷 −${c.callSave} 金`;
       else if (pv.atkCall) d += `｜召集令强攻 +${pv.atkCall} 攻击`;
       cls = pv.win ? 'good' : '';
     }
-    const label = ACT_NAME[type];
-    return `<button class="act ${cls}" data-act="${type}" ${disabled ? 'disabled' : ''}><span class="t"><span>${label}</span><span class="c">${c.ap} AP · ${c.gold} 金币</span></span><span class="d">${d}</span></button>`;
+    return {type,icon:RADIAL_ICON[type],short:RADIAL_SHORT[type] || ACT_NAME[type],cost:actionCost(c),cls,disabled,detail:d};
   }
   const RADIAL_ICON = { pick: '★', relocate: '★', expand: '⚑', attack: '⚔', scout: '👁', build: '🛡', commerce: '💰', transport: '🚆', fort: '🛡', fortress: '🏰', industry: '🏭', repair: '🔧', mobilize: '⚡' };
   const RADIAL_SHORT = { pick: '定都', relocate: '迁都', expand: '扩张', attack: '进攻', scout: '侦察', build: '建设', commerce: '商业', transport: '交通设施', fort: '工事', fortress: '要塞', industry: '工业', repair: '抢修', mobilize: '动员' };
@@ -1101,12 +1072,19 @@
     if (!box || box.classList.contains('hidden') || !sel) return;
     const c = getRegionScreenCenter(sel);
     if (!c) return;
+    const panel = box.querySelector('.radial-choices');
+    if (panel) {
+      panel.style.left = Math.max(8,Math.min(c.w-panel.offsetWidth-8,c.x-panel.offsetWidth/2))+'px';
+      panel.style.top = Math.max(8,Math.min(c.h-panel.offsetHeight-8,c.y-panel.offsetHeight/2))+'px';
+      return;
+    }
     const btns = box.querySelectorAll('.radial-btn');
     const n = btns.length;
     const compact = c.w < 520;
-    const radius = n <= 1 ? 0 : compact ? (n === 2 ? 46 : n <= 4 ? 54 : 62) : (n === 2 ? 56 : n <= 4 ? 68 : 78);
+    const base = compact ? (n === 2 ? 46 : n <= 4 ? 54 : 62) : (n === 2 ? 56 : n <= 4 ? 68 : 78);
+    const radius = n <= 1 ? 0 : Math.max(base, Math.ceil(31 / Math.sin(Math.PI / n)));
     const pad = compact ? 34 : 42;
-    const bottomPad = compact ? 52 : 72;
+    const bottomPad = Math.max(pad, Math.min(compact ? 52 : 72, c.h-2*radius-pad));
     const cx = Math.max(pad + radius, Math.min(c.w - pad - radius, c.x));
     const cy = Math.max(pad + radius, Math.min(c.h - bottomPad - radius, c.y));
     radialCenter = { x: cx, y: cy, w: c.w, h: c.h, radius };
@@ -1114,10 +1092,43 @@
     if (ring) { ring.style.left = c.x + 'px'; ring.style.top = c.y + 'px'; }
     btns.forEach((b, i) => {
       const ang = n === 1 ? -Math.PI / 2 : (n === 2 ? (i === 0 ? Math.PI : 0) : (-Math.PI / 2 + (Math.PI * 2 * i) / n));
-      const bx = n === 1 ? c.x : cx + Math.cos(ang) * radius;
-      const by = n === 1 ? Math.max(pad, c.y - 52) : cy + Math.sin(ang) * radius;
+      const bx = cx + Math.cos(ang) * radius;
+      const by = n === 1 ? Math.max(pad, Math.min(c.h-bottomPad,c.y - 52)) : cy + Math.sin(ang) * radius;
       b.style.left = bx + 'px';
       b.style.top = by + 'px';
+    });
+  }
+  function actionCost(c) {
+    return [c.ap && c.ap+'A', c.gold && c.gold+'金'].filter(Boolean).join('·') || '免费';
+  }
+  function choiceItem(type,icon,short,detail,choices) {
+    const p = G.current;
+    for (const choice of choices) choice.err = E.check(G,p,choice.action);
+    const disabled = choices.every(x=>x.err);
+    return {type,icon,short,choices,disabled,cls:disabled?'bad':'choice',
+      cost:actionCost(E.costOf(G,p,choices[0].action)), detail:disabled ? choices[0].err : detail};
+  }
+  function showRadialChoices(item,p,id) {
+    const box = $('#radialMenu');
+    box.innerHTML = `<div class="radial-choices">
+      <header><button type="button" class="ghost" data-back>‹ 返回</button><b>${RMAP[id].short} · ${item.short}</b></header>
+      <p>${escapeHtml(item.detail)} · ${item.cost.replace('A',' AP')}</p>
+      ${item.choices.map((x,i)=>`<button type="button" class="ghost" data-choice="${i}" ${x.err?'disabled':''}>
+        ${x.label}${x.err || x.detail ? '<small>'+escapeHtml(x.err || x.detail)+'</small>' : ''}</button>`).join('')}
+    </div>`;
+    positionRadialMenu();
+    box.querySelector('[data-back]').onclick = renderRadialMenu;
+    box.querySelectorAll('[data-choice]').forEach(btn => {
+      btn.onclick = () => {
+        if (sel !== id || G.current !== p || !humanTurn()) return;
+        const a = item.choices[btn.dataset.choice].action;
+        const err = E.check(G,p,a);
+        if (err) { toast(err,'warn'); return renderRadialMenu(); }
+        renderRadialMenu();
+        if (a.type === 'peace') humanDiploRequest('peace',a.to,id);
+        else if (a.type === 'blocCall') humanBlocCall(id,a.mode);
+        else humanAct(a.type,id,a.dir);
+      };
     });
   }
   function renderRadialMenu() {
@@ -1141,16 +1152,27 @@
       if (G.rules.industry && o === p) types.push('industry');
       if (G.rules.railRepair && o === p) types.push('repair');
       if (G.rules.mobilize && o === p) types.push('mobilize');
-      for (const t of types) {
-        const c = E.costOf(G, p, { type: t, id: sel });
-        const err = E.check(G, p, { type: t, id: sel });
-        const tmp = document.createElement('div');
-        tmp.innerHTML = actButton(t, p, sel);
-        const btn = tmp.firstChild;
-        const dEl = btn && btn.querySelector('.d');
-        const cls = err ? 'bad' : (btn && btn.classList.contains('good') ? 'good' : '');
-        const costTxt = c.ap ? `${c.ap}A·${c.gold}金` : `${c.gold}金`;
-        items.push({ type: t, icon: RADIAL_ICON[t] || '●', short: RADIAL_SHORT[t] || ACT_NAME[t], cost: costTxt, cls, disabled: !!err, detail: dEl ? dEl.textContent : '' });
+      for (const type of types) items.push(radialAction(type,p,sel));
+      const r = RMAP[sel];
+      if (o === p && G.rules.city && !G.fac[sel].dir) {
+        const choices = Object.entries(E.DIR_NAME).map(([dir,label]) => ({
+          action:{type:'develop',id:sel,dir}, label, detail:DEV_TIP[dir]
+        }));
+        items.push(choiceItem('develop','↗','发展','选择发展方向，每城仅一次',choices));
+      }
+      if (o === p && G.order.length >= 3) {
+        const choices = [...new Set(graph.land[sel].map(n => G.owner[n]))]
+          .filter(to => to && to !== p && !E.diploRequestInfo(G,p,'peace',to,sel).error)
+          .map(to => ({action:{type:'peace',to,id:sel}, label:'向 '+onlineLabel(to)+' 求和'}));
+        if (choices.length) items.push(choiceItem('peace','⚑','割地求和',
+          '对方接受后割让'+r.short+'，停战 '+G.rules.peaceTruceRounds+' 回合',choices));
+      }
+      if (o && o !== p && E.commandGroup(G,p)?.leader === p) {
+        const choices = ['attack','gold'].map(mode => ({
+          action:{type:'blocCall',id:sel,mode}, label:mode === 'attack' ? '强攻' : '协饷',
+          detail:mode === 'attack' ? '成员进攻此城时攻击 +1' : '成员进攻此城时少花 2 金'
+        }));
+        items.push(choiceItem('blocCall','⚐','召集令','立即生效，持续至下一回合结束',choices));
       }
     }
     if (!items.length) return closeRadialMenu();
@@ -1165,6 +1187,8 @@
       b.onclick = (e) => {
         e.stopPropagation();
         const t = b.dataset.ract;
+        const item = items.find(x=>x.type === t);
+        if (item.choices) return showRadialChoices(item,p,sel);
         if (t === 'pick') humanPick(sel);
         else if (t === 'relocate') humanRelocate(sel);
         else humanAct(t, sel);
@@ -1209,7 +1233,7 @@
   }
 
   // ------------------------------------------------------------------ 玩家输入
-  function selectRegion(id) { sel = (id && sel === id) ? null : id; render(); }
+  function selectRegion(id) { hideTip(); sel = (id && sel === id) ? null : id; render(); }
 
   function humanPick(id) {
     if (!humanTurn()) return;
@@ -1477,138 +1501,288 @@
     $('#allianceText').textContent = text;
     modal.classList.remove('hidden');
   }
-  function marriageSectionHtml(p, pl) {
-    const targets = G.order.filter((o) => o !== p && !E.vassalOf(G, o)
-      && !E.diploRequestInfo(G, p, 'marriage', o, null).error);
-    if (!targets.length) return '';
-    const resOpts = ['energy', 'steel', 'grain', 'rare'].map((r) => `<option value="${r}">${E.RES_ICON[r]}${E.RES_NAME[r]}</option>`).join('');
-    return `<div class="dip-note">和亲：提出方 1 AP + ${G.rules.marriageCost ?? 5} 金；${G.rules.marriageRounds ?? 8} 回合互不侵犯，双方每回合 +${G.rules.marriageIncome ?? 2} 金；可选共享 1 种战略资源。联盟成员可与联盟外对象和亲，但不能和同一联盟成员和亲。</div>`
-      + `<div class="dip-row"><select id="marriageRes" title="选择与对方共享的战略资源">${resOpts}</select>${targets.map((o) => `<button class="ghost" data-diplo-kind="marriage" data-diplo-to="${o}">与 ${onlineLabel(o)} 和亲</button>`).join('')}</div>`;
+  // 外交对象独立于城市选择。旁观和等待回合时只读。
+  let dipFocus = null;
+  const dipCard = $('#dipCard');
+  function dipSide() {
+    const local = online.active ? online.you : humanTurn() ? G.current : viewer();
+    return G.order.includes(local) ? local : G.current;
+  }
+  function closeDipCard() {
+    dipFocus = null;
+    dipCard.classList.add('hidden');
+    dipCard.innerHTML = '';
+    $('#epochBoard [aria-expanded="true"]')?.setAttribute('aria-expanded','false');
+    if ($('#dipTarget')) $('#dipTarget').value = '';
+  }
+  function positionDipCard() {
+    if (!dipFocus) return;
+    const row = $('#epochBoard [aria-expanded="true"]');
+    const board = $('#epochBoard').getBoundingClientRect();
+    const fromMap = dipFocus.map && row && board.width && board.right + dipCard.offsetWidth + 20 < innerWidth;
+    const anchor = dipFocus.map ? row : $('#dipTarget');
+    if (!anchor) return;
+    const r = anchor.getBoundingClientRect();
+    const left = fromMap ? board.right + 10 : r.left - dipCard.offsetWidth - 16;
+    const limit = innerHeight - dipCard.offsetHeight - 10;
+    dipCard.style.left = Math.max(10,Math.min(innerWidth-dipCard.offsetWidth-10,left))+'px';
+    dipCard.style.top = Math.max(10,Math.min(limit,r.top-12))+'px';
+  }
+  function chooseDipTarget(to,map) {
+    if ((map && dipFocus?.to === to) || !to) return closeDipCard();
+    closeDipCard();
+    dipFocus = {p:dipSide(),to,map};
+    renderDiplomacy();
+    dipCard.scrollTop = 0;
+  }
+  document.addEventListener('pointerdown',e => {
+    if (dipFocus && !e.target.closest('#dipCard,#epochBoard,#dipTarget')) closeDipCard();
+  },true);
+  window.addEventListener('resize',positionDipCard);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(positionDipCard).observe(dipCard);
+  $('#epochBoard').addEventListener('scroll',positionDipCard);
+  $('#sideScroll').addEventListener('scroll',positionDipCard);
+  $('#epochBoard').addEventListener('click',e => {
+    const row = e.target.closest('[data-epoch]');
+    if (row && !row.disabled) chooseDipTarget(row.dataset.epoch,true);
+  });
+
+  function dipRelations(p,to) {
+    const bloc = E.findBloc(G,to), suz = E.vassalOf(G,to);
+    const group = E.victoryGroup(G,to);
+    const links = [];
+    if (group) links.push(group.name + (group.members.includes(p) ? ' · 共同胜利' : ''));
+    if (bloc) links.push(bloc.leader === to ? '盟主 · ' + bloc.members.length + ' 方' : '盟主 ' + onlineLabel(bloc.leader));
+    if (E.isAllied(G,p,to)) links.push(!G.foreign ? '同盟 · 可借道' : E.joint(G,p,to) ? '联合作战' : E.passage(G,p,to) ? '补给通行' : '普通同盟');
+    const followers = G.order.filter(o => E.vassalOf(G,o) === to);
+    if (followers.length) links.push('附庸 '+followers.length+' 方');
+    if (suz) links.push(suz === p ? '我方附庸' : '宗主 ' + onlineLabel(suz));
+    if (E.vassalOf(G,p) === to) links.push('我方宗主');
+    if (E.areLockedRivals(G,p,to)) links.push('对立阵营');
+    const pact = E.activePact(G,p,to);
+    if (pact) links.push((pact.type === 'peace' ? '停战' : '和亲' + (pact.res ? ' · 共享'+E.RES_NAME[pact.res] : '')) + '至第 '+pact.until+' 回合末');
+    if (E.blockedPartner(G,p,to)) links.push('敌意过深，暂不可结盟、称臣或和亲');
+    if (!links.length) links.push('双方暂无盟约');
+    const relation = (a,b,label) => {
+      const n = E.opinion(G,a,b);
+      return `<div><span>${label}</span><b class="${n < -15 ? 'cold' : n > 15 ? 'warm' : ''}">${E.attitude(n)} ${n > 0 ? '+' : ''}${n}</b><small>仇恨 ${E.grievance(G,a,b)}/12</small></div>`;
+    };
+    return '<div class="dip-tags">' + links.map(t=>'<span>'+t+'</span>').join('') + '</div>' +
+      (G.foreign ? '<div class="attitudes">'+relation(p,to,'我方对其')+relation(to,p,'对方对我')+'</div>' : '');
+  }
+
+  function showDipCard(p,to) {
+    const bloc = E.findBloc(G,p), allied = E.isAllied(G,p,to);
+    const target = G.players[to], cap = RMAP[target.capital];
+    const readOnly = !humanTurn() || G.current !== p || G.surrender || G.allianceOffer || G.diploOffer;
+    const resource = $('#marriageRes')?.value || 'energy';
+    const previous = $('#peaceCity')?.value;
+    let h = `<header><button type="button" aria-label="关闭外交" class="ghost" id="closeDip">×</button>
+      <small>${onlineLabel(p)}　/　外交</small><h3 id="dipName">${onlineLabel(to)}</h3>
+      <div>首都 ${cap?.short || '待定'}　领土 ${E.territory(G,to)}${G.epoch ? '　世祚 '+G.epoch[to] : ''}</div></header>`;
+    h += dipRelations(p,to);
+    const peers = E.findBloc(G,to)?.members.filter(o => o !== to) || [];
+    const subjects = G.order.filter(o => E.vassalOf(G,o) === to);
+    const treaties = (G.pacts || []).filter(x => x.until >= G.round && [x.a,x.b].includes(to) && ![x.a,x.b].includes(p));
+    const ties = [];
+    if (peers.length) ties.push('盟友 · '+peers.map(onlineLabel).join('、'));
+    if (subjects.length) ties.push('附庸 · '+subjects.map(onlineLabel).join('、'));
+    for (const x of treaties) ties.push((x.type === 'peace' ? '停战' : '和亲')+' · '+onlineLabel(x.a===to ? x.b : x.a)+' 至第 '+x.until+' 回合');
+    if (ties.length) h += '<details><summary>查看对方的外交关系</summary>'+ties.join('<br>')+'</details>';
+    const button = (type,label,help='',id) => {
+      const a = {type,to,id,res:type === 'marriage' ? resource : undefined};
+      const err = E.check(G,p,a), c = E.costOf(G,p,a);
+      const price = [c?.ap && c.ap+' AP',c?.gold && c.gold+' 金'].filter(Boolean).join(' + ');
+      return `<button class="ghost dip-action" data-treaty="${type}" ${err ? 'disabled' : ''}>
+        <span>${label}<b>${price}</b></span>${err || help ? '<small>'+escapeHtml(err || help)+'</small>' : ''}</button>`;
+    };
+    if (readOnly) h += '<p class="dip-note">当前仅可查看关系</p>';
+    else {
+      if (G.foreign) h += '<div class="dip-pair">'+button('envoy','遣使','对方好感 +8')+button('aid','援助','对方好感 +12')+'</div>';
+      if (allied && bloc.leader === p) h += button('blocLeader','让位给'+onlineLabel(to));
+      if (E.vassalOf(G,p) === to) h += button('breakVassal','叛离独立');
+      if (!allied && !E.vassalOf(G,p) && !E.vassalOf(G,to)) {
+        const info = E.allianceRequestInfo(G,p,to);
+        if (!bloc || bloc.leader === p && !E.findBloc(G,to)) {
+          h += button('alliance',bloc ? '邀请入盟' : E.findBloc(G,to) ? '申请入盟' : '建立联盟',
+            info.role === 'join' ? '加入对方所在联盟' : '互不攻击，盟主可发召集令');
+        }
+        if (!bloc) h += button('vassal','向对方称臣','受其保护，每回合缴纳贡赋');
+        if (!G.storyMeta?.noMarriage && !E.activePact(G,p,to,'marriage')) {
+          const can = !E.diploRequestInfo(G,p,'marriage',to,null).error;
+          h += '<div class="dip-deal">'+button('marriage','和亲',G.rules.marriageRounds+' 回合互不侵犯，双方每回合 +'+G.rules.marriageIncome+' 金');
+          if (can) h += '<label>共享资源<select id="marriageRes">'+Object.keys(E.RES_NAME).map(r =>
+            '<option value="'+r+'" '+(r===resource?'selected':'')+'>'+E.RES_ICON[r]+E.RES_NAME[r]+'</option>').join('')+'</select></label>';
+          h += '</div>';
+        }
+        const cities = E.ownedIds(G,p).filter(id => !E.diploRequestInfo(G,p,'peace',to,id).error);
+        if (cities.length) {
+          h += '<div class="dip-deal"><label>割让边城<select id="peaceCity"><option value="">请选择城市</option>'+
+            cities.map(id=>'<option value="'+id+'" '+(id===previous?'selected':'')+'>'+RMAP[id].short+'</option>').join('')+
+            '</select></label><div id="peaceRequest"></div></div>';
+        }
+      }
+      if (E.activePact(G,p,to,'marriage')) h += button('breakMarriage','解除和亲',G.rules.story ? '损失 '+G.rules.marriageBreakEpoch+' 世祚' : '');
+      if (!h.includes('data-treaty=')) h += '<p class="dip-note">当前没有可发起的双边行动</p>';
+    }
+    if (G.foreign) h += '<details><summary>关系与借道规则</summary>每回合可遣使或援助一次。盟友双方好感达到 16 可借道补给，达到 41 可沿连续补给陆路出击。穿过 1–2 座盟城免费，3–5 座加收 4 金。任一方好感 ≤ −60 或仇恨 ≥ 8 时无法结盟、称臣或和亲。</details>';
+    mountDipCard(to,h);
+    const city = $('#peaceCity');
+    if (city) {
+      city.onchange = () => {
+        $('#peaceRequest').innerHTML = city.value ? button('peace','割让'+RMAP[city.value].short+'求和','停战 '+G.rules.peaceTruceRounds+' 回合',city.value) : '';
+        positionDipCard();
+      };
+      city.onchange();
+    }
+    dipCard.onclick = e => {
+      if (e.target.closest('#closeDip')) return closeDipCard();
+      const btn = e.target.closest('[data-treaty]');
+      if (!btn || btn.disabled || !humanTurn() || G.current !== p) return;
+      const type = btn.dataset.treaty;
+      if (type === 'alliance') return humanAllianceRequest(to);
+      if (type === 'blocLeader') return humanTransferLeader(to);
+      if (type === 'breakVassal') return humanBreakVassal();
+      if (type === 'breakMarriage') return humanBreakMarriage();
+      if (type === 'envoy' || type === 'aid') return sendAudience(type,to);
+      humanDiploRequest(type,to,type === 'peace' ? city.value : null,type === 'marriage' ? $('#marriageRes')?.value : undefined);
+    };
+    positionDipCard();
+  }
+  function sendAudience(type,to) {
+    if (!humanTurn()) return;
+    const action = {type,to};
+    if (online.active) return onlineSend({type:'action',action});
+    const result = E.perform(G,G.current,action);
+    if (!result.ok) return toast(result.msg,'warn');
+    saveLocalGame();
+    render();
+    tick();
+  }
+  function mountDipCard(to,h) {
+    const dot = $('#epochBoard [data-epoch="'+to+'"] .edot');
+    dipCard.style.setProperty('--dip-color', dot ? getComputedStyle(dot).backgroundColor : 'var(--gold)');
+    dipCard.innerHTML = h;
+    dipCard.classList.remove('hidden');
   }
   function renderDiplomacy() {
     const box = $('#diplomacy');
-    if (!box) return;
-    if (!G || G.phase !== 'playing' || G.order.length < 3) { box.classList.add('hidden'); box.innerHTML = ''; return; }
-    box.classList.remove('hidden');
-    const p = G.current; const pl = G.players[p];
-    const offer = G.allianceOffer;
-    const diploOffer = G.diploOffer;
-    const bloc = E.findBloc(G, p);
-    const suz = E.vassalOf(G, p);
-    const vassals = Object.entries(G.vassalOf || {}).filter(([, z]) => z === p).map(([v]) => v);
-    const pacts = (G.pacts || []).filter((x) => x.until >= G.round && (x.a === p || x.b === p));
-    const cap = E.blocCap(G);
-    const ac = G.rules.allianceCost || { ap: 2, gold: 10 };
-    const jc = E.allianceJoinCost(G);
-    const bc = G.rules.betrayalCost ?? 10;
-    const cc = E.blocCallCost(G);
-    let h = '<h4>外交 / 联盟</h4>';
-    if (suz) h += `<div class="dip-note">当前宗主：<b>${onlineLabel(suz)}</b>。附庸不能向宗主或其盟友/停战方开战；每回合按收入的 ${Math.round((G.rules.vassalTaxRate ?? 0.2) * 100)}% 缴纳贡赋（最高 ${G.rules.vassalTaxCap ?? 4} 金）。</div>`;
-    if (vassals.length) h += `<div class="dip-note">附庸：${vassals.map((v) => onlineLabel(v)).join('、')}。</div>`;
-    for (const x of pacts) {
-      const other = x.a === p ? x.b : x.a;
-      const extra = x.type === 'marriage' && x.res ? `，共享${E.RES_NAME[x.res]}` : '';
-      h += `<div class="dip-note">${x.type === 'peace' ? '停战' : '和亲'}：${onlineLabel(other)}，至第 ${x.until} 回合${extra}。`;
-      if (x.type === 'marriage' && humanTurn()) {
-        const err = E.check(G, p, { type: 'breakMarriage' });
-        const cost = G.rules.story ? `−${G.rules.marriageBreakEpoch ?? 5} 世祚` : `${G.rules.marriageBreakGold ?? 10} 金`;
-        h += ` <button class="ghost" data-break-marriage ${err ? 'disabled' : ''}>破约（${cost}）</button>`;
-      }
-      h += '</div>';
+    if (!G || G.phase !== 'playing' || G.order.length < 3) {
+      closeDipCard();
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
     }
-    if (diploOffer) {
-      const kind = diploOffer.kind === 'vassal' ? '称臣' : diploOffer.kind === 'peace' ? '割地求和' : '和亲';
-      const extra = diploOffer.kind === 'marriage' && diploOffer.res ? `（共享${E.RES_NAME[diploOffer.res]}）` : '';
-      h += `<div class="dip-note">${onlineLabel(diploOffer.by)} 向 ${onlineLabel(diploOffer.to)} 请求${kind}${extra}，等待回应。</div>`;
-      if (humanTurn() && diploOffer.by === p) h += '<div class="dip-row"><button id="btnAllianceCancel" class="ghost">取消请求（不退款）</button></div>';
-    } else if (offer) {
-      const role = offer.role || 'found';
-      const verb = role === 'invite' ? '邀请入盟' : role === 'join' ? '申请加入联盟' : '请求结盟';
-      h += `<div class="dip-note">${onlineLabel(offer.by)} 向 ${onlineLabel(offer.to)} ${verb}，等待回应。</div>`;
-      if (humanTurn() && offer.by === p) h += '<div class="dip-row"><button id="btnAllianceCancel" class="ghost">取消请求（不退款）</button></div>';
-    } else if (suz) {
-      if (humanTurn()) {
-        const err = E.check(G, p, { type: 'breakVassal' });
-        h += `<div class="dip-row"><button id="btnBreakVassal" class="ghost" ${err ? 'disabled' : ''} title="${err || '支付 10 金脱离宗主独立'}">叛离独立 · ${G.rules.vassalIndependenceCost ?? 10} 金${err ? '（' + err + '）' : ''}</button></div>`;
+    const p = dipSide(), bloc = E.findBloc(G,p), suz = E.vassalOf(G,p);
+    if (dipFocus && (dipFocus.p !== p || !G.order.includes(dipFocus.to))) closeDipCard();
+    const story = G.rules.story;
+    const request = G.diploOffer || G.allianceOffer;
+    box.classList.toggle('hidden',story);
+    if (story) box.innerHTML = '';
+    if (dipFocus) {
+      $('#epochBoard [data-epoch="'+dipFocus.to+'"]')?.setAttribute('aria-expanded','true');
+      if (dipFocus.to !== p) showDipCard(p,dipFocus.to);
+    }
+    if (story && dipFocus?.to !== p) return;
+    let h = story ? '<header><button type="button" aria-label="关闭外交" class="ghost" id="closeDip">×</button><small>本方外交</small><h3 id="dipName">'+onlineLabel(p)+'</h3></header>' :
+      '<h4>外交 / 联盟</h4><select id="dipTarget" aria-label="选择外交势力"><option value="">选择外交势力…</option>'+
+      G.order.filter(o=>o!==p).map(o=>'<option value="'+o+'" '+(dipFocus?.to===o?'selected':'')+'>'+onlineLabel(o)+'</option>').join('')+'</select>';
+    if (story && !bloc && !suz) h += '<div class="dip-note">当前独立，尚未结盟。点击其他势力可发起外交。</div>';
+    if (request) {
+      const kind = {vassal:'称臣',peace:'割地求和',marriage:'和亲'}[request.kind] || '结盟';
+      h += '<div class="dip-note">'+onlineLabel(request.by)+' 向 '+onlineLabel(request.to)+' 请求'+kind+'，等待回应。</div>';
+      if (humanTurn() && request.by === p) h += '<button id="btnAllianceCancel" class="ghost">取消请求（不退款）</button>';
+    }
+    if (bloc) {
+      h += '<div class="dip-note">盟主 '+onlineLabel(bloc.leader)+' · '+bloc.members.length+' 方同盟</div>';
+      if (humanTurn() && !request) {
+        const err = E.check(G,p,{type:'breakAlliance'});
+        h += '<div class="dip-row"><button id="btnBreakAlliance" class="ghost" '+(err?'disabled':'')+'>退出联盟 · '+G.rules.betrayalCost+' 金</button></div>';
+        if (err) h += '<div class="dip-note">'+escapeHtml(err)+'</div>';
       }
-    } else if (bloc) {
-      const leader = bloc.leader;
-      h += `<div class="dip-note">联盟盟主：<b>${onlineLabel(leader)}</b>；成员：${bloc.members.map((m) => onlineLabel(m)).join('、')}（${bloc.members.length}/${cap}）。成员之间不能互相攻击，补给线可借道盟友领土。</div>`;
-      if (bloc.call) {
-        const c = bloc.call;
-        const when = G.round < c.fromRound ? '下一回合生效' : G.round <= c.throughRound ? '生效至第 ' + c.throughRound + ' 回合结束' : '已结束';
-        h += `<div class="dip-note">召集令：目标 <b>${RMAP[c.target].short}</b>，${c.mode === 'attack' ? '强攻 +1 攻击' : '协饷 −2 金'}，${when}。</div>`;
-      } else {
-        h += `<div class="dip-note">盟主每 ${G.rules.blocCallInterval ?? 5} 回合可发 1 次召集令，花费 ${cc.ap} AP + ${cc.gold} 金；在地图上选中敌城后发布。</div>`;
+    }
+    if (suz) {
+      h += '<div class="dip-note">'+E.bond(G,p)+'附庸 · 宗主 '+onlineLabel(suz)+' · 贡赋 '+Math.round(E.taxRate(G,p)*100)+'%<br>'+E.independenceHint(G,p)+'</div>';
+      if (humanTurn() && !request) {
+        const err = E.check(G,p,{type:'breakVassal'});
+        h += '<div class="dip-row"><button id="btnBreakVassal" class="ghost" '+(err?'disabled':'')+'>叛离独立 · '+G.rules.vassalIndependenceCost+' 金</button></div>';
       }
-      if (humanTurn()) {
-        const others = G.order.filter((o) => o !== p && !E.findBloc(G, o));
-        if (leader === p && others.length && bloc.members.length < cap) {
-          h += `<div class="dip-row">${others.map((o) => {
-            const info = E.allianceRequestInfo(G, p, o);
-            const disabled = !!info.error || !info.cost || pl.ap < info.cost.ap || pl.gold < info.cost.gold;
-            return `<button class="ghost" data-alliance-to="${o}" ${disabled ? 'disabled' : ''}>邀请 ${onlineLabel(o)} 入盟</button>`;
-          }).join('')}</div>`;
-        }
-        if (leader === p && bloc.members.length > 1) {
-          h += `<div class="dip-row">${bloc.members.filter((m) => m !== p).map((m) => `<button class="ghost" data-bloc-leader="${m}">让位给 ${onlineLabel(m)}</button>`).join('')}</div>`;
-        }
-        const can = pl.gold >= bc;
-        h += `<div class="dip-row"><button id="btnBreakAlliance" class="ghost" ${can ? '' : 'disabled'} title="主动退出联盟并支付 ${bc} 金币">退出联盟 · ${bc} 金</button></div>`;
-        h += marriageSectionHtml(p, pl);
-      }
+    }
+    const call = E.activeBlocCall(G,p);
+    if (call) h += '<div class="dip-note">召集令 · '+RMAP[call.target].short+(call.mode==='attack'?' 攻击 +1':' 军费 −2 金')+'，至第 '+call.throughRound+' 回合末</div>';
+    else if (E.commandGroup(G,p)?.leader === p) h += '<div class="dip-note">选中地图上的敌城可发布召集令。</div>';
+    if (story) {
+      mountDipCard(p,h);
+      positionDipCard();
+      dipCard.onclick = null;
+      $('#closeDip').onclick = closeDipCard;
     } else {
-      h += `<div class="dip-note">当前没有联盟。建盟需要 ${ac.ap} AP + ${ac.gold} 金；入盟需要 ${jc.gold} 金。成员之间互不攻击，盟主可发召集令。</div>`;
-      if (humanTurn() && !G.surrender) {
-        const blocs = (G.blocs || []).filter((b) => b.members.length < cap);
-        if (blocs.length) {
-          h += `<div class="dip-row">${blocs.map((b) => {
-            const info = E.allianceRequestInfo(G, p, b.leader);
-            const disabled = !!info.error || !info.cost || pl.ap < info.cost.ap || pl.gold < info.cost.gold;
-            return `<button class="ghost" data-alliance-to="${b.leader}" ${disabled ? 'disabled' : ''}>${onlineLabel(b.leader)} 盟：申请加入</button>`;
-          }).join('')}</div>`;
-        }
-        const others = G.order.filter((o) => o !== p && !E.findBloc(G, o));
-        if (others.length) {
-          h += `<div class="dip-row">${others.map((o) => {
-            const info = E.allianceRequestInfo(G, p, o);
-            const disabled = !!info.error || !info.cost || pl.ap < info.cost.ap || pl.gold < info.cost.gold;
-            return `<button class="ghost" data-alliance-to="${o}" ${disabled ? 'disabled' : ''}>与 ${onlineLabel(o)} 建盟</button>`;
-          }).join('')}</div>`;
-        }
-        const diploTargets = G.order.filter((o) => o !== p && !E.vassalOf(G, o));
-        const vassalChoices = diploTargets.filter((o) => !E.diploRequestInfo(G, p, 'vassal', o, null).error);
-        if (vassalChoices.length) {
-          h += `<div class="dip-note">称臣：成为对方附庸，受其保护并缴纳贡赋。</div><div class="dip-row">${vassalChoices.map((o) => `<button class="ghost" data-diplo-kind="vassal" data-diplo-to="${o}">向 ${onlineLabel(o)} 称臣</button>`).join('')}</div>`;
-        }
-        h += marriageSectionHtml(p, pl);
-        if (G.order.length < 3) h += '<div class="dip-note">场上不足三方，不能结盟。</div>';
-      }
+      box.innerHTML = h;
+      $('#dipTarget').onchange = e => chooseDipTarget(e.target.value,false);
     }
-    box.innerHTML = h;
-    const cancel = $('#btnAllianceCancel'); if (cancel) cancel.onclick = () => humanCancelAlliance();
-    const br = $('#btnBreakAlliance'); if (br) br.onclick = () => humanBreakAlliance();
-    box.querySelectorAll('[data-alliance-to]').forEach((btn) => { btn.onclick = () => humanAllianceRequest(btn.dataset.allianceTo); });
-    box.querySelectorAll('[data-bloc-leader]').forEach((btn) => { btn.onclick = () => humanTransferLeader(btn.dataset.blocLeader); });
-    box.querySelectorAll('[data-diplo-kind]').forEach((btn) => {
-      btn.onclick = () => {
-        const res = btn.dataset.diploKind === 'marriage' ? ($('#marriageRes')?.value || 'energy') : undefined;
-        humanDiploRequest(btn.dataset.diploKind, btn.dataset.diploTo, null, res);
-      };
-    });
-    box.querySelectorAll('[data-break-marriage]').forEach((btn) => { btn.onclick = () => humanBreakMarriage(); });
-    const bv = $('#btnBreakVassal'); if (bv) bv.onclick = () => humanBreakVassal();
+    if ($('#btnAllianceCancel')) $('#btnAllianceCancel').onclick = humanCancelAlliance;
+    if ($('#btnBreakAlliance')) $('#btnBreakAlliance').onclick = humanBreakAlliance;
+    if ($('#btnBreakVassal')) $('#btnBreakVassal').onclick = humanBreakVassal;
   }
+  function campaignBoard(final = false) {
+    const pol = G.politics;
+    if (!pol) return '';
+    const parts = [];
+    for (const g of pol.groups) {
+      if (g.victoryMode === 'shared') {
+        parts.push('<b>' + escapeHtml(g.name) + ' · 共赢</b> ' + g.members.map(p => onlineLabel(p)).join('、'));
+      } else if (pol.ended[g.leader]) {
+        const end = pol.ended[g.leader] + g.postwarTruce;
+        parts.push(escapeHtml(g.name) + '已解散' + (end >= G.round ? '，停战至第' + end + '回合末' : ''));
+      } else parts.push(escapeHtml(g.name) + ' · 战时同盟，战后停战' + g.postwarTruce + '回合');
+    }
+    if (G.rules.storyRoundLimit) {
+      parts.push('<b>限时排名</b>　平均世祚40% · 领土30% · 重镇20% · 目标10%');
+      parts.push(E.campaignStandings(G).map((r,i) =>
+        '<div>#' + (i+1) + ' ' + (r.name ? escapeHtml(r.name) : onlineLabel(r.p)) + '　' + r.score.toFixed(2) + ' 分</div>').join(''));
+    }
+    const rows = Object.entries(pol.merit).sort((a,b) => b[1].points-a[1].points).map(([p,m]) => {
+      const status = G.winners?.includes(p) ? '获胜' : G.recognized?.includes(p) ? '追认胜利' :
+        pol.surrendered[p] ? '投降' : !G.order.includes(p) ? '出局' : final ? G.winner === 'draw' ? '平局' : '落败' : '在战';
+      const honors = [];
+      if (m.capitals) honors.push('克都');
+      if (m.relief) honors.push('解围');
+      if (m.calls) honors.push('应召');
+      if (m.aid) honors.push('输饷');
+      if (m.goals) honors.push('达标');
+      const detail = '省会 ' + m.provinces + ' · 应召 ' + m.calls + ' · 解围 ' + m.relief +
+        ' · 援助 +' + m.aid + ' · 目标 +' + m.goals*10 + ' · 失地失都 −' + m.losses;
+      return '<tr><td><details><summary>' + onlineLabel(p) + '</summary>' + detail + '</details><small>' +
+        honors.join(' · ') + '</small></td><td>' + m.cities + '</td><td>' + m.capitals +
+        '</td><td><b>' + m.points + '</b></td><td>' + status + '</td></tr>';
+    }).join('');
+    parts.push('<b>个人战功</b>　点势力名查看明细');
+    parts.push('<table class="go-table"><tr><th>势力</th><th>攻城</th><th>克都</th><th>战功</th><th>状态</th></tr>' + rows + '</table>');
+    parts.push('首克敌城 +3，省会再 +3，首都再 +10，召集目标再 +5。为友军恢复补给每城 +5，阶段目标 +10，援助 +1～3（累计最多6）。首失原属城 −3，失都再 −10。');
+    const body = '<div class="campaign-result">' + parts.join('<br>') + '</div>';
+    return body;
+  }
+  $('#btnMerit').onclick = () => {
+    $('#meritBody').innerHTML = campaignBoard(G.phase === 'over');
+    $('#meritDialog').showModal();
+  };
   function renderEpochBoard() {
+    $('#btnMerit').classList.toggle('hidden', !G?.politics);
+    if ($('#meritDialog').open) {
+      if (!G?.politics || G.phase === 'over') $('#meritDialog').close();
+      else $('#meritBody').innerHTML = campaignBoard();
+    }
     const box = $('#epochBoard');
     if (!box) return;
     if (!G || !G.rules.story) { box.classList.add('hidden'); box.innerHTML = ''; return; }
     box.classList.remove('hidden');
-    let h = '<h5>世祚</h5>';
+    const interactive = G.phase === 'playing' && G.order.length >= 3;
+    let h = interactive ? '<h5>世祚　·　点选外交</h5>' : '<h5>世祚</h5>';
     for (const p of Object.keys(G.players)) {
       const ep = Math.max(0, Math.min(100, G.epoch ? (G.epoch[p] ?? 0) : 0));
       const out = !!(G.players[p] && G.players[p].out);
-      h += `<div class="epoch-row ${p}${out ? ' out' : ''}"><i class="edot"></i><span class="epoch-name">${onlineLabel(p)}</span><span class="epoch-track"><span class="epoch-fill" style="width:${ep}%"></span></span><span class="epoch-value">${G.epoch ? (G.epoch[p] ?? 0) : 0}</span></div>`;
+      const enabled = interactive && !out;
+      h += `<button type="button" data-epoch="${p}" ${enabled ? 'aria-controls="dipCard" aria-expanded="' + (dipFocus?.to === p) + '"' : 'disabled'} title="${onlineLabel(p)}" class="epoch-row ${p}${interactive && ctrl[p] === 'human' && p === dipSide() ? ' own-side' : ''}${out ? ' out' : ''}"><i class="edot"></i><span class="epoch-name">${onlineLabel(p)}</span><span class="epoch-track"><span class="epoch-fill" style="width:${ep}%"></span></span><span class="epoch-value">${G.epoch ? (G.epoch[p] ?? 0) : 0}</span></button>`;
     }
     const dom = storyDominance();
     if (dom) {
@@ -1668,7 +1842,7 @@
     if (G.phase !== 'playing') return;
     if (G.mustChoose === p) { const id = AIx.relocateCapital(G, p); E.chooseCapital(G, p, id); render(); return tick(); }
     if (!G.allianceOffer && !G.diploOffer && !G.surrender && AIx.diploTarget) {
-      const d = AIx.diploTarget(G, p);
+      const d = AIx.diploTarget(G, p, cfg.aiDifficulty);
       if (d) {
         const r = E.perform(G, p, d);
         if (r.ok) {
@@ -1784,6 +1958,13 @@
     const am = $('#allianceModal'); if (am) am.classList.add('hidden');
     const w = G.winner;
     $('#goTitle').innerHTML = w === 'draw' ? '平局' : `<span class="win-${w}">${onlineLabel(w)}获胜</span>`;
+    if (G.winningGroup) $('#goTitle').textContent = G.winningGroup + '共同获胜';
+    if (G.rules.story && G.politics) {
+      $('#goBody').innerHTML = '<p>' + escapeHtml(onlineLogText(G.reason)) + '</p>' + campaignBoard(true);
+      $('#gameover').classList.remove('hidden');
+      render();
+      return;
+    }
     if (G.rules.story) {
       const order = E.storyRanking(G);
       for (const p of Object.keys(G.players)) if (!order.includes(p)) order.push(p);
@@ -1938,6 +2119,27 @@
     if (!STORY_CACHE[sc.id]) STORY_CACHE[sc.id] = E.resolveStoryScenario(D, sc);
     return STORY_CACHE[sc.id];
   }
+  function storyDescription(sc) {
+    const c = sc.campaign;
+    if (!c) return sc.description || '';
+    const notes = [sc.description];
+    for (const b of sc.blocs || []) {
+      if (b.victoryMode === 'shared') notes.push(b.name + '开局成员共同胜利，后加入者单独结算。');
+      if (b.postwarTruce) notes.push(b.name + '在' + (b.postwarEvent ? '日方集团覆灭后重组' : b.enemy ? '解放军覆灭后解散' : '外敌消失后解散') + '，停战' + b.postwarTruce + '回合。');
+    }
+    const name = p => sc.factions.find(f => f.color === p)?.name;
+    if (c.relief) notes.push('唐与回纥保持同盟时，回纥收复长安或洛阳，或出兵攻燕后两回合内唐军收复，每城可获唐廷最多8金。');
+    if (c.autonomous?.length) notes.push('自治附庸第3回合起可独立，贡赋5%。');
+    if (c.loose?.length) notes.push('松散附庸最迟第5回合可独立，贡赋10%。');
+    if (c.era) notes.push('按时代调整各地区经济权重。');
+    const reserves = Object.entries(c.reserves).map(([id, n]) => RMAP[id].short + n + '回合');
+    if (reserves.length) notes.push('守城储备为' + reserves.join('、') + '，耗尽前需打通补给。');
+    for (const [p, n] of Object.entries(c.offensive)) notes.push(name(p) + '前' + n + '回合攻击+1。');
+    for (const [p, n] of Object.entries(c.austerity)) notes.push(name(p) + '前' + n + '回合财政紧缩。');
+    if (Object.keys(c.resistance).length) notes.push('地图上“游”表示敌后根据地，游击队可在当地发起进攻。');
+    if (Object.keys(c.goals).length) notes.push('有阶段目标的势力为' + Object.keys(c.goals).map(name).join('、') + '，详情见势力卡。');
+    return notes.join(' ');
+  }
   function storyModeLabel(n, aiOnly) {
     return (aiOnly ? Array(n).fill('AI') : ['1P'].concat(Array(n - 1).fill('AI'))).join('VS');
   }
@@ -1994,7 +2196,7 @@
       $('#optRounds').disabled = false;
       setRoundOptions(true);
       $('#btnStart').textContent = '开始 · 进入剧本';
-      $('#storyDesc').textContent = sc.description || '';
+      $('#storyDesc').textContent = storyDescription(sc);
       const pve = 'pve' + sc.colors.length, eve = 'eve' + sc.colors.length;
       const cur = modeSel.value;
       modeSel.innerHTML = `<option value="${pve}">${storyModeLabel(sc.colors.length, false)}</option><option value="${eve}">${storyModeLabel(sc.colors.length, true)}</option>`;
@@ -2070,7 +2272,13 @@
   };
   function updateDifficultyHint() {
     const hint = $('#aiDifficultyHint');
-    if (hint) hint.classList.toggle('hidden', $('#optAiDifficulty').value !== 'high');
+    if (!hint) return;
+    hint.classList.remove('hidden');
+    hint.textContent = {
+      low: '按眼前收益行动，国库充足时援助盟友。',
+      medium: '推演本回合的连续行动。历史剧本中会救援队友、争取阶段目标，共赢剧本会比较限时排名。',
+      high: '模拟后续回合，更重视集团分差和救援，在有战后重组的剧本中提前布局。思考较慢，本地优先使用后台线程。'
+    }[$('#optAiDifficulty').value];
   }
   function updateMatchHint() {
     const mt = $('#optMatchType').value;
@@ -2080,15 +2288,15 @@
       const variantA = $('#optStoryScore').value === 'a';
       $('#matchDesc').textContent = variantA
         ? '剧情：易手即扣——失地/收复只在易手时结算一次，开局领土按距原首都越近扣得越多；首都被攻陷 −25 且攻方 +10，每回合重镇最多 −2，稳局可回 2（最高 80）；新占领的补给重镇可抵消 1 座原属重镇压制；正常补给领土达到开局 1.3 倍时每回合 +2（终局/疲敝除外）。回合可选 30/50/无限制；第一回合每方限进攻一次，第二回合起可多次进攻。'
-        : '剧情：持续扣分——每回合按开局失地的比例和重镇持续扣世祚，首都每次陷落 −35；但当前正常补给领土不少于开局领土时，免除每回合失地流血；新占领的补给重镇每座可抵消 1 点重镇压制；正常补给领土达到开局 1.3 倍时每回合 +2（终局/疲敝除外）。回合可选 30/50/无限制，回合耗尽时剩余世祚最高者胜；第一回合每方限进攻一次，第二回合起可多次进攻。';
+        : '剧情：持续扣分——每回合按开局失地的比例和重镇持续扣世祚，首都每次陷落 −35；但当前正常补给领土不少于开局领土时，免除每回合失地流血；新占领的补给重镇每座可抵消 1 点重镇压制；正常补给领土达到开局 1.3 倍时每回合 +2（终局/疲敝除外）。回合可选 30/50/无限制；第一回合每方限进攻一次，第二回合起可多次进攻。';
       $('#storyScoreHint').textContent = variantA
         ? '易手即扣：失地/收复一次结算，无每回合失地流血；首都被攻陷 −25/攻方 +10；重镇轻压制，新占领的补给重镇可抵消 1 座原属重镇压制；稳局 +2（最高 80）；正常补给领土 ≥ 开局 1.3 倍时每回合再 +2（终局/疲敝除外）。'
         : '持续扣分：按原规则每回合结算失地比例与重镇压制；首都每次 −35；当前正常补给领土 ≥ 开局领土时免除失地流血；新占领的补给重镇每座抵消 1 点重镇压制；正常补给领土 ≥ 开局 1.3 倍时每回合 +2（终局/疲敝除外）。';
       $('#roundsWrap').classList.remove('hidden');
-      $('#roundsHint').textContent = '回合耗尽时，剩余世祚最高者获胜并排名；选择无回合限制则只打到世祚归零/最后存活。';
+      $('#roundsHint').textContent = sc?.blocs?.some(b => b.victoryMode) ? '限时按集团或独立势力计分，平均世祚40%、领土30%、重镇20%、目标10%。无限制时消灭独立对手获胜。' : '回合耗尽时，剩余世祚最高者获胜并排名；选择无回合限制则只打到世祚归零/最后存活。';
       $('#firstWrap').classList.add('hidden');
       $('#storyScenarioWrap').classList.remove('hidden');
-      if (sc) $('#storyDesc').textContent = sc.description || '';
+      if (sc) $('#storyDesc').textContent = storyDescription(sc);
       return;
     }
     $('#matchDesc').textContent = frenzy
@@ -2131,6 +2339,7 @@
     if (first.value !== 'random' && !players.includes(first.value)) first.value = 'random';
   }
   function startGame() {
+    closeDipCard();
     clearTimeout(aiTimer);
     cancelAiPending();
     cfg = { mode: $('#optMode').value, matchType: $('#optMatchType').value, preset: $('#optPreset').value, rounds: +$('#optRounds').value, first: $('#optFirst').value, sea: $('#optSea').checked, sar: $('#optSar').checked, aiDifficulty: $('#optAiDifficulty').value };
@@ -2149,7 +2358,7 @@
       rules.storyVariant = storyVariantOf($('#optStoryScore').value);
       rules.rounds = cfg.rounds > 0 ? cfg.rounds : 9999;
       rules.storyRoundLimit = cfg.rounds > 0 ? cfg.rounds : 0;
-      G = E.newStoryGame(graph, { rules, players, first, story: { id: sc.id, name: sc.name, title: sc.title, owners: sc.owners, capitals: sc.capitals, factions: sc.factions, noCapitalFactions: sc.noCapitalFactions, frontForts: sc.frontForts, supplyLinks: sc.supplyLinks, blocs: sc.blocs, vassals: sc.vassals, noMarriage: sc.noMarriage } });
+      G = E.newStoryGame(graph, { rules, players, first, story: sc });
       cfg.aiOnly = aiOnly; cfg.playerSide = side; cfg.first = first; cfg.storyId = sc.id; cfg.storyVariant = rules.storyVariant;
       sel = null;
       $('#setup').classList.add('hidden'); $('#gameover').classList.add('hidden');
@@ -2406,6 +2615,7 @@
   }
   function syncOnlineSetup() {
     const story = $('#onlineMatchType')?.value === 'story';
+    $('#onlineAiDifficulty').closest('label').classList.toggle('hidden', !story);
     $('#onlineStoryScenarioWrap')?.classList.toggle('hidden', !story);
     $('#onlineStoryScoreWrap')?.classList.toggle('hidden', !story);
     const players = $('#onlinePlayers');
@@ -2488,7 +2698,7 @@
     const matchType = $('#onlineMatchType').value;
     try { localStorage.setItem(ONLINE_NICK, nick); } catch {}
     onlineSend({
-      type: 'create', nick, maxPlayers: +$('#onlinePlayers').value, matchType,
+      type: 'create', nick, aiDifficulty: $('#onlineAiDifficulty').value, maxPlayers: +$('#onlinePlayers').value, matchType,
       preset: $('#onlinePreset').value, rounds: +$('#onlineRounds').value,
       story: matchType === 'story' ? $('#onlineStoryScenario').value : undefined,
       storyVariant: matchType === 'story' ? $('#onlineStoryScore').value : undefined,
@@ -2570,6 +2780,13 @@
   }
   window.addEventListener('resize', () => { positionRadialMenu(); });
   window.addEventListener('keydown', (e) => {
+    if ($('#radialMenu .radial-choices') && !dipFocus && e.key === 'Escape') { renderRadialMenu(); return; }
+    if (dipFocus && e.key === 'Escape') { closeDipCard(); return; }
+    if (dipFocus && dipCard.contains(e.target)) return;
+    if (e.target.closest?.('[data-epoch]')) {
+      if (e.key === 'Tab' && !e.shiftKey && dipFocus) { e.preventDefault(); $('#closeDip')?.focus(); }
+      return;
+    }
     if (e.key === 'Escape') { selectRegion(null); $('#rulesModal').classList.add('hidden'); $('#codexModal').classList.add('hidden'); return; }
     const tag = document.activeElement && document.activeElement.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -2596,11 +2813,11 @@
     </ul>
     <p>同分依次比较：总积分 → 领土数 → 控制省份数 → 剩余金币。对方失去全部领土也会直接结束。</p>
     <p><b>投降</b>：当前行动方可以发起投降。双人模式由对方确认；多人模式由所有其他玩家投票，接受多于拒绝才通过，平票或拒绝较多则失败。通过后投降方出局，其全部地区恢复中立（设施与工事清空）；最后两方结算时保留双方终局地图色块供查看。双人模式直接结束，多人模式继续。AI 会接受投降请求。</p>
-    <p><b>多方联盟</b>（三人及以上）：建盟消耗 2 AP + 10 金，加入联盟消耗 5 金，盟主邀请额外成员消耗 1 AP。每人只能在一个联盟里；成员互不攻击，补给线可借道盟友领土，但不能把盟友城市当作己方城市建设、扩张或进攻。联盟人数上限为 min(6, max(2, ceil(存活方/2)))。盟主每 5 回合可花 1 AP + 5 金发出召集令，指定一座与成员接壤的敌城，发布后立即生效，持续至下一回合结束；盟主和其他成员进攻该城时可选强攻 +1 攻击或协饷 −2 金，不能叠加；盟主可免费让位。退出联盟消耗 10 金，攻击盟友会自动退出并扣 10 金。所有存活方同属一个联盟时自动解散。</p>
+    <p><b>多方联盟</b>（三人及以上）：建盟消耗 2 AP + 10 金，加入联盟消耗 5 金，盟主邀请额外成员消耗 1 AP。每人只能在一个联盟里；成员互不攻击，一般可借道盟友领土补给与出击（有双向关系的历史剧本请按外交面板的关系门槛及陆路距离执行），但不能借此扩张中立地区或建设盟友城市。联盟人数上限为 min(6, max(2, ceil(存活方/2)))。盟主每 5 回合可花 1 AP + 5 金发出召集令，指定一座与成员接壤的敌城，发布后立即生效，持续至下一回合结束；盟主和其他成员进攻该城时可选强攻 +1 攻击或协饷 −2 金，不能叠加；盟主可免费让位。退出联盟消耗 10 金，攻击盟友会自动退出并扣 10 金。普通联盟在外敌消失后解散。剧本指定的共赢集团保留。</p>
     <p><b>称臣</b>（三人及以上）：发起消耗 1 AP；附庸不能入盟或发起新的和亲，已有第三方条约继续有效，宗主与附庸不能互攻。附庸城市防御 +1；宗主每回合获得附庸收入的 20%（上限 4 金）；第三方进攻附庸时，宗主在 5 回合内对其进攻 +1，而攻击方必须先解除与宗主的联盟、停战或和亲。宗主最多 min(3, floor(存活方/2)) 个附庸；附庸可支付 10 金叛离（需附庸领土达到宗主 60%，或宗主世祚低于 40）；宗主灭亡或残局只剩宗主与附庸时，附庸自动独立。</p>
     <p><b>割地求和</b>：当前行动方消耗 1 AP，割让一座自己的非首都边境城，换取 5 回合停战；同一对势力有 5 回合冷却；期间不能互攻。<br><b>和亲</b>：提出方消耗 1 AP + 5 金，不要求接壤，8 回合互不侵犯，双方每回合各 +2 金并共享 1 种战略资源；每方同时只能有一段和亲，同一对势力只能和亲一次。联盟成员可与联盟外对象和亲，但不能和同一联盟成员和亲；后来进同一联盟时和亲自动结束。标准模式可花 10 金破约，剧情模式破约 −5 世祚。</p>
     <h3>剧情模式（世祚）专用规则</h3>
-    <p><b>目标与结束</b>：每个阵营开局世祚 100；世祚归零立即出局，领土恢复中立（最后两方结算时保留终局色块供查看）。仅剩一方时为胜者；回合耗尽时按剩余世祚、总分、领土顺序排名。未列地块保持中立，可在完整地图上操作，但未列地块本身不直接产生世祚扣减。</p>
+    <p><b>目标与结束</b>：每个阵营开局世祚 100；世祚归零立即出局，领土恢复中立（最后两方结算时保留终局色块供查看）。通常仅剩一方时获胜，限时优先比较世祚。设有共赢集团的剧本中，集团仅剩本方和己方附庸即可获胜。开局成员中存活者同胜，有过正向战功的阵亡者追认胜利，投降者、附庸及临时盟友不分享胜利。限时按平均世祚40%、全图领土占比30%、重镇占比20%、阶段目标达成率10%计分，出局成员按零世祚计，无目标按一半计，同分平局。未列地块保持中立，可在完整地图上操作，但未列地块本身不直接产生世祚扣减。</p>
     <p><b>长度与终局</b>：开局可选 30/50/无回合限制。双人对局把对手打到 0 即胜；多方对局中世祚归零立即出局。无回合限制时，只剩两方（多人局减员到两方，或纯双人局从第 50 回合起）进入<b>终局消耗</b>：双方每回合 −1 世祚，稳局失效，直到一方归零。三人及以上仍存活且到第 50 回合，进入<b>天下疲敝</b>：所有存活方每回合 −1 世祚，稳局失效。</p>
     <p><b>进攻与行动</b>：剧情模式取消“每回合每方只准进攻一次”的限制，但第一回合仍限每方进攻一次；第二回合起可连续进攻，每次按规则版本消耗 AP/金币。新占领的城市当回合不能作为进攻跳板。</p>
     <p><b>战时经济、AP 与外交</b>：收入上限 99、城市总产出计入收入上限 12、金币上限 40；不启用狂热模式的囤积税、征调和额外 AP。AP 在标准 AP 基础上，按“当前正常补给的己方城市 / 本局开局有归属地区总数”追加：≥20% +1 AP，≥40% 再 +1 AP（上限 +2）。原有重镇按每 15 座豁免 1 座重镇压制（向下取整）。同盟、收入、AP 和胜利条件均不影响世祚公式；剧本可额外设置补给线，例如 384/6 的郑州—保定临时补给线。</p>
@@ -2624,7 +2841,7 @@
       <li><b>焦土</b>：非首都城市反复易手达到 3 次，进入 5 回合临时不可用；期间不产金币、不计核心，期满归还最后占领方；若最后占领方已出局则恢复中立。</li>
       <li>易手即扣规则下，汉中、襄阳、合肥、荆州开局预设 1 级工事。</li>
     </ul>
-    <p><b>AI 与剧本</b>：剧情 AI 按世祚差判断局势，优先首都、原属城市和重镇，更重视己方首都与原属城市防守；联盟 AI 按世祚与领土综合判断领先者。现有剧本：-280（战国七雄）、262（三国）、327（东晋前赵后赵）、383（东晋前秦·淝水战前）、384/6（东晋前秦·西域峰值，后燕暂驻荥阳）、386/12（十方并立）、395/12（后秦后燕并立）、409（东晋北魏十方并立）、449（宋魏对峙）、572（陈齐周时期）、639/12（唐讨高昌前夕）、669（唐高宗疆域高峰）、943（五代十国）、1111（辽北宋时期）、1208（金南宋时期）、1920/7（直皖战争前，36色全国剧本）、1926/7（北伐誓师前，23方）、1937/7（七七事变前，16方）、-206（戏下分封后14方）、200（官渡战前11方）、619/4（唐初13方）、756（安史之乱7方）、1363（鄱阳湖战前11方）、1644/9（清军入关8方）、1940/8（百团大战前13方）、2026（台海剧本）。</p>
+    <p><b>AI 与剧本</b>：剧情 AI 按世祚差判断局势，优先首都、原属城市和重镇，更重视己方首都与原属城市防守；联盟 AI 按世祚与领土综合判断领先者。现有剧本：-280（战国七雄）、262（三国）、327（东晋前赵后赵）、383（东晋前秦·淝水战前）、384/6（东晋前秦·西域峰值，后燕暂驻荥阳）、386/12（十方并立）、395/12（后秦后燕并立）、409（东晋北魏十方并立）、449（宋魏对峙）、572（陈齐周时期）、639/12（唐讨高昌前夕）、669（唐高宗疆域高峰）、943（五代十国）、1111（辽北宋时期）、1208（金南宋时期）、1920/7（直皖战争前，36色全国剧本）、1926/7（北伐誓师前，23方）、1937/7（七七事变前，16方）、-206（戏下分封后14方）、200（官渡战前11方）、619/4（唐初13方）、756（安史之乱7方）、1363（鄱阳湖战前11方）、1644/9（清军入关8方）、1940/8（百团大战前13方）、1948/9（辽沈、济南战役前夕12方）、1949/4（渡江战役前夕10方）、2026（台海剧本）。</p>
 
     <h3>2. 开局</h3>
     <ul>

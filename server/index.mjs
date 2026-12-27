@@ -95,6 +95,7 @@ function validateOptions(msg) {
     return {
       options: {
         matchType, maxPlayers, preset, rounds,
+        aiDifficulty: ['medium','high'].includes(msg.aiDifficulty) ? msg.aiDifficulty : 'low',
         sea: !!msg.sea,
         sar: !!msg.sar,
         story: sc.id, storyVariant, colors: sc.colors.slice(),
@@ -293,7 +294,7 @@ function runAiTurn(room) {
     let guard = 0;
     while (g.phase === 'playing' && g.current === p && !g.surrender && !g.allianceOffer && !g.diploOffer && guard++ < 24) {
       if (AI.diploTarget) {
-        const d = AI.diploTarget(g, p);
+        const d = AI.diploTarget(g, p, room.options.aiDifficulty);
         if (d) {
           const r = E.perform(g, p, d);
           if (!r.ok) break;
@@ -308,7 +309,7 @@ function runAiTurn(room) {
         }
       }
       if (g.allianceOffer || g.diploOffer) break;
-      const a = AI.chooseAction(g, p, undefined, room.options.aiDifficulty || 'low');
+      const a = AI.chooseAction(g, p, {budgetMs:100}, room.options.aiDifficulty || 'low');
       if (!a || a.type === 'end') break;
       const r = E.perform(g, p, a);
       if (!r.ok) break;
@@ -347,12 +348,7 @@ function startGame(room, token, ws) {
     const firstColor = players.find((p) => p.token === room.host)?.color || sc.colors[0];
     room.game = E.newStoryGame(graph, {
       rules, players: sc.colors.slice(), first: firstColor,
-      story: {
-        id: sc.id, name: sc.name, title: sc.title, owners: sc.owners, capitals: sc.capitals,
-        factions: sc.factions, noCapitalFactions: sc.noCapitalFactions,
-        frontForts: sc.frontForts, supplyLinks: sc.supplyLinks, blocs: sc.blocs,
-        vassals: sc.vassals, noMarriage: sc.noMarriage,
-      },
+      story: sc,
     });
   } else {
     room.game = E.newGame(graph, { rules, players: players.map((p) => p.color) });
