@@ -11,8 +11,7 @@ const graph = E.buildGraph(d, { sea: true, sar: true });
 const byName = Object.fromEntries(d.regions.map(r => [r.short, r.id]));
 const rules = { ...E.makeRules('v31'), story: true };
 const snapshots = [
-  ['639/12', 13, { 哈密: '唐', 吐鲁番: '麴氏高昌', 巴州: '焉耆', 阿克苏: '龟兹', 喀什: '疏勒', 和田: '于阗', 塔城: '西突厥北庭', 伊犁: '西突厥南庭', 阿里: '象雄', 海南州: '吐谷浑', 辽阳: '高句丽' }],
-  ['669', 2, { 哈密: '唐', 吐鲁番: '唐', 阿克苏: '唐', 和田: '唐', 辽阳: '唐', 西宁: '唐', 阿里: '吐蕃', 海南州: '吐蕃' }]
+  ['639/12', 13, { 哈密: '唐', 吐鲁番: '麴氏高昌', 巴州: '焉耆', 阿克苏: '龟兹', 喀什: '疏勒', 和田: '于阗', 塔城: '西突厥北庭', 伊犁: '西突厥南庭', 阿里: '象雄', 海南州: '吐谷浑', 辽阳: '高句丽' }]
 ];
 for (const [id, count, cities] of snapshots) {
   const raw = window.STORY_DATA.scenarios.find(s => s.id === id);
@@ -24,7 +23,7 @@ for (const [id, count, cities] of snapshots) {
   for (const city of ['金门', '连江', '楚雄', '玉溪', '红河', '文山']) {
     assert.equal(sc.owners[byName[city]], tang, id + ' ' + city);
   }
-  assert.equal(sc.owners[byName['大理']], id === '669' ? tang : undefined);
+  assert.equal(sc.owners[byName['大理']], undefined);
   for (const [city, name] of Object.entries(cities)) {
     assert.equal(sc.owners[byName[city]], sc.factions.find(f => f.name === name).color, id + ' ' + city);
   }

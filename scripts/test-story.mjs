@@ -495,12 +495,12 @@ function nonKey(owner) {
 // 6. 剧情和亲破约：不是扣金，而是 −5 世祚
 {
   const s = game(['blue', 'red', 'green'], null, 'a');
-  s.current = 'blue'; s.players.blue.ap = 5; s.players.blue.gold = 50;
-  ok(E.perform(s, 'blue', { type: 'marriage', to: 'red', res: 'energy' }).ok, '剧情可发起和亲');
-  ok(E.respondDiplo(s, 'red', true).accepted, '剧情可接受和亲');
-  const before = s.epoch.blue;
-  ok(E.perform(s, 'blue', { type: 'breakMarriage' }).ok, '剧情可破约');
-  ok(s.epoch.blue === before - 5, '剧情破约 −5 世祚');
+  s.current = 'red'; s.players.red.ap = 5; s.players.red.gold = 50;
+  ok(E.perform(s, 'red', { type: 'marriage', to: 'green', res: 'energy' }).ok, '剧情可发起和亲');
+  ok(E.respondDiplo(s, 'green', true).accepted, '剧情可接受和亲');
+  const before = s.epoch.red;
+  ok(E.perform(s, 'red', { type: 'breakMarriage' }).ok, '剧情可破约');
+  ok(s.epoch.red === before - 5, '剧情破约 −5 世祚');
 }
 
 console.log('Story 262 unit tests passed: ' + passed);
