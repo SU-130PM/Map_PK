@@ -423,7 +423,7 @@ body.side-resizing{user-select:none;cursor:row-resize}
 
 /* ---- 左上角同盟与世祚面板紧凑化（16 方不遮挡底栏图例） ---- */
 /* bottom 预留底栏图例高度 + 与上方外交/世祚相同的 6px 级别间隔 */
-.map-topleft{left:10px;top:10px;bottom:84px;gap:6px;width:154px;max-width:168px}
+.map-topleft{left:10px;top:10px;bottom:86px;gap:6px;width:154px;max-width:168px}
 .alliance-board{pointer-events:auto;max-height:46%;overflow-y:auto;overflow-x:hidden;padding:5px 7px;border-radius:8px;font-size:10.5px;scrollbar-width:thin}
 .alliance-board h5{margin:0 0 2px;font-size:9.5px}
 .alliance-board .ally-row{gap:3px 4px;line-height:1.32;white-space:normal;flex-wrap:wrap;min-width:0}
