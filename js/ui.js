@@ -9,6 +9,13 @@
   let G = null, graph = null, cfg = null, ctrl = { red: 'human', blue: 'human' };
   let sel = null, aiTimer = null, showSpecial = false, showTargets = false, showBlocView = false, spectatorOver = false, showAllPlayers = false;
   const playerCardOpen = {};
+  let logMineOnly = false;
+  const AI_SPEED_KEY = 'china_pk_ai_speed';
+  const AI_SPEEDS = ['1x', '3x', 'max'];
+  const AI_SPEED_LABEL = { '1x': 'AI 1×', '3x': 'AI 3×', 'max': '⚡ 极速' };
+  let aiSpeed = (() => { try { const v = localStorage.getItem(AI_SPEED_KEY); return AI_SPEEDS.includes(v) ? v : '1x'; } catch { return '1x'; } })();
+  let aiPaused = false;
+  let aiLastRenderAt = 0;
   let aiWorker = null, aiPending = null, aiRequestId = 0, aiWorkerBroken = false;
   const online = {
     ws: null, code: null, token: null, you: null, host: false,
@@ -270,7 +277,7 @@
   function renderZones() {
     const layer = $('#zoneLayer');
     if (!layer) return;
-    if (!showSpecial || !G || !graph) { layer.innerHTML = ''; return; }
+    if (!showSpecial || !G || !graph || G.rules.story) { layer.innerHTML = ''; return; }
     let h = '';
     (G.g.data.zones || []).forEach((z, i) => {
       const ids = z.members.filter((id) => graph.idSet.has(id) && RMAP[id]);
@@ -627,8 +634,30 @@
     }
   }
 
+  function hasAnyAi() { return !!(G && !online.active && Object.values(ctrl).includes('ai')); }
+  function aiDelay(kind) {
+    if (aiSpeed === 'max') return kind === 'pick' ? 16 : 0;
+    if (aiSpeed === '3x') return kind === 'pick' ? 180 : kind === 'end' ? 180 : 140;
+    return kind === 'pick' ? 700 : kind === 'end' ? 650 : 520;
+  }
+  function syncAiControls() {
+    const show = hasAnyAi() && G.phase !== 'over';
+    const bs = $('#btnAiSpeed'), bp = $('#btnAiPause');
+    if (bs) {
+      bs.classList.toggle('hidden', !show);
+      bs.textContent = AI_SPEED_LABEL[aiSpeed] || 'AI 1×';
+      bs.classList.toggle('on', aiSpeed !== '1x');
+    }
+    if (bp) {
+      bp.classList.toggle('hidden', !show);
+      bp.textContent = aiPaused ? '▶ 继续' : '⏸ 暂停';
+      bp.classList.toggle('paused', aiPaused);
+    }
+  }
   function renderTop() {
+    syncAiControls();
     if (!G) { $('#roundBox').innerHTML = '<span class="hint">未开局</span>'; $('#turnBox').textContent = '点击「新对局」或「联机」开始'; return; }
+    const btnSp = $('#btnSpecial'); if (btnSp) btnSp.classList.toggle('hidden', !!G.rules.story);
     $('#roundBox').innerHTML = G.phase === 'pick' ? '<b>选择首都</b>' : G.rules.story ? `剧情 · 回合 <b>${G.round}</b>${G.rules.storyRoundLimit ? ` / ${G.rules.storyRoundLimit}` : ''}` : `${G.rules.frenzy ? '狂热 · ' : ''}回合 <b>${Math.min(G.round, G.rules.rounds)}</b> / ${G.rules.rounds}`;
     const tb = $('#turnBox');
     if (G.phase === 'over') { tb.className = 'turnbox'; tb.textContent = '对局结束'; return; }
@@ -677,7 +706,7 @@
         ['energy', `产销配对上限 +${re.energyPairBonus}，工业化 −${re.energyIndustryDiscount} 金`],
         ['steel', `带工事/要塞城市防守 +${re.steelDefense}，工事/要塞/抢修 −${re.steelBuildDiscount} 金`],
         ['grain', `扩张涨价步长 ${re.grainExpandScale}${re.grainShield ? '，断补给首回合免孤立惩罚' : ''}`],
-        ['rare', re.rare ? `破雾 ${re.rareRevealRange} 跳，破甲 ${re.rarePiercePower} 点${re.rareScoreBonus ? '，每回合 +1 战略分' : ''}（${re.rarePierceReady ? '破甲就绪' : '本回合已用'}）` : '1 座破雾 1 跳+破甲 1 点（钢铁/地形）；2 座破甲 2 点（可破屏障/工事）；3 座+扩为 2 跳破雾且每回合 +1 战略分'],
+        ['rare', re.rare ? `破雾 ${re.rareRevealRange} 跳，破甲 ${re.rarePiercePower} 点${!G.rules.story && re.rareScoreBonus ? '，每回合 +1 战略分' : ''}（${re.rarePierceReady ? '破甲就绪' : '本回合已用'}）` : `1 座破雾 1 跳+破甲 1 点（钢铁/地形）；2 座破甲 2 点（可破屏障/工事）；3 座+扩为 2 跳破雾${G.rules.story ? '' : '且每回合 +1 战略分'}`],
       ].map(([k, desc]) => {
         const cnt = ri[k];
         const names = ri.active[k].map((id) => RMAP[id].short).join('、');
@@ -685,14 +714,18 @@
         return `<span class="res-pill ${k}${cnt ? ' on' : ''}" title="${tip}">${E.RES_ICON[k]} ${E.RES_NAME[k]}${cnt ? '×' + cnt : ''}</span>`;
       }).join('')}</div>` : '';
       const factionTag = online.active && ctrl[p] === 'human' ? `${onlineFactionName(p)} · ` : '';
+      const keyCnt = G.rules.story ? graph.ids.filter((id) => G.owner[id] === p && E.storyKeyValue(G, id) > 0).length : 0;
       return `<div class="pcard ${p} ${active ? 'active' : ''}" data-ptoggle="${p}" title="点击切换为缩略"><i class="dot"></i>
         <div class="hd"><b>${onlineLabel(p)}</b><span class="tag">${factionTag}${role}${ctrl[p] === 'ai' ? ' · AI' : ''}</span><span class="big" title="${G.rules.story ? '世祚' : '总分 = 领土 + 区域 + 战略'}">${G.rules.story ? (G.epoch ? (G.epoch[p] ?? 0) : 0) : sc.total}</span></div>
-        <div class="row"><span>领土 <b>${sc.s1}</b></span><span>区域分 <b>${sc.s2}</b></span><span>战略分 <b>${sc.s3}</b></span></div>
-        <div class="row"><span>金币 <b>${pl.gold}</b>/${G.rules.goldCap}</span><span>首都 <b>${cap}</b></span><span>省域 <b>${E.provinceControl(G, p).length}</b></span>${pl.prep ? `<span style="color:var(--gold)" title="整军备战：下次进攻攻击 +${pl.prep}，进攻后消耗">战备 <b>+${pl.prep}/${G.rules.prepareMax ?? 3}</b></span>` : ''}</div>
+        ${G.rules.story
+          ? `<div class="row"><span>领土 <b>${sc.s1}</b></span><span>重镇 <b>${keyCnt}</b></span><span>首都 <b>${cap}</b></span></div>
+        <div class="row"><span>金币 <b>${pl.gold}</b>/${G.rules.goldCap}</span>${pl.prep ? `<span style="color:var(--gold)" title="整军备战：攻城时攻击 +${pl.prep}，攻克后消耗">战备 <b>+${pl.prep}/${G.rules.prepareMax ?? 3}</b></span>` : ''}</div>`
+          : `<div class="row"><span>领土 <b>${sc.s1}</b></span><span>区域分 <b>${sc.s2}</b></span><span>战略分 <b>${sc.s3}</b></span></div>
+        <div class="row"><span>金币 <b>${pl.gold}</b>/${G.rules.goldCap}</span><span>首都 <b>${cap}</b></span><span>省域 <b>${E.provinceControl(G, p).length}</b></span>${pl.prep ? `<span style="color:var(--gold)" title="整军备战：攻城时攻击 +${pl.prep}，攻克后消耗">战备 <b>+${pl.prep}/${G.rules.prepareMax ?? 3}</b></span>` : ''}</div>`}
         ${active && G.phase === 'playing' ? `<div class="row"><span>行动力 ${pips(pl.ap, apTotal, G.rules.ap)}</span></div>` : ''}
         ${notes.map(n => `<div class="row"><span>${n}</span></div>`).join('')}
-        ${ci ? `<div class="row"><span>每回合收入 <b>+${ci.income}</b>${ci.adjustment ? `（战局调整 ${ci.adjustment > 0 ? "+" : ""}${ci.adjustment}）` : ""}（城市产出 ${ci.output}/${G.rules.cityOutputCap}${ci.marketGold ? ` + 产销 ${ci.marketGold}` : ''}）</span><span>战略区域 <b>${(pl.zones || []).length}</b></span></div>` : ''}
-        ${ml ? `<div class="row"><span>产销配对 <b>${ml.pairs}/${ml.pairCap || G.rules.marketPairCap}</b>（工 ${ml.indTotal} × 商 ${ml.mktTotal}${ml.seaUsed ? ' · 铁水联运' : ''}）</span>${ml.score ? `<span>产销 <b>+${ml.score}分</b></span>` : ''}${ml.mobilizedReady ? `<span style="color:var(--ok)">动员可用（-1 AP）</span>` : ''}</div>` : ''}
+        ${ci ? `<div class="row"><span>每回合收入 <b>+${ci.income}</b>${ci.adjustment ? `（战局调整 ${ci.adjustment > 0 ? "+" : ""}${ci.adjustment}）` : ""}（城市产出 ${ci.output}/${G.rules.cityOutputCap}${ci.marketGold ? ` + 产销 ${ci.marketGold}` : ''}）</span>${G.rules.story ? '' : `<span>战略区域 <b>${(pl.zones || []).length}</b></span>`}</div>` : ''}
+        ${ml ? `<div class="row"><span>产销配对 <b>${ml.pairs}/${ml.pairCap || G.rules.marketPairCap}</b>（工 ${ml.indTotal} × 商 ${ml.mktTotal}${ml.seaUsed ? ' · 铁水联运' : ''}）</span>${!G.rules.story && ml.score ? `<span>产销 <b>+${ml.score}分</b></span>` : ''}${ml.mobilizedReady ? `<span style="color:var(--ok)">动员可用（-1 AP）</span>` : ''}</div>` : ''}
         ${resHtml}</div>`;
     };
     const isCardOpen = (p) => (p in playerCardOpen ? playerCardOpen[p] : keep.has(p));
@@ -867,7 +900,7 @@
       const prepBtn = (() => {
         const pc = E.costOf(G, G.current, { type: 'prepare' });
         const okP = E.canPrepare(G, G.current);
-        return `<button id="btnPrepare" class="ghost" ${okP ? '' : 'disabled'} title="整军备战：消耗 ${pc.ap} AP + ${pc.gold} 金币，攒 +1 战备攻势（上限 +${pc.max}），下次进攻生效并消耗">整军 +1 攻（${pc.stack}/${pc.max}）· ${pc.ap}A ${pc.gold}金</button>`;
+        return `<button id="btnPrepare" class="ghost" ${okP ? '' : 'disabled'} title="整军备战：消耗 ${pc.ap} AP + ${pc.gold} 金币，攒 +1 战备攻势（上限 +${pc.max}），攻城时生效、攻克后消耗">整军 +1 攻（${pc.stack}/${pc.max}）· ${pc.ap}A ${pc.gold}金</button>`;
       })();
       const endGain = G ? E.endPhaseGain(G, G.current) : { ap: 0, gold: 0 };
       const endText = endGain.ap > 0
@@ -895,24 +928,28 @@
       h += chip('sp', '核心（动态）');
     }
     const spx = [];
-    if (G.rules.city && G.rules.pointsByS) {
+    if (G.rules.story) {
+      if (E.storyKeyValue(G, sel) > 0) spx.push('重镇');
+    } else if (G.rules.city && G.rules.pointsByS) {
       const sp = Math.max(0, r.attr.S - G.rules.pointsBySBase);
       if (sp) spx.push('战略 +' + sp);
     } else {
       if (r.provCap) spx.push('省会 +' + G.rules.pointsProvCap); if (r.coast) spx.push('沿海 +' + G.rules.pointsCoast); if (r.hub) spx.push('枢纽 +' + G.rules.pointsHub);
     }
-    h += spx.map((x) => chip('sp ' + (G.claimed[sel] ? 'claimed' : ''), x)).join('');
+    h += spx.map((x) => chip('sp ' + (!G.rules.story && G.claimed[sel] ? 'claimed' : ''), x)).join('');
     if (G.rules.city) h += cityBlock(sel);
     h += '<div class="rp-kv">';
     const li = levelInfo(sel);
     if (o) h += `<span>防御等级</span><span>${li && li.known ? li.n + ' / ' + G.rules.maxLevel + (li.stale ? '（旧情报，可能已变化）' : '') : '未知（需要侦察）'}</span>`;
-    const pr = graph.provinces[r.pid];
-    if (pr.controllable) {
-      const v = viewer() || (G.current);
-      const me = E.provinceProgress(G, v, r.pid);
-      const others = G.order.filter((p) => p !== v).map((p) => `${onlineLabel(p)} ${E.provinceProgress(G, p, r.pid).own}`).join(' · ');
-      h += `<span>省域</span><span>${r.prov}：${onlineLabel(v)} ${me.own}/${me.total}（需 ${me.need}） · ${others}</span>`;
-    } else h += `<span>省域</span><span>${r.prov}（直辖市/特区，无省域奖励）</span>`;
+    if (!G.rules.story) {
+      const pr = graph.provinces[r.pid];
+      if (pr.controllable) {
+        const v = viewer() || (G.current);
+        const me = E.provinceProgress(G, v, r.pid);
+        const others = G.order.filter((p) => p !== v).map((p) => `${onlineLabel(p)} ${E.provinceProgress(G, p, r.pid).own}`).join(' · ');
+        h += `<span>省域</span><span>${r.prov}：${onlineLabel(v)} ${me.own}/${me.total}（需 ${me.need}） · ${others}</span>`;
+      } else h += `<span>省域</span><span>${r.prov}（直辖市/特区，无省域奖励）</span>`;
+    }
     h += `<span>相邻</span><span>${graph.nb[sel].length} 个地区</span></div>`;
 
     // 相邻地区
@@ -1002,8 +1039,10 @@
     h += `<span>建设容量</span><span>${vis ? E.capacityUsed(G, id) : '?'} / ${r.capacity}（商业 ${f.com}，交通 ${f.tr}，防御 ${vis && o ? G.level[id] : '?'}）</span>`;
     h += `<span>发展方向</span><span>${f.dir ? E.DIR_NAME[f.dir] : '未选择'}</span>`;
     h += `<span>连接度</span><span>${r.deg} 个相邻地区</span>`;
-    const zs = (G.g.data.zones || []).filter((z) => z.members.includes(id));
-    if (zs.length) h += `<span>战略区域</span><span>${zs.map((z) => z.name).join('、')}</span>`;
+    if (!G.rules.story) {
+      const zs = (G.g.data.zones || []).filter((z) => z.members.includes(id));
+      if (zs.length) h += `<span>战略区域</span><span>${zs.map((z) => z.name).join('、')}</span>`;
+    }
     return h + '</div>';
   }
   const DEV_TIP = { econ: '产出等级 E+1，商业设施减 1 金', transport: '支援能力 +1，交通设施减 1 金', defense: '天然防御属性 +1，防御设施减 1 金', balanced: '商业、交通设施各减 1 金' };
@@ -1238,18 +1277,32 @@
   function renderLog() {
     const box = $('#log'); if (!G) { box.innerHTML = ''; return; }
     const v = viewer();
+    const focus = v || G.order.find((p) => ctrl[p] === 'human') || G.current;
+    const focusNames = focus ? Array.from(new Set([E.PNAME[focus], onlineLabel(focus), onlineNick(focus), onlineFactionName(focus)].filter(Boolean))) : [];
+    const btnMine = $('#btnLogMine');
+    if (btnMine) btnMine.classList.toggle('on', logMineOnly);
     let h = '';
-    const start = Math.max(0, G.log.length - 100);
+    const sliceLen = logMineOnly ? 450 : 100;
+    const start = Math.max(0, G.log.length - sliceLen);
+    const items = [];
     for (let i = start; i < G.log.length; i++) {
       const e = G.log[i];
       if (e.only && v && e.only !== v) continue;
+      if (logMineOnly && focus) {
+        const rel = e.only === focus || focusNames.some((nm) => e.text.includes(nm)) || /^对局开始|^剧本 |获胜|平局/.test(e.text);
+        if (!rel) continue;
+      }
+      items.push(e);
+    }
+    const shown = items.length > 100 ? items.slice(-100) : items;
+    for (const e of shown) {
       let cls = e.only ? 'pv' : /^第 \d+ 回合/.test(e.text) ? 'sys' : '';
       if (/战时缴获|攻陷了.*首都|获胜/.test(e.text)) cls = 'loot';
       else if (/进攻 .* 成功/.test(e.text)) cls = 'win';
       else if (/进攻 .* 失败|中断/.test(e.text)) cls = 'fail';
       h += `<div class="${cls}"><span class="rd">R${e.round}</span>${escapeHtml(onlineLogText(e.text))}</div>`;
     }
-    const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+    if (!h && logMineOnly) h = '<div class="hint">暂无与我方相关的战报</div>';
     box.innerHTML = h; box.scrollTop = box.scrollHeight;
   }
 
@@ -1291,7 +1344,7 @@
     if (online.active) return onlineSend({ type: 'action', action: { type: 'prepare' } });
     const r = E.perform(G, G.current, { type: 'prepare' });
     if (!r.ok) return toast(r.msg, 'warn');
-    toast(`整军备战：战备攻势 +${r.prep}/${G.rules.prepareMax ?? 3}（下次进攻生效）`, 'good');
+    toast(`整军备战：战备攻势 +${r.prep}/${G.rules.prepareMax ?? 3}（攻克后消耗）`, 'good');
     if (r.autoEnd) { const e = E.endPhase(G, G.current); if (!e.ok) toast(e.msg, 'warn'); }
     saveLocalGame(); render(); tick();
   }
@@ -1604,7 +1657,7 @@
     if (!links.length && !allyTag && !vassalTag) links.push('双方暂无盟约');
     const relation = (a,b,label) => {
       const n = E.opinion(G,a,b);
-      return `<div><span>${label}</span><b class="${n < -15 ? 'cold' : n > 15 ? 'warm' : ''}">${E.attitude(n)} ${n > 0 ? '+' : ''}${n}</b><small>仇恨 ${E.grievance(G,a,b)}/12</small></div>`;
+      return `<div><span>${label}</span><b class="${n < -15 ? 'cold' : n > 15 ? 'warm' : ''}">${E.attitude(n)} ${n > 0 ? '+' : ''}${n}</b></div>`;
     };
     const tagHtml = (allyTag ? `<span class="${allyTag.cls}" title="${escapeHtml(allyTag.tip)}">${allyTag.text}</span>` : '')
       + (vassalTag ? `<span class="${vassalTag.cls}" title="${escapeHtml(vassalTag.tip)}">${vassalTag.text}</span>` : '')
@@ -1855,43 +1908,57 @@
     if (online.active) return;
     const prevRound = G.round;
     E.endPhase(G, p);
-    if (G.phase === 'over') { render(); return showGameOver(); }
+    if (G.phase === 'over') { aiLastRenderAt = performance.now(); render(); return showGameOver(); }
     sel = null;
     if (G.round !== prevRound) toast(`第 ${prevRound} 回合结算完成`, '');
-    saveLocalGame();
-    render(); tick();
+    const nextIsAi = ctrl[G.current] === 'ai';
+    const fastSkip = aiSpeed === 'max' && !aiPaused && nextIsAi && !G.allianceOffer && !G.diploOffer && !G.surrender;
+    if (!fastSkip || G.round !== prevRound) saveLocalGame();
+    const now = performance.now();
+    if (!fastSkip || now - aiLastRenderAt >= 45) {
+      aiLastRenderAt = now;
+      render();
+    }
+    tick();
     if (openInfo() && G.phase === 'playing') toast(`轮到${PN[G.current]}行动`, '');
   }
 
   // ------------------------------------------------------------------ AI 流程
   function tick() {
     clearTimeout(aiTimer);
-    if (!G || online.active) return;
+    if (!G || online.active || aiPaused) return;
     if (G.phase !== 'pick' && G.phase !== 'playing') return;
     if (G.surrender || G.allianceOffer || G.diploOffer) return;
     const p = G.current;
     if (ctrl[p] !== 'ai') return;
-    aiTimer = setTimeout(aiStep, G.phase === 'pick' ? 700 : 520);
+    aiTimer = setTimeout(aiStep, aiDelay(G.phase === 'pick' ? 'pick' : 'step'));
+  }
+  function aiRenderOrThrottle() {
+    const now = performance.now();
+    if (aiSpeed !== 'max' || aiPaused || ctrl[G.current] !== 'ai' || G.allianceOffer || G.diploOffer || G.surrender || now - aiLastRenderAt >= 45) {
+      aiLastRenderAt = now;
+      render();
+    }
   }
   function aiStep() {
-    if (!G) return;
+    if (!G || aiPaused) return;
     const p = G.current;
     if (ctrl[p] !== 'ai') return;
     if (G.phase === 'pick') {
       const id = AIx.pickCapital(G, p);
-      E.pickCapital(G, p, id); toast(`${PN[p]}（AI）选择首都 ${RMAP[id].short}`, ''); render(); return tick();
+      E.pickCapital(G, p, id); toast(`${PN[p]}（AI）选择首都 ${RMAP[id].short}`, ''); aiRenderOrThrottle(); return tick();
     }
     if (G.phase !== 'playing') return;
-    if (G.mustChoose === p) { const id = AIx.relocateCapital(G, p); E.chooseCapital(G, p, id); render(); return tick(); }
+    if (G.mustChoose === p) { const id = AIx.relocateCapital(G, p); E.chooseCapital(G, p, id); aiRenderOrThrottle(); return tick(); }
     if (!G.allianceOffer && !G.diploOffer && !G.surrender && AIx.diploTarget) {
       const d = AIx.diploTarget(G, p, cfg.aiDifficulty);
       if (d) {
         const r = E.perform(G, p, d);
         if (r.ok) {
           resolveAiDiploTarget();
-          render();
-          if (G.phase === 'over') return showGameOver();
-          if (G.diploOffer) return;
+          aiRenderOrThrottle();
+          if (G.phase === 'over') { render(); return showGameOver(); }
+          if (G.diploOffer) { render(); return; }
           return tick();
         }
       }
@@ -1902,9 +1969,9 @@
         const r = E.perform(G, p, { type: 'alliance', to });
         if (r.ok) {
           resolveAiAllianceTarget();
-          render();
-          if (G.phase === 'over') return showGameOver();
-          if (G.allianceOffer) return;
+          aiRenderOrThrottle();
+          if (G.phase === 'over') { render(); return showGameOver(); }
+          if (G.allianceOffer) { render(); return; }
           return tick();
         }
       }
@@ -1922,9 +1989,15 @@
     const r = E.perform(G, p, a);
     if (!r.ok) { finishPhase(p); return; }
     if (isEveMode(cfg.mode) || viewerSeesAction(p, a)) reportResult(p, r);
-    render();
-    if (G.phase === 'over') return showGameOver();
-    if (r.autoEnd) { aiTimer = setTimeout(() => finishPhase(p), 650); return; }
+    if (G.phase === 'over') { render(); return showGameOver(); }
+    aiRenderOrThrottle();
+    if (r.autoEnd) {
+      if (aiPaused) return;
+      const d = aiDelay('end');
+      if (d <= 0) { finishPhase(p); return; }
+      aiTimer = setTimeout(() => finishPhase(p), d);
+      return;
+    }
     tick();
   }
   function viewerSeesAction(p, a) { const v = viewer(); return !v || v === p || a.type === 'expand' || a.type === 'attack'; }
@@ -2154,7 +2227,6 @@
   // ------------------------------------------------------------------ 设置 / 开始
   const STORY_SCENARIOS = (window.STORY_DATA && window.STORY_DATA.scenarios) || [];
   const STORY_CACHE = {};
-  const BASE_MODE_OPTIONS = Array.from($('#optMode').options).map((o) => ({ value: o.value, label: o.textContent }));
   function storyData(id) {
     const sc = STORY_SCENARIOS.find((x) => x.id === id) || STORY_SCENARIOS[0];
     if (!sc) return null;
@@ -2209,12 +2281,24 @@
     sel.dataset.scenario = sc.id;
     sel.value = sameScenario && sc.factions.some((f) => f.color === old) ? old : (sc.colors[0] || '');
   }
-  function restoreBaseModes(preferred) {
-    const sel = $('#optMode');
-    const values = new Set(BASE_MODE_OPTIONS.map((o) => o.value));
-    sel.innerHTML = BASE_MODE_OPTIONS.map((o) => `<option value="${o.value}">${o.label}</option>`).join('');
-    if (preferred && values.has(preferred)) sel.value = preferred;
-    else sel.value = values.has('pve-red') ? 'pve-red' : BASE_MODE_OPTIONS[0].value;
+  function humanOptionsFor(total) {
+    if (total === 2) return [['1', '1 人（人机）'], ['2', '2 人（同屏双人）'], ['0', '0 人（全 AI 观战）']];
+    if (total === 3) return [['1', '1 人（1P vs 2AI）'], ['2', '2 人（双人 + 1AI）'], ['3', '3 人（三人同屏）'], ['0', '0 人（全 AI 观战）']];
+    return [['1', `1 人（1P vs ${total - 1}AI）`], ['0', `0 人（${total}AI 观战）`]];
+  }
+  function computeStdMode(total, humans) {
+    if (total === 2) return humans === 2 ? 'pvp-open' : humans === 0 ? 'eve' : 'pve-red';
+    if (total === 3) return humans === 3 ? 'pvp3' : humans === 2 ? 'pvp3-2h' : humans === 0 ? 'eve3' : 'pve3';
+    return (humans === 0 ? 'eve' : 'pve') + total;
+  }
+  function syncStdHumanOptions() {
+    const total = +$('#optTotalPlayers').value || 2;
+    const hSel = $('#optHumanCount');
+    const prev = hSel.value || '1';
+    const opts = humanOptionsFor(total);
+    hSel.innerHTML = opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+    hSel.value = opts.some(([v]) => v === prev) ? prev : opts[0][0];
+    $('#optMode').value = computeStdMode(total, +hSel.value);
   }
   function setRoundOptions(story) {
     const sel = $('#optRounds');
@@ -2227,25 +2311,26 @@
   }
   function syncSetupStory() {
     const story = isStoryMatch($('#optMatchType').value);
-    const modeSel = $('#optMode');
     if (story) {
       const sc = storyData($('#optStoryScenario').value);
       if (!sc) return;
       $('#storyScenarioWrap').classList.remove('hidden');
       $('#storyScoreWrap').classList.remove('hidden');
+      $('#stdModeRow').classList.add('hidden');
+      $('#storyModeRow').classList.remove('hidden');
       $('#roundsWrap').classList.remove('hidden');
       $('#firstWrap').classList.add('hidden');
       $('#optRounds').disabled = false;
       setRoundOptions(true);
       $('#btnStart').textContent = '开始 · 进入剧本';
       $('#storyDesc').textContent = storyDescription(sc);
-      const pve = 'pve' + sc.colors.length, eve = 'eve' + sc.colors.length;
-      const cur = modeSel.value;
-      modeSel.innerHTML = `<option value="${pve}">${storyModeLabel(sc.colors.length, false)}</option><option value="${eve}">${storyModeLabel(sc.colors.length, true)}</option>`;
-      modeSel.value = (cur === pve || cur === eve) ? cur : pve;
+      const pm = $('#optStoryPlayMode').value === 'eve' ? 'eve' : 'pve';
+      $('#optMode').value = pm + sc.colors.length;
       updateStorySideSelect(sc);
     } else {
-      restoreBaseModes(modeSel.value);
+      $('#stdModeRow').classList.remove('hidden');
+      $('#storyModeRow').classList.add('hidden');
+      syncStdHumanOptions();
       $('#storyScenarioWrap').classList.add('hidden');
       $('#storyScoreWrap').classList.add('hidden');
       $('#storySideWrap').classList.add('hidden');
@@ -2267,13 +2352,37 @@
     updateModeHint();
     $('#setup').classList.remove('hidden');
   }
+  function activePresetKey() {
+    const leg = $('#optPresetLegacy');
+    return (leg && leg.value) ? leg.value : $('#optPreset').value;
+  }
   function fillPresets() {
     const sel = $('#optPreset'); sel.innerHTML = '';
-    const keys = ['v31', 'v30', 'v29m', 'v28', 'v21', 'v20', 'v12', 'v11', 'v10'].filter((k) => E.PRESETS[k]);
-    for (const k of keys) { const o = document.createElement('option'); o.value = k; o.textContent = E.PRESETS[k].label + (k === 'v31' ? '（默认）' : ''); sel.appendChild(o); }
-    sel.value = keys.includes('v31') ? 'v31' : keys[0];
-    const upd = () => ($('#presetDesc').textContent = E.PRESETS[sel.value].desc);
-    sel.onchange = upd; upd();
+    const leg = $('#optPresetLegacy'); if (leg) leg.innerHTML = '';
+    const mainKeys = ['v31', 'v10'].filter((k) => E.PRESETS[k]);
+    const legacyKeys = ['v30', 'v29m', 'v28', 'v21', 'v20', 'v12', 'v11'].filter((k) => E.PRESETS[k]);
+    for (const k of mainKeys) {
+      const o = document.createElement('option');
+      o.value = k;
+      o.textContent = k === 'v31' ? 'V3.1 完整规则（默认）' : 'V1.0 经典精简';
+      sel.appendChild(o);
+    }
+    if (leg) {
+      const none = document.createElement('option');
+      none.value = ''; none.textContent = '（使用上方主规则版本）';
+      leg.appendChild(none);
+      for (const k of legacyKeys) {
+        const o = document.createElement('option');
+        o.value = k; o.textContent = E.PRESETS[k].label;
+        leg.appendChild(o);
+      }
+      leg.value = '';
+    }
+    sel.value = mainKeys.includes('v31') ? 'v31' : mainKeys[0];
+    const upd = () => { const k = activePresetKey(); $('#presetDesc').textContent = (E.PRESETS[k] || E.PRESETS.v31).desc; };
+    sel.onchange = () => { if (leg) leg.value = ''; upd(); };
+    if (leg) leg.onchange = upd;
+    upd();
   }
   const MODE_DESC = {
     'pve-red': '你执红方，对阵 AI。可选先手/后手；敌方防御等级默认隐藏，需要侦察。',
@@ -2384,7 +2493,9 @@
     closeDipCard();
     clearTimeout(aiTimer);
     cancelAiPending();
-    cfg = { mode: $('#optMode').value, matchType: $('#optMatchType').value, preset: $('#optPreset').value, rounds: +$('#optRounds').value, first: $('#optFirst').value, sea: $('#optSea').checked, sar: $('#optSar').checked, aiDifficulty: $('#optAiDifficulty').value };
+    aiPaused = false;
+    aiLastRenderAt = 0;
+    cfg = { mode: $('#optMode').value, matchType: $('#optMatchType').value, preset: activePresetKey(), rounds: +$('#optRounds').value, first: $('#optFirst').value, sea: $('#optSea').checked, sar: $('#optSar').checked, aiDifficulty: $('#optAiDifficulty').value };
     if (isStoryMatch(cfg.matchType)) {
       const sc = storyData($('#optStoryScenario').value);
       if (!sc) return;
@@ -3094,7 +3205,27 @@
 
   // ------------------------------------------------------------------ 初始化
   try {
-    buildMap(); fillPresets(); fillStoryScenarios(); syncSetupStory(); $('#optMode').onchange = updateModeHint; $('#optMatchType').onchange = () => { const toStory = isStoryMatch($('#optMatchType').value); syncSetupStory(); if (toStory) { const sc = storyData($('#optStoryScenario').value); if (sc) $('#optMode').value = 'pve' + sc.colors.length; } updateModeHint(); }; $('#optStoryScenario').onchange = () => { syncSetupStory(); updateModeHint(); }; $('#optStoryScore').onchange = updateMatchHint; $('#optAiDifficulty').onchange = updateDifficultyHint; updateModeHint(); setupSideSplitter(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; $('#btnTargets').style.opacity = showTargets ? 1 : .5; $('#btnBlocView').style.opacity = showBlocView ? 1 : .5; refreshResumeButton(); render();
+    buildMap(); fillPresets(); fillStoryScenarios(); syncSetupStory();
+    $('#optTotalPlayers').onchange = () => { syncStdHumanOptions(); updateModeHint(); };
+    $('#optHumanCount').onchange = () => { $('#optMode').value = computeStdMode(+$('#optTotalPlayers').value || 2, +$('#optHumanCount').value); updateModeHint(); };
+    $('#optStoryPlayMode').onchange = () => { syncSetupStory(); updateModeHint(); };
+    const btnLogMine = $('#btnLogMine');
+    if (btnLogMine) btnLogMine.onclick = (e) => { e.stopPropagation(); logMineOnly = !logMineOnly; renderLog(); };
+    const btnAiSpeed = $('#btnAiSpeed');
+    if (btnAiSpeed) btnAiSpeed.onclick = () => {
+      const idx = AI_SPEEDS.indexOf(aiSpeed);
+      aiSpeed = AI_SPEEDS[(idx + 1) % AI_SPEEDS.length];
+      try { localStorage.setItem(AI_SPEED_KEY, aiSpeed); } catch {}
+      syncAiControls();
+      if (!aiPaused) tick();
+    };
+    const btnAiPause = $('#btnAiPause');
+    if (btnAiPause) btnAiPause.onclick = () => {
+      aiPaused = !aiPaused;
+      if (aiPaused) { clearTimeout(aiTimer); cancelAiPending(); syncAiControls(); render(); }
+      else { syncAiControls(); tick(); }
+    };
+    $('#optMatchType').onchange = () => { syncSetupStory(); updateModeHint(); }; $('#optStoryScenario').onchange = () => { syncSetupStory(); updateModeHint(); }; $('#optStoryScore').onchange = updateMatchHint; $('#optAiDifficulty').onchange = updateDifficultyHint; updateModeHint(); setupSideSplitter(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; $('#btnTargets').style.opacity = showTargets ? 1 : .5; $('#btnBlocView').style.opacity = showBlocView ? 1 : .5; refreshResumeButton(); render();
   } catch (err) {
     console.error('初始化地图失败', err);
   }

@@ -103,10 +103,11 @@ function makeBorder(s, a, b) {
   a.attackedRound[target] = 0;
   const atk = E.perform(a, 'red', { type: 'attack', id: target });
   ok(atk.ok && !E.isAllied(a, 'red', 'blue'), '攻击盟友先自动退出联盟');
-  ok(E.grievance(a, 'blue', 'red') === 8 && E.grievance(a, 'red', 'blue') === 0, '背盟加攻占产生单向仇恨');
+  const opBefore = E.opinion(a, 'blue', 'red');
+  ok(opBefore <= -70 && E.opinion(a, 'red', 'blue') < 0, '背盟加攻占大幅降低好感');
   const copy = E.clone(a);
   E.settle(copy);
-  ok(E.grievance(copy, 'blue', 'red') === 7 && E.grievance(a, 'blue', 'red') === 8, '仇恨每轮衰减，模拟结算独立');
+  ok(E.opinion(copy, 'blue', 'red') === opBefore + 2 && E.opinion(a, 'blue', 'red') === opBefore, '好感每轮缓和，模拟结算独立');
 }
 
 // 4. 剩余存活方全部同属一个联盟：自动解散

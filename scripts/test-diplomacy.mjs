@@ -164,8 +164,8 @@ function game(players = ['red', 'blue', 'green']) {
   ok(!E.diploRequestInfo(s, 'red', 'marriage', 'green', null).error, '联盟成员仍可手动对外发起和亲');
   ok(E.perform(s, 'red', { type: 'marriage', to: 'green', res: 'energy' }).ok, '联盟内发起对外和亲请求');
   ok(E.respondDiplo(s, 'green', true).accepted, '对外和亲请求可被接受');
-  s.grudge = { 'green|red': 6 };
-  ok(!AI.acceptDiplo(s, 'green'), '近期仇恨使 AI 拒绝和亲');
+  s.opinion = { 'green|red': -50 };
+  ok(!AI.acceptDiplo(s, 'green'), '低好感使 AI 拒绝和亲');
 }
 
 // 4e. 宗藩/联盟残局自动解除
@@ -205,8 +205,8 @@ for (const type of ['peace', 'marriage']) {
   s.players.blue.s2 = 0;
   s.players.red.s2 = 100;
   ok(AI.acceptDiplo(s, 'blue'), '局势转弱后 AI 接受同一份提案');
-  s.grudge = { 'blue|red': 12 };
-  ok(!AI.acceptDiplo(s, 'blue'), '近期仇恨可以改变停战决定');
+  s.opinion = { 'blue|red': -100 };
+  ok(!AI.acceptDiplo(s, 'blue'), '极低好感可以改变停战决定');
 }
 
 // 8. AI 会向强邻称臣，也会接受合理请求。

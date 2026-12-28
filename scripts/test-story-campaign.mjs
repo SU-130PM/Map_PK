@@ -69,7 +69,7 @@ assert.ok(!E.isAllied(crossing, 'cyan', 'blue'));
 const early = game('200');
 assert.ok(E.cityIncome(early, 'teal').adjustment < 0);
 assert.ok(E.cityIncome(early, 'gold').adjustment > 0);
-assert.equal(E.grievance(early, 'blue', 'gold'), 10);
+assert.ok(E.opinion(early, 'blue', 'gold') <= -60);
 assert.equal(game('619/4').players.maroon.capital, id.山南);
 assert.equal(game('1363').players.maroon.capital, id.山南);
 const allies = game('1937/7', 'coral');

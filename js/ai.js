@@ -68,6 +68,7 @@
   }
 
   function specialPts(s, id) {
+    if (s.rules.story) return 0;
     const r = E.info(s, id);
     if (s.claimed[id]) return 0;
     if (s.rules.pointsByS) return Math.max(0, r.attr.S - s.rules.pointsBySBase);
@@ -89,6 +90,7 @@
   }
 
   function provinceValue(s, p, id, gain) {
+    if (s.rules.story) return 0;
     const pid = E.info(s, id).pid; const pr = s.g.provinces[pid];
     if (!pr.controllable) return 0;
     const me = E.provinceProgress(s, p, pid);
@@ -329,30 +331,35 @@
       const breaksRes = !!(oRi && oRi.connected.has(id));
       const loot = E.industryLootReady(s, id);
       const lootReady = !!(loot && loot.ready);
-      const breaksProv = E.provinceProgress(s, o, r.pid).own >= E.provinceProgress(s, o, r.pid).need && s.g.provinces[r.pid].controllable;
+      const breaksProv = !story && E.provinceProgress(s, o, r.pid).own >= E.provinceProgress(s, o, r.pid).need && s.g.provinces[r.pid].controllable;
       const cut = cutValue(s, o, id);
 
       if (!pv.win) {
-        if (pv.atk + (maxPrep - curPrep) + (s.rules.siege ? 2 : 0) > pv.def) hasHardTarget = true;
-        // 主动挂围攻/叠层：在启用围攻且 0 AP 进攻时，不浪费已攒的整军，只要继续围攻能在 1-2 回合内破防且金币充足则持续围城
-        if (s.rules.siege && s.rules.attackFree && roundsLeft(s) > 1 && curPrep === 0) {
-          const sg = s.siege[id];
-          const curStacks = sg && sg.by === p && sg.round < s.round ? Math.max(1, sg.stacks || 1) : 0;
+        const maxAddPrep = E.canPrepare ? Math.max(0, maxPrep - curPrep) : 0;
+        const sg = s.siege[id];
+        const curStacks = sg && E.sameSiegeCamp(s, p, sg.by) && sg.round < s.round ? Math.max(1, sg.stacks || 1) : 0;
+        const resist = s.rules.industrySiege && s.supplied[id] && s.level[id] > 0 && E.effI(s, id) >= 3 ? 1 : 0;
+        const cap = s.rules.siegeBonusCap || 4;
+        const curRaw = curStacks ? Math.min(cap, (s.rules.siegeBonus || 2) + (curStacks - 1)) : 0;
+        const nextRaw = curStacks < 3 ? Math.min(cap, (s.rules.siegeBonus || 2) + curStacks) : curRaw;
+        const nextGain = Math.max(0, (nextRaw - resist) - Math.max(0, curRaw - resist));
+        const maxGain = Math.max(0, (Math.min(cap, (s.rules.siegeBonus || 2) + 2) - resist) - Math.max(0, curRaw - resist));
+        if (pv.atk + maxAddPrep + (s.rules.siege ? maxGain : 0) > pv.def) hasHardTarget = true;
+        // 主动挂围攻/叠层：进攻失败不再吞掉整军，允许带整军或联军接力叠围攻凿穿高防要塞
+        if (s.rules.siege && roundsLeft(s) > 1) {
           const atkCost = E.costOf(s, p, { type: 'attack', id });
-          const resist = s.rules.industrySiege && s.supplied[id] && s.level[id] > 0 && E.effI(s, id) >= 3 ? 1 : 0;
-          const cap = s.rules.siegeBonusCap || 4;
-          const curRaw = curStacks ? Math.min(cap, (s.rules.siegeBonus || 2) + (curStacks - 1)) : 0;
-          const nextRaw = curStacks < 3 ? Math.min(cap, (s.rules.siegeBonus || 2) + curStacks) : curRaw;
-          const nextGain = Math.max(0, (nextRaw - resist) - Math.max(0, curRaw - resist));
-          const maxGain = Math.max(0, (Math.min(cap, (s.rules.siegeBonus || 2) + 2) - resist) - Math.max(0, curRaw - resist));
-          const canBreakSoon = nextGain > 0 && (pv.atk + maxGain > pv.def);
-          if (curStacks < 3 && canBreakSoon && pl.gold >= atkCost.gold + 1 && (pl.ap > 0 || !s.rules.mobilize || pl.mobilizedRound === s.round)) {
-            let sv = 1.45 + (isEnemyCap ? 2.6 : 0) + (breaksRes ? 0.9 : 0) + (breaksNet ? 0.75 : 0) + (lootReady ? 0.75 : 0) + (breaksProv ? 0.8 : 0) + cut * 0.35 + (r.res && myRi && myRi[r.res] === 0 ? 0.7 : 0) + (lockedRival ? 0.9 : 0) + (onBlocCall ? 0.8 : 0);
+          const canBreakSoon = (nextGain > 0 || (curStacks > 0 && maxAddPrep > 0)) && (pv.atk + maxGain + maxAddPrep > pv.def);
+          const apReady = s.rules.attackFree
+            ? (pl.ap > 0 || !s.rules.mobilize || pl.mobilizedRound === s.round)
+            : pl.ap >= atkCost.ap;
+          if ((curStacks < 3 || maxAddPrep > 0) && canBreakSoon && pl.gold >= atkCost.gold + 1 && apReady) {
+            let sv = 1.45 + (curPrep * 0.25) + (curStacks * 0.35) + (isEnemyCap ? 2.6 : 0) + (breaksRes ? 0.9 : 0) + (breaksNet ? 0.75 : 0) + (lootReady ? 0.75 : 0) + (breaksProv ? 0.8 : 0) + cut * 0.35 + (r.res && myRi && myRi[r.res] === 0 ? 0.7 : 0) + (lockedRival ? 0.9 : 0) + (onBlocCall ? 0.8 : 0);
             sv += stance * 0.6;
             if (gApp && gApp.dist[id] !== undefined && gApp.dist[id] < gApp.minD) sv += 0.7;
             if (offRem > 0) sv += 0.35;
+            if (s.storyLateExhaust || s.storyFinalDuel) sv += 0.6;
             if (!kn.known) sv *= 0.72;
-            out.push({ a: { type: 'attack', id }, cost: 0.7, v: sv * st.atk });
+            out.push({ a: { type: 'attack', id }, cost: s.rules.attackFree ? 0.7 : Math.max(1, atkCost.ap), v: sv * st.atk });
           }
         }
         continue;
@@ -528,9 +535,11 @@
         }
       }
     }
-    // 侦察：对紧邻前线、若已知则可进攻的目标
+    // 侦察：对紧邻前线、若已知则可进攻的真正敌方目标（不侦察盟友/宗藩/停战方）
     for (const id of s.g.ids) {
-      if (!s.owner[id] || s.owner[id] === p) continue;
+      const o = s.owner[id];
+      if (!o || o === p) continue;
+      if (E.isAllied(s, p, o) || E.activePact(s, p, o) || E.vassalOf(s, p) === o || E.vassalOf(s, o) === p) continue;
       if (!E.hasSuppliedNeighbor(s, id, p)) continue;
       if (E.check(s, p, { type: 'scout', id })) continue;
       const kn = E.knownLevel(s, p, id);
@@ -550,12 +559,18 @@
       const callRival = call.id && s.owner[call.id] && E.areLockedRivals(s, p, s.owner[call.id]);
       out.push({ a: call, cost: Math.max(0.5, (E.blocCallCost ? E.blocCallCost(s).ap : 1)), v: (callRival ? 1.8 : 0.8) + (plan ? 2 + cooperation(s,p,call.id,plan) : 0) });
     }
-    // 外交：联盟后的主动退出选项（攻击盟友也会自动退出）
+    // 外交：联盟后的主动退出选项（含被盟友完全包死无敌可打、或天下疲敝期自由联盟破局）
     if (E.isAllied(s, p) && s.players[p].gold >= (s.rules.betrayalCost ?? 10)) {
       const b = E.findBloc(s, p);
       if (!b || !b.locked || !E.hasBlocExternal(s, b)) {
         const hostile = b?.members.some(o => o !== p && E.opinion(s,p,o) <= -41);
-        if (!E.check(s,p,{type:'breakAlliance'})) out.push({ a: { type: 'breakAlliance' }, cost: 0.6, v: hostile ? 2.5 : 0.1 });
+        const noFront = !E.legalTargets(s, p, 'expand').length &&
+          !E.legalTargets(s, p, 'attack').some((id) => !E.isAllied(s, p, s.owner[id]));
+        const boxedOut = s.round >= 14 && noFront && pl.gold >= Math.max(18, (s.rules.betrayalCost ?? 10) + 6);
+        const exhaustBreak = !!s.storyLateExhaust && (noFront || (!hasWinAttack && !hasHardTarget && pl.gold >= 20));
+        if (!E.check(s,p,{type:'breakAlliance'})) {
+          out.push({ a: { type: 'breakAlliance' }, cost: 0.6, v: (hostile || boxedOut || exhaustBreak) ? 2.6 : 0.1 });
+        }
       }
     }
     return out;
@@ -648,7 +663,7 @@
     let supplied = 0;
     for (const id of s.g.ids) if (s.owner[id] === p && s.supplied[id]) supplied++;
     v += supplied * 0.7;
-    v += E.provinceControl(s, p).length * 1.5;
+    if (!story) v += E.provinceControl(s, p).length * 1.5;
     if (!pl.capital) v -= story ? 30 : 18;
     else {
       for (const o of rivals(s, p)) {
@@ -683,7 +698,7 @@
     if (s.rules.siege && s.siege) {
       for (const sid in s.siege) {
         const sg = s.siege[sid];
-        if (!sg || sg.by !== p || !s.owner[sid] || s.owner[sid] === p) continue;
+        if (!sg || !E.sameSiegeCamp(s, p, sg.by) || !s.owner[sid] || s.owner[sid] === p || E.isAllied(s, p, s.owner[sid])) continue;
         const o = s.owner[sid];
         v += (s.players[o].capital === sid ? 5.5 : 2.6) + (E.info(s, sid).res ? 1.4 : 0) + (E.effI(s, sid) >= 3 ? 1.0 : 0);
       }
@@ -937,7 +952,7 @@
   }
 
   function isBitterRival(s, a, b) {
-    return E.mutual(s,a,b) <= -35 || E.grievance(s, a, b) >= 5 || E.grievance(s, b, a) >= 5;
+    return E.mutual(s, a, b) <= -35;
   }
   function hasBitterInBloc(s, p, bloc) {
     return !!(bloc && bloc.members.some((m) => isBitterRival(s, p, m)));
@@ -958,6 +973,7 @@
       const leader = E.findBloc(s,switchTo)?.leader;
       if (leader && !E.check(s,p,{type:'alliance',to:leader})) return leader;
     }
+    if (s.storyLateExhaust) return null;
     if (myBloc) {
       if (myBloc.leader !== p || top === p || myBloc.members.length >= E.blocCap(s)) return null;
       const candidates = s.order
@@ -1001,13 +1017,14 @@
     if (!s.players[p] || !s.players[from] || p === from || s.order.length < 3) return false;
     if (isBitterRival(s, p, from)) return false;
     if (hasBitterInBloc(s, p, E.findBloc(s, from)) || hasBitterInBloc(s, from, E.findBloc(s, p))) return false;
-    if (E.grievance(s, p, from) >= 4) return false;
+    if (E.opinion(s, p, from) <= -35) return false;
     const offer = s.allianceOffer;
     const role = offer && offer.to === p ? (offer.role || 'found') : 'found';
     const mine = E.findBloc(s, p), theirs = E.findBloc(s, from);
     const top = globalLeader(s);
     // 第一势力不会加入别人的联盟，也不接受别人加入自己；避免“谁发起都秒组联合政府”。
     const realigning = s.foreign?.events['switch|'+from] && s.campaign.switchSide[from] === p;
+    if (!realigning && s.storyLateExhaust) return false;
     if (!realigning && (p === top || from === top)) return false;
     // 现行联盟没有自动参战义务，远距离成员既不能借道补给，也不能替你挡刀。
     if (!sharesBorder(s, p, from)) return false;
@@ -1072,16 +1089,16 @@
     if (capitalInReach(s, p, from) && thirdFront < mine && value < 4) return false;
     if (mine >= theirs * 2 && thirdFront < mine && value < 3) return false;
     const pressure = Math.min(3, thirdFront / mine * 2 + Math.max(0, theirs / mine - 1));
-    return value + pressure + E.opinion(s,p,from)/50 >= 2 + E.grievance(s, p, from) * 0.4;
+    return value + pressure + E.opinion(s, p, from) / 25 >= 2;
   }
 
   function marriageValue(s, p, to, resource) {
     if ((s.storyMeta && s.storyMeta.noMarriage) || E.areLockedRivals(s, p, to)) return -Infinity;
     const mine = Math.max(1, diploPower(s, p));
     const theirs = Math.max(1, diploPower(s, to));
-    const grudge = E.grievance(s, p, to);
+    const op = E.opinion(s, p, to);
     const border = sharesBorder(s, p, to);
-    if (grudge >= 5 || capitalInReach(s, p, to)) return -Infinity;
+    if (op <= -40 || capitalInReach(s, p, to)) return -Infinity;
     const otherThreat = otherFrontThreat(s, p, to);
     // 没有其他方向威胁时，不为了和平而把唯一接壤的对手和亲冻住。
     if (border && otherThreat < mine * 0.55) return -Infinity;
@@ -1096,7 +1113,7 @@
       if (partnerStock > 0) value += stock === 0 ? 2.6 : stock < 3 ? 0.8 : 0;
       else if (stock > 0) value += 0.6;
     }
-    return value - grudge * 0.75 + E.opinion(s,p,to)/32;
+    return value + op / 32;
   }
 
   /** AI 主动称臣、和亲或割地；入盟后仍可和联盟外势力和亲。 */
