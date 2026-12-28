@@ -766,7 +766,11 @@
   function allyTierInfo(a, b) {
     if (!G || !G.foreign) return { name: '联军', cls: 'joint', tip: '联军：允许借道补给与联合出兵' };
     const m = Math.min(E.opinion(G, a, b), E.opinion(G, b, a));
-    if (E.joint(G, a, b)) return { name: '联军', cls: 'joint', tip: `联军（双方最低好感 ${m} ≥ 41）：可借道联合出兵，穿过 1~2 盟城免费，3~5 城 +4 金` };
+    const vg = E.victoryGroup && E.victoryGroup(G, a);
+    if (vg && vg.members.includes(b)) {
+      return { name: '联军', cls: 'joint', tip: `共赢联军（双方最低好感 ${m}）：同集团免远征过路费、借道上限 12 城、补给互通、共享围攻与包围` };
+    }
+    if (E.joint(G, a, b)) return { name: '联军', cls: 'joint', tip: `联军（双方最低好感 ${m} ≥ 41）：可借道联合出兵（共享围攻），穿过 1~2 盟城免费，3~5 城 +4 金` };
     if (E.passage(G, a, b)) return { name: '通援', cls: 'pass', tip: `通援（双方最低好感 ${m}，16~40）：允许借道补给，暂不可联合出兵` };
     return { name: '虚盟', cls: 'weak', tip: `虚盟（双方最低好感 ${m} ≤ 15）：仅互不侵犯，不共享补给与出兵` };
   }
