@@ -468,6 +468,10 @@ body.side-resizing{user-select:none;cursor:row-resize}
 .dip-tags .ally-tier.v-direct{border-color:#fcd34d66;background:#f59e0b22}
 .dip-tags .ally-tier.v-loose{border-color:#fdba7466;background:#f9731622}
 .dip-tags .ally-tier.v-auto{border-color:#c4b5fd66;background:#8b5cf622}
+.bloc-mode{font-size:10.5px;padding:1px 5px;border-radius:4px;border:1px solid transparent;cursor:help;white-space:nowrap}
+.bloc-mode.shared{background:#3b2f10;color:#fcd34d!important;border-color:#f59e0b66;font-weight:700}
+.bloc-mode.trans{background:#123338;color:#67e8f9!important;border-color:#06b6d455;font-weight:600}
+.bloc-mode.dissolve{background:#1e293b;color:#cbd5e1!important;border-color:#94a3b855;font-weight:600}
 #allianceBoard h5:not(:first-child){margin-top:5px}
 #epochBoard{pointer-events:auto;max-height:52%;overflow-y:auto;scrollbar-width:thin}
 #epochBoard .epoch-row{gap:5px;margin-top:3px;font-size:10.5px;line-height:1.25}
