@@ -195,6 +195,7 @@
     const o = s.owner[id], r = E.info(s,id);
     const key = E.storyKeyValue(s,id) > 0;
     let value = cooperation(s,p,id,plan);
+    if (E.eventObjective(s,p)?.id === id) value += plan.high ? 16 : 9;
     if (plan.closest?.members.includes(o)) value += plan.urgency * (key ? 5 : 2);
     if (key) value += plan.urgency * (plan.margin < 0 ? 4 : 2);
     const goal = s.campaign.goals[p];
@@ -631,6 +632,8 @@
           v -= crisis(s,o)*(plan.high ? 10 : 5);
           for (const id of s.g.ids) if (s.owner[id] === o && !s.supplied[id]) v -= plan.high ? 6 : 3;
         }
+        const task = E.eventObjective(s,o);
+        if (task && s.owner[task.id]===o) v += plan.high ? 160 : 80;
         const goal = s.campaign.goals[o];
         if (goal && goal.round >= s.round && goal.round-s.round <= 2) {
           for (const id of [goal.id,goal.second]) if (id && s.owner[id] === o) v += 12;
@@ -747,6 +750,7 @@
     let guard = 0;
     while (q.phase === 'playing' && q.current !== p && guard++ < 12 && Date.now() < deadline) {
       const o = q.current;
+      if (q.pendingEvent) { E.resolveStoryEvent(q,o,eventChoice(q,style.difficulty)); continue; }
       if (q.mustChoose === o) {
         const id = relocateCapital(q, o);
         if (!id || !E.chooseCapital(q, o, id).ok) break;
@@ -820,6 +824,7 @@
     let guard = 0;
     while (q.phase === 'playing' && guard++ < 36 && q.round - startRound <= 2 && Date.now() < deadline) {
       const cur = q.current;
+      if (q.pendingEvent) { E.resolveStoryEvent(q,cur,eventChoice(q,style.difficulty)); continue; }
       if (q.mustChoose === cur) {
         const id = relocateCapital(q, cur);
         if (!id || !E.chooseCapital(q, cur, id).ok) break;
@@ -1204,6 +1209,28 @@
     return best;
   }
 
-  return { pickCapital, relocateCapital, chooseAction, chooseLow, candidates, planTurn, mctsChoose, allianceTarget, acceptAlliance, blocCallTarget, diploTarget, acceptDiplo };
+  function eventChoice(s,difficulty='low') {
+    const ev=s.pendingEvent, p=ev.for, pl=s.players[p];
+    const valid=ev.options.map((opt,i)=>i).filter(i=>!E.eventError(s,p,ev.options[i]));
+    if (valid.length<2) return valid[0];
+    const weak=s.epoch[p]<65;
+    if (difficulty==='low') return valid.find(i=>weak && ev.options[i].aiLowEpoch) ?? valid[0];
+    const high=difficulty==='high', spare=s.rules.goldCap-pl.gold;
+    const border=id=>s.g.nb[id]?.some(n=>s.owner[n]===p && s.supplied[n]);
+    const target=s.campaign.events.find(e=>e.when.after?.[0]===ev.id && e.when.own)?.when.own?.[1];
+    const pressure=pl.capital && s.g.nb[pl.capital].some(n=>s.owner[n] && s.owner[n]!==p && !E.isAllied(s,p,s.owner[n]));
+    switch(ev.id) {
+      case 'chu_baiqi': return weak || pl.gold<14 || (high && pressure && pl.prep===3) ? 1 : 0;
+      case 'guandu_xuyou': return pl.gold>=13 && (!high || border(target)) && (!weak || pressure) ? 0 : 1;
+      case 'feishui_murong': return s.epoch[p]>35 && (high ? border(target) && pl.gold>=8 : !weak) ? 0 : 1;
+      case 'song_duanping': return pl.gold>=14 && s.epoch.gold>25 && (high ? diploPower(s,'red')>diploPower(s,'gold')*1.3 : !weak) ? 1 : 0;
+      case 'ming_hongguang': return pressure || s.epoch[p]<25 || (high && !sharesBorder(s,p,'red')) ? 1 : 0;
+      case 'kmt_jinyuanquan': return spare>=12 && pl.gold<(high?10:16) && !weak ? 0 : 1;
+      case 'currency_crisis': return 0;
+      default: return valid[0];
+    }
+  }
+
+  return { eventChoice, pickCapital, relocateCapital, chooseAction, chooseLow, candidates, planTurn, mctsChoose, allianceTarget, acceptAlliance, blocCallTarget, diploTarget, acceptDiplo };
 });
 

@@ -22,6 +22,7 @@ function game(id,p,variant='v1') {
 function advance(s,round) {
   while (s.round < round) {
     if (s.mustChoose) assert.ok(E.chooseCapital(s,s.current,AI.relocateCapital(s,s.current)).ok);
+    if (s.pendingEvent) assert.ok(E.resolveStoryEvent(s,s.current,AI.eventChoice(s,"medium")).ok);
     assert.ok(E.endPhase(s,s.current).ok);
   }
 }

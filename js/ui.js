@@ -16,6 +16,8 @@
   let aiSpeed = (() => { try { const v = localStorage.getItem(AI_SPEED_KEY); return AI_SPEEDS.includes(v) ? v : '1x'; } catch { return '1x'; } })();
   let aiPaused = false;
   let aiLastRenderAt = 0;
+  let storyBannerTimer = 0;
+  let seenStoryEventIdx = 0;
   let aiWorker = null, aiPending = null, aiRequestId = 0, aiWorkerBroken = false;
   const online = {
     ws: null, code: null, token: null, you: null, host: false,
@@ -268,7 +270,7 @@
 
   // ------------------------------------------------------------------ 渲染
   function render() {
-    renderMap(); renderTop(); renderPlayers(); renderAllianceBoard(); renderEpochBoard(); renderDiplomacy(); renderRegionPanel(); renderRadialMenu(); renderLog(); renderBanner(); syncAllianceModal(); syncSurrenderModal(); syncSurrenderButton();
+    renderMap(); renderTop(); renderPlayers(); renderAllianceBoard(); renderEpochBoard(); renderDiplomacy(); renderRegionPanel(); renderRadialMenu(); renderLog(); renderBanner(); syncAllianceModal(); syncSurrenderModal(); syncSurrenderButton(); syncStoryEventModal(); flushStoryEventBanners();
   }
   const RMAP = {}; for (const r of D.regions) RMAP[r.id] = r;
   const ZONE_COLORS = ['#f2c14e', '#4ea3ff', '#7bd389', '#ff8a5c', '#c792ea', '#4dd0e1', '#ff6b9d', '#a3e635', '#f59e0b', '#93c5fd', '#fb7185', '#34d399'];
@@ -689,6 +691,8 @@
       const role = G.first === p ? '先手' : (G.order.length > 2 ? (G.last === p ? '末位' : `第${G.order.indexOf(p) + 1}位`) : '后手');
       const goal = G.campaign?.goals[p];
       const notes = [];
+      const task = E.eventObjective(G,p);
+      if (task) notes.push('历史任务 · 第'+task.round+'回合本方行动开始时控制'+RMAP[task.id].short);
       if (goal) {
         const target = RMAP[goal.id].short + (goal.second ? '、' + RMAP[goal.second].short : '') + (goal.count ? '并控制至少' + goal.count + '城' : '');
         notes.push('第' + goal.round + '回合末控制' + target + ' · ' + ((G.goalResults[p] || '世祚恢复8、整军+1，均受上限限制') + (G.goalResults[p] === '未达成' ? '' : ' · ' + E.rewardText(G,p))));
@@ -1319,10 +1323,10 @@
     const shown = items.length > 100 ? items.slice(-100) : items;
     for (const e of shown) {
       let cls = e.only ? 'pv' : /^第 \d+ 回合/.test(e.text) ? 'sys' : '';
-      if (/战时缴获|攻陷了.*首都|获胜/.test(e.text)) cls = 'loot';
+      if (/战时缴获|攻陷了.*首都|获胜|【历史事件】|【历史抉择】/.test(e.text)) cls = 'loot';
       else if (/进攻 .* 成功/.test(e.text)) cls = 'win';
       else if (/进攻 .* 失败|中断/.test(e.text)) cls = 'fail';
-      h += `<div class="${cls}"><span class="rd">R${e.round}</span>${escapeHtml(onlineLogText(e.text))}</div>`;
+      h += `<div class="${cls}"><span class="rd">R${e.round}</span>${formatEventTitle(onlineLogText(e.text))}</div>`;
     }
     if (!h && logMineOnly) h = '<div class="hint">暂无与我方相关的战报</div>';
     box.innerHTML = h; box.scrollTop = box.scrollHeight;
@@ -1946,11 +1950,61 @@
   }
 
   // ------------------------------------------------------------------ AI 流程
+  function formatEventTitle(str) {
+    return escapeHtml(str).replace(/~~([^~]+)~~/g, '<del>$1</del>');
+  }
+  function flushStoryEventBanners() {
+    if (!G || !Array.isArray(G.events)) return;
+    const history = G.storyHistory || [];
+    if (seenStoryEventIdx > history.length) seenStoryEventIdx = 0;
+    let latest = null;
+    for (let i = seenStoryEventIdx; i < history.length; i++) {
+      latest = history[i];
+    }
+    seenStoryEventIdx = history.length;
+    if (!latest || aiSpeed === 'max') return;
+    const el = $('#storyEventBanner');
+    if (!el) return;
+    el.innerHTML = `<b>📜 ${formatEventTitle(latest.title)}</b><small>${escapeHtml(latest.text)}${latest.summary ? ' · ' + escapeHtml(latest.summary) : ''}</small>`;
+    el.classList.remove('hidden');
+    clearTimeout(storyBannerTimer);
+    storyBannerTimer = setTimeout(() => el.classList.add('hidden'), 3800);
+  }
+  function syncStoryEventModal() {
+    const modal = $('#storyEventModal');
+    if (!modal) return;
+    const ev = G && G.pendingEvent;
+    if (!ev || G.phase !== 'playing' || ctrl[ev.for] !== 'human' || (online.active && online.you !== ev.for)) {
+      modal.classList.add('hidden');
+      return;
+    }
+    $('#storyEventTitle').innerHTML = formatEventTitle(ev.title);
+    $('#storyEventText').textContent = ev.text;
+    const box = $('#storyEventOpts');
+    box.innerHTML = ev.options.map((o,i)=>{
+      const err=E.eventError(G,ev.for,o);
+      return '<button type="button" class="event-opt" data-evopt="'+i+'" '+(err?'disabled':'')+'><b>'+escapeHtml(o.label)+'</b><small>'+escapeHtml(E.eventSummary(G,o))+'</small>'+(err?'<small>不可选 · '+err+'</small>':'')+'</button>';
+    }).join('');
+    box.querySelectorAll('[data-evopt]').forEach((btn) => {
+      btn.onclick = () => {
+        const idx = +btn.dataset.evopt;
+        if (online.active) return onlineSend({type:'story_event',id:ev.id,idx});
+        const r = E.resolveStoryEvent(G, ev.for, idx);
+        if (!r.ok) return;
+        modal.classList.add('hidden');
+        saveLocalGame();
+        render();
+        tick();
+      };
+    });
+    modal.classList.remove('hidden');
+  }
   function tick() {
     clearTimeout(aiTimer);
     if (!G || online.active || aiPaused) return;
     if (G.phase !== 'pick' && G.phase !== 'playing') return;
     if (G.surrender || G.allianceOffer || G.diploOffer) return;
+    if (G.pendingEvent && ctrl[G.pendingEvent.for] !== 'ai') return;
     const p = G.current;
     if (ctrl[p] !== 'ai') return;
     aiTimer = setTimeout(aiStep, aiDelay(G.phase === 'pick' ? 'pick' : 'step'));
@@ -1972,6 +2026,11 @@
     }
     if (G.phase !== 'playing') return;
     if (G.mustChoose === p) { const id = AIx.relocateCapital(G, p); E.chooseCapital(G, p, id); aiRenderOrThrottle(); return tick(); }
+    if (G.pendingEvent && G.pendingEvent.for === p) {
+      E.resolveStoryEvent(G,p,AIx.eventChoice(G,cfg.aiDifficulty));
+      aiRenderOrThrottle();
+      return tick();
+    }
     if (!G.allianceOffer && !G.diploOffer && !G.surrender && AIx.diploTarget) {
       const d = AIx.diploTarget(G, p, cfg.aiDifficulty);
       if (d) {
@@ -2517,6 +2576,7 @@
     cancelAiPending();
     aiPaused = false;
     aiLastRenderAt = 0;
+    seenStoryEventIdx = 0;
     cfg = { mode: $('#optMode').value, matchType: $('#optMatchType').value, preset: activePresetKey(), rounds: +$('#optRounds').value, first: $('#optFirst').value, sea: $('#optSea').checked, sar: $('#optSar').checked, aiDifficulty: $('#optAiDifficulty').value };
     if (isStoryMatch(cfg.matchType)) {
       const sc = storyData($('#optStoryScenario').value);

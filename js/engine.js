@@ -761,6 +761,7 @@
       diploOffer: null, vassalOf: {}, protect: {}, pacts: [], peaceCooldown: {}, marriageUsed: {}, opinion: {},
       startOwned: null, startCapitals: null, epoch: null, storyOut: [], storyMeta: null,
       storyLossRound: {}, storyCapitalFallen: {}, storyKeyImmunity: {}, storySupplyExtra: null,
+      storyEventsDone: {}, pendingEvent: null,
       storyCore: {}, storyScorch: {}, storyDominantWho: null, storyDominantStreak: 0, storyRoundChanges: null,
       _ver: 1, _cache: {},
     };
@@ -810,6 +811,37 @@
       if (owners[id] !== p) missing.push('目标归属 ' + name);
       c.goals[p] = { id, round, second: typeof extra === 'string' ? region(extra) : null, count: typeof extra === 'number' ? extra : 0 };
     }
+    const resolveWhen = (w) => {
+      if (!w) return {};
+      const out = { ...w };
+      if (w.own) out.own = [w.own[0], region(w.own[1])];
+      if (w.notOwn) out.notOwn = [w.notOwn[0], region(w.notOwn[1])];
+      if (w.ownTarget) out.ownTarget = [w.ownTarget[0],region(w.ownTarget[1])];
+      if (w.or) out.or = w.or.map(resolveWhen);
+      return out;
+    };
+    const resolveEff = (e) => {
+      if (!e) return {};
+      const out = { ...e };
+      if (e.requireCity) out.requireCity = region(e.requireCity);
+      if (e.fort) out.fort = e.fort.map(region);
+      if (e.capital) out.capital = [e.capital[0], region(e.capital[1])];
+      return out;
+    };
+    c.events = (raw.events || []).map((ev) => ({
+      id: ev.id,
+      for: ev.for || null,
+      title: ev.title,
+      text: ev.text,
+      when: resolveWhen(ev.when),
+      effects: ev.effects ? resolveEff(ev.effects) : null,
+      options: (ev.options || []).map((o) => ({
+        label: o.label,
+        summary: o.summary || '',
+        aiLowEpoch: !!o.aiLowEpoch,
+        effects: resolveEff(o.effects),
+      })),
+    }));
     return c;
   }
   function resolveStoryScenario(data, scenario) {
@@ -969,7 +1001,7 @@
     s.storyRoundChanges = null;
     s.storyFreshCapture = {}; s.storyFlipCount = {};
     s.storyFinalDuel = false; s.storyLateExhaust = false;
-    s.campaign = story.campaign || null;
+    s.campaign = copyCampaign(story.campaign);
     s.outposts = {};
     s.reserveUntil = { ...s.campaign?.reserves };
     s.goalResults = {};
@@ -1046,6 +1078,9 @@
     const out = {}; for (const p of (order || ['red', 'blue'])) out[p] = one(); return out;
   }
 
+  function copyCampaign(c) {
+    return c ? {...c, offensive:{...c.offensive}, austerity:{...c.austerity}} : null;
+  }
   function clone(s) {
     const players = {}, zoneCtl = {}, stratPending = {}, polGain = {};
     for (const p of s.order) { players[p] = clonePlayer(s.players[p]); zoneCtl[p] = s.zoneCtl[p].slice(); stratPending[p] = s.stratPending[p]; polGain[p] = s.polGain[p]; }
@@ -1088,6 +1123,10 @@
       storyCapitalFallen: Object.assign({}, s.storyCapitalFallen || {}),
       storyKeyImmunity: Object.assign({}, s.storyKeyImmunity || {}),
       storyCore: cloneFac(s.storyCore || {}),
+      campaign: copyCampaign(s.campaign),
+      storyHistory: (s.storyHistory || []).slice(),
+      storyEventsDone: Object.assign({}, s.storyEventsDone || {}),
+      pendingEvent: s.pendingEvent ? Object.assign({}, s.pendingEvent) : null,
       storyScorch: cloneFac(s.storyScorch || {}),
       storyRoundChanges: s.storyRoundChanges ? {
         round: s.storyRoundChanges.round,
@@ -1952,6 +1991,144 @@
       else pl.bonusAp = 0;
     } else pl.bonusAp = 0;
     s.mustChoose = pl.pendingCapital ? s.current : null;
+    if (!s.mustChoose) checkStoryEvents(s);
+  }
+  function eventObjective(s,p) {
+    for (const ev of s.campaign?.events || []) {
+      const w = ev.when;
+      if (ev.for!==p || !w.after || !w.own || s.storyEventsDone?.[ev.id]) continue;
+      const [id,choice,delay] = w.after, prior = s.storyEventsDone?.[id];
+      if (prior?.choice === choice && s.round <= prior.round+delay)
+        return {id:w.own[1], round:prior.round+delay};
+    }
+    return null;
+  }
+  function matchEventWhen(s, w) {
+    if (!w) return true;
+    if (w.round != null && s.round < w.round) return false;
+    if (w.after) {
+      const [id,choice,delay] = w.after, prior = s.storyEventsDone[id];
+      if (prior?.choice !== choice || s.round < prior.round+delay) return false;
+    }
+    if (w.minimum && territory(s,w.minimum[0]) < w.minimum[1]) return false;
+    if (w.border && !sharesLandBorder(s,...w.border)) return false;
+    if (w.dead && s.order.includes(w.dead)) return false;
+    if (w.alsoAlive && !s.order.includes(w.alsoAlive)) return false;
+    if (w.ownTarget && s.owner[w.ownTarget[1]] !== w.ownTarget[0]) return false;
+    if (w.maxRound != null && s.round > w.maxRound) return false;
+    if (w.alive && !s.order.includes(w.alive)) return false;
+    if (w.own && s.owner[w.own[1]] !== w.own[0]) return false;
+    if (w.notOwn && s.owner[w.notOwn[1]] === w.notOwn[0]) return false;
+    if (w.epochBelow && (!s.order.includes(w.epochBelow[0]) || (s.epoch?.[w.epochBelow[0]] ?? 100) >= w.epochBelow[1])) return false;
+    if (w.or && !w.or.some((sub) => matchEventWhen(s, sub))) return false;
+    return true;
+  }
+  function eventError(s,p,opt) {
+    const e = opt.effects;
+    if (e.gold?.some(([o,n]) => n < 0 && s.players[o].gold < -n)) return '国库不足';
+    if (e.requireCity && s.owner[e.requireCity] !== p) return '未控制迁都目的地';
+    if (e.fort?.some(id => s.owner[id] !== p)) return '已失去设防城市';
+    return null;
+  }
+  function eventSummary(s,opt) {
+    let text = opt.summary;
+    for (const [p,n] of opt.effects.gold || []) if (n>0 && s.players[p]) {
+      const gain = Math.min(n,s.rules.goldCap-s.players[p].gold);
+      if (gain<n) text += '（'+PNAME[p]+'受库存上限影响，实际 +'+gain+' 金）';
+    }
+    return text;
+  }
+  function applyStoryEffects(s, eff, p) {
+    if (!eff) return;
+    if (eff.truce) {
+      const [a,b,n] = eff.truce, until = s.round+n-1;
+      const pact = activePact(s,a,b,'peace');
+      if (pact) pact.until = Math.max(until,pact.until);
+      else if (!isAllied(s,a,b)) s.pacts.push({a,b,until,type:'peace'});
+    }
+    if (eff.allies) for (const o of findBloc(s,p)?.members || []) if (o!==p) shift(s,p,o,eff.allies);
+    for (const [who, delta] of (eff.gold || [])) {
+      if (!s.players[who]) continue;
+      s.players[who].gold = Math.max(0, Math.min(s.rules.goldCap, s.players[who].gold + delta));
+    }
+    for (const [who, delta] of (eff.epoch || [])) {
+      if (!s.epoch || !s.order.includes(who)) continue;
+      s.epoch[who] = Math.max(1, Math.min(100, (s.epoch[who] ?? 100) + delta));
+    }
+    for (const [who, delta] of (eff.prep || [])) {
+      if (!s.players[who]) continue;
+      s.players[who].prep = Math.max(0, Math.min(s.rules.prepareMax ?? 3, (s.players[who].prep || 0) + delta));
+    }
+    for (const [who, rounds] of (eff.offensive || [])) {
+      if (!s.campaign) continue;
+      s.campaign.offensive = s.campaign.offensive || {};
+      s.campaign.offensive[who] = Math.max(s.campaign.offensive[who] || 0, s.round - 1) + rounds;
+    }
+    for (const who of (eff.clearOffensive || [])) {
+      if (s.campaign?.offensive) s.campaign.offensive[who] = 0;
+    }
+    for (const [who, rounds] of (eff.austerity || [])) {
+      if (!s.campaign) continue;
+      s.campaign.austerity = s.campaign.austerity || {};
+      s.campaign.austerity[who] = Math.max(s.campaign.austerity[who] || 0, s.round - 1) + rounds;
+    }
+    for (const who of (eff.clearAusterity || [])) {
+      if (s.campaign?.austerity) s.campaign.austerity[who] = 0;
+    }
+    for (const [a, b, d1, d2 = d1] of (eff.ties || [])) shift(s, a, b, d1, d2);
+    for (const id of (eff.fort || [])) {
+      const o = s.owner[id];
+      if (!o || o !== p) continue;
+      if (s.foreign) s.foreign.forts[id] = o;
+      if ((s.level[id] || 0) < (s.rules.maxLevel || 2)) s.level[id] = (s.level[id] || 0) + 1;
+    }
+    if (eff.capital) {
+      const [who, id] = eff.capital;
+      if (s.players[who] && s.owner[id] === who) {
+        s.players[who].capital = id;
+        s.players[who].pendingCapital = false;
+        recomputeSupply(s);
+      }
+    }
+  }
+  function checkStoryEvents(s) {
+    if (!s.rules.story || s.phase !== 'playing' || s.pendingEvent || !s.campaign?.events?.length) return;
+    s.storyEventsDone ||= {};
+    for (const ev of s.campaign.events) {
+      if (s.storyEventsDone[ev.id]) continue;
+      if (ev.for) {
+        if (!s.order.includes(ev.for) || s.current !== ev.for) continue;
+      } else if (s.current !== s.first) continue;
+      if (!matchEventWhen(s, ev.when)) continue;
+      if (ev.options.length && ev.options.every(opt=>eventError(s,s.current,opt))) continue;
+      s.storyEventsDone[ev.id] = true;
+      if (ev.options && ev.options.length) {
+        s.pendingEvent = { id: ev.id, for: ev.for || s.current, title: ev.title, text: ev.text, options: ev.options };
+        return;
+      }
+      applyStoryEffects(s, ev.effects,s.current);
+      recomputeSupply(s); bumpVer(s);
+      addLog(s, `【历史事件】${ev.title}：${ev.text}`);
+      (s.storyHistory ||= []).push({ type: 'storyEvent', id: ev.id, title: ev.title, text: ev.text });
+    }
+  }
+  function resolveStoryEvent(s, p, idx) {
+    const ev = s.pendingEvent;
+    if (!ev || ev.for !== p) return { ok: false, msg: '当前没有待处理的历史事件' };
+    if (s.current !== p || s.phase !== 'playing' || !Number.isInteger(idx)) return {ok:false,msg:'无效的事件选择'};
+    const opt = ev.options[idx];
+    if (!opt) return { ok: false, msg: '无效的事件选项' };
+    const msg = eventError(s,p,opt);
+    if (msg) return {ok:false,msg};
+    const summary = eventSummary(s,opt);
+    s.pendingEvent = null;
+    s.storyEventsDone[ev.id] = {choice:idx,round:s.round};
+    applyStoryEffects(s,opt.effects,p);
+    recomputeSupply(s);
+    addLog(s, `【历史抉择】${PNAME[p]}在「${ev.title}」中选择「${opt.label}」${summary ? '（' + summary + '）' : ''}。`);
+    (s.storyHistory ||= []).push({ type: 'storyEvent', id: ev.id, title: ev.title, text: `${PNAME[p]}：${opt.label}`, summary });
+    bumpVer(s);
+    return { ok: true, type: 'storyEvent', id: ev.id, title: ev.title, choice: opt.label, summary };
   }
 
   // ------------------------------------------------------------------ 行动
@@ -1972,6 +2149,7 @@
     if (s.allianceOffer) return '结盟请求等待回应';
     if (s.diploOffer) return '外交请求等待回应';
     if (s.mustChoose === p) return '请先选择首都';
+    if (s.pendingEvent) return '请先处理当前历史事件';
     return null;
   }
   function hasSuppliedNeighbor(s, id, p) { return s.g.nb[id].some((n) => s.owner[n] === p && s.supplied[n]); }
@@ -2455,6 +2633,7 @@
     if (s.owner[id] !== p) return { ok: false, msg: '新首都必须是己方已有领土' };
     const initial = !!s.players[p].initialCapital;
     s.players[p].capital = id; s.players[p].pendingCapital = false; s.players[p].initialCapital = false; s.mustChoose = null;
+    checkStoryEvents(s);
     recomputeSupply(s);
     addLog(s, `${PNAME[p]}${initial ? '定都' : '迁都'} ${info(s, id).short}。`);
     return { ok: true };
@@ -2473,6 +2652,7 @@
     return { ap, gold };
   }
   function endPhase(s, p) {
+    if (s.pendingEvent) return {ok:false,msg:'请先处理历史事件'};
     if (s.phase !== 'playing' || s.current !== p) return { ok: false, msg: '现在不是你的行动阶段' };
     if (s.surrender) return { ok: false, msg: '投降表决进行中' };
     if (s.allianceOffer) return { ok: false, msg: '结盟请求等待回应' };
@@ -3303,6 +3483,7 @@
     return due.length;
   }
   function requestSurrender(s, p) {
+    if (s.pendingEvent) return {ok:false,msg:'请先处理历史事件'};
     if (s.phase !== 'playing') return { ok: false, msg: '现在不能发起投降' };
     if (!s.players[p] || s.players[p].out) return { ok: false, msg: '玩家不在对局中' };
     if (s.current !== p) return { ok: false, msg: '只有当前行动方可以发起投降' };
@@ -3739,7 +3920,7 @@
   return {
     OPP, PNAME, TERRAIN_NAME, DIR_NAME, TRAIT_NAME, RES_NAME, RES_ICON, BASE_RULES, FRENZY_RULES, PRESETS, makeRules, buildGraph, newGame, newStoryGame, resolveStoryScenario, clone, distance,
     costOf, canRally, canPrepare, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, marketAccess, isMarketNode, isMarketHubNode, industryLootReady, resourceInfo, resourceEffects, rareRevealAt, rarePierceFor, marketLinkInfo, railSupport, railAttackSave, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
-    pickCapital, capitalCheck, chooseCapital, check, perform, endPhase, endPhaseGain, recomputeSupply, isPersistentIsolation, isolationRounds, supplyInfo, railExpandSource, railExpandSave, settle,
+    pickCapital, capitalCheck, chooseCapital, eventObjective, eventError, eventSummary, resolveStoryEvent, check, perform, endPhase, endPhaseGain, recomputeSupply, isPersistentIsolation, isolationRounds, supplyInfo, railExpandSource, railExpandSave, settle,
     requestSurrender, cancelSurrender, voteSurrender,
     isAllied, requestAlliance, respondAlliance, cancelAlliance, breakAlliance, issueBlocCall, transferBlocLeader, findBloc, blocCap, blocCallCost, activeBlocCall, allianceRequestInfo, allianceJoinCost, ensureBlocs, hasBlocExternal, areLockedRivals,
     vassalOf, vassalCap, activePact, sharesLandBorder, diploRequestInfo, requestDiplo, respondDiplo, cancelDiplo, breakVassal, breakMarriage, enforceAllianceEligibility,

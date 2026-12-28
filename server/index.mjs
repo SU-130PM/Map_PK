@@ -254,7 +254,9 @@ function autoTurn(room) {
   const g = room.game;
   if (!roomHasHuman(room, g.current)) { runAiTurn(room); return; }
   try {
-    if (g.mustChoose === g.current) {
+    if (g.pendingEvent) {
+      E.resolveStoryEvent(g,g.current,AI.eventChoice(g,room.options.aiDifficulty));
+    } else if (g.mustChoose === g.current) {
       const id = AI.relocateCapital(g, g.current);
       if (id) E.chooseCapital(g, g.current, id);
     } else if (g.phase === 'pick') {
@@ -291,6 +293,7 @@ function runAiTurn(room) {
       const id = AI.relocateCapital(g, p);
       if (id) E.chooseCapital(g, p, id);
     }
+    if (g.pendingEvent) E.resolveStoryEvent(g,p,AI.eventChoice(g,room.options.aiDifficulty));
     let guard = 0;
     while (g.phase === 'playing' && g.current === p && !g.surrender && !g.allianceOffer && !g.diploOffer && guard++ < 24) {
       if (AI.diploTarget) {
@@ -539,6 +542,16 @@ function handleMessage(ws, msg) {
   const g = room.game;
   if (g.phase === 'over') return fail(ws, '对局已结束');
 
+  if (g.pendingEvent) {
+    if (type !== 'story_event' || g.current !== p.color || msg.id !== g.pendingEvent.id)
+      return fail(ws,'请先由当前玩家处理历史事件');
+    const result = E.resolveStoryEvent(g,p.color,msg.idx);
+    if (!result.ok) return fail(ws,result.msg);
+    room.turnKey = null;
+    syncTurn(room);
+    broadcastSnapshot(room);
+    return;
+  }
   if (type === 'surrender') {
     const r = E.requestSurrender(g, p.color);
     if (!r.ok) return fail(ws, r.msg);
