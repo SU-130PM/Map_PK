@@ -78,7 +78,7 @@ for (const v of ['a','v1']) {
   assert.ok(E.isAllied(sw,'red','cyan'));
   assert.ok(!E.breakAlliance(sw,'cyan').ok);
 }
-const old = game('200','red');
+const old = game('200/3','red');
 assert.equal(E.opinion(old,'red','blue'),-10);
 assert.equal(E.opinion(old,'blue','red'),18);
 const cloned = E.clone(old);
@@ -115,7 +115,7 @@ const call = AI.blocCallTarget(chu,'red');
 assert.ok(call && E.perform(chu,'red',call).ok);
 assert.equal(E.activeBlocCall(chu,'gold').target,call.id);
 assert.ok(!E.activeBlocCall(chu,'blue'));
-const h = game('200','cyan');
+const h = game('200/3','cyan');
 const def = E.defensePower(h,ids.汉中,1).total;
 advance(h,7);
 assert.equal(E.defensePower(h,ids.汉中,1).total,def+1);

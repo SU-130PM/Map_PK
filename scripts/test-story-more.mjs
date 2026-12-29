@@ -12,7 +12,7 @@ const rules = E.makeRules('v31');
 rules.story = true; rules.rounds = 9999;
 const checks = [
   ['-206', 21, 249, 0, 6, false],
-  ['200', 15, 271, 0, 0, false],
+  ['200/3', 15, 284, 0, 0, false],
   ['619/4', 20, 266, 0, 2, false],
   ['756', 7, 364, 1, 0, false],
   ['1363', 11, 366, 0, 3, false],

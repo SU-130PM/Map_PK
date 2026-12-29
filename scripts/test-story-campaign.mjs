@@ -67,7 +67,7 @@ assert.ok(!E.breakAlliance(crossing, 'cyan').ok);
 advance(crossing, 5);
 assert.ok(E.perform(crossing, 'cyan', {type:'breakAlliance'}).ok);
 assert.ok(!E.isAllied(crossing, 'cyan', 'blue'));
-const early = game('200');
+const early = game('200/3');
 assert.ok(E.cityIncome(early, 'teal').adjustment < 0);
 assert.ok(E.cityIncome(early, 'gold').adjustment > 0);
 assert.ok(E.opinion(early, 'blue', 'gold') <= -60);

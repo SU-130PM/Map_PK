@@ -51,12 +51,12 @@ for(const raw of scenarios.filter(x=>x.campaign.events)){
       assert.equal(q.campaign.austerity.blue,0);
     }
     if(raw.id==='1644/9' && !i) assert.ok(E.activePact(q,p,'red','peace'));
-    if((raw.id==='383'||raw.id==='200')&&!i || raw.id==='1208'&&i) {
+    if((raw.id==='383'||raw.id==='200/3')&&!i || raw.id==='1208'&&i) {
       advance(q,x=>x.storyHistory.length===2);
       assert.ok(['qin_loss','raid_loss','song_buffer'].includes(q.storyHistory[1].id));
     }
   }
-  if(raw.id==='200'){
+  if(raw.id==='200/3'){
     s.players[p].gold=1;
     assert.equal(E.resolveStoryEvent(s,p,0).ok,false);
     assert.equal(s.players[p].gold,1);
