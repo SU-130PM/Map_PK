@@ -36,7 +36,8 @@ function game(id,p,variant='v1') {
 }
 {
   const s=game('1940/8','blue');
-  for (const p of E.victoryGroup(s,'red').members) s.epoch[p]=20;
+  const jp = s.politics.groups.find(g => g.leader === 'red');
+  for (const p of jp.members) s.epoch[p]=20;
   const medium=AI.diploTarget(s,'blue','medium');
   const high=AI.diploTarget(s,'blue','high');
   assert.equal(medium.to,'pink');

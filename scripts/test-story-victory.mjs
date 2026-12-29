@@ -24,7 +24,7 @@ function surrender(s,p) {
   assert.ok(E.requestSurrender(s,p).ok);
   for (const o of s.order.filter(x=>x!==p)) assert.ok(E.voteSurrender(s,o,true).ok);
 }
-for (const id of ['1937/7','1940/8','1948/9','1949/4']) {
+for (const id of ['1948/9','1949/4']) {
   const s=game(id);
   const group=E.victoryGroup(s,'red');
   assert.ok(group);
@@ -51,13 +51,21 @@ for (const id of ['1937/7','1940/8','1948/9','1949/4']) {
   E.storySettle(s);
   assert.ok(!E.activePact(s,'blue',o));
 }
-for(const id of ['1920/7','1926/7','1937/7','1940/8','1948/9','1949/4']){
+for(const id of ['1920/7','1926/7','1948/9','1949/4']){
   const s=game(id);
   const g=s.politics.groups.find(b=>b.victoryMode==='shared');
   for(const p of s.order.slice()) if(!g.members.includes(p)) surrender(s,p);
   assert.equal(s.phase,'over');
   assert.deepEqual(s.winners,g.members);
   assert.equal(s.winningGroup,g.name);
+}
+for (const id of ['1937/7','1940/8']) {
+  const s=game(id);
+  assert.equal(E.victoryGroup(s,'red'),undefined);
+  const jp=s.politics.groups.find(g=>g.leader==='red');
+  assert.equal(jp.victoryMode,'dissolve');
+  assert.equal(jp.enemy,'blue');
+  assert.equal(jp.postwarTruce,1);
 }
 {
   const s=game('1948/9','red');

@@ -9384,8 +9384,8 @@
   const outcomes = {
     '1920/7': { purple: shared('皖系集团') },
     '1926/7': { red: wartime('北伐联军'), blue: wartime('奉鲁联军'), gold: shared('国民军') },
-    '1937/7': { red: shared('日方集团'), blue: resistance('coral') },
-    '1940/8': { red: shared('日方集团'), blue: resistance('pink') },
+    '1937/7': { red: wartime('日方集团', 'blue'), blue: resistance('coral') },
+    '1940/8': { red: wartime('日方集团', 'blue'), blue: resistance('pink') },
     '1948/9': { red: shared('人民解放军'), blue: wartime('国府阵营', 'red') },
     '1949/4': { red: shared('人民解放军'), blue: wartime('国府阵营', 'red') }
   };
