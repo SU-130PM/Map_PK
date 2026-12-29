@@ -535,6 +535,48 @@
           out.push({ a: { type: 'develop', id, dir }, cost: 1, v: 0.3 + (r.attr.E >= 3 ? 0.4 : 0) + (front && dir === 'defense' ? 0.3 : 0) });
         }
       }
+      // 自建铁路：目标导向精选 1 条最高价值支线（点亮资源 / 促成产销 / 接入前线干线）
+      if (s.rules.rail && E.customRailCount && E.customRailCount(s, p) < (s.rules.customRailCap ?? 6) && pl.ap >= 2 && pl.gold >= 8 && roundsLeft(s) > 4) {
+        let bestRail = null, bestRailV = 0;
+        const seenPair = new Set();
+        for (const id of E.ownedIds(s, p)) {
+          if (!s.supplied[id] || s.builtRound[id] === s.round) continue;
+          const targets = E.buildRailTargets(s, p, id);
+          for (const nb of targets) {
+            const pk = E.railKey(id, nb);
+            if (seenPair.has(pk)) continue;
+            seenPair.add(pk);
+            const act = { type: 'buildRail', id, to: nb };
+            if (E.check(s, p, act)) continue;
+            const c = E.costOf(s, p, act);
+            if (!c || pl.gold < c.gold) continue;
+            const r1 = E.info(s, id), r2 = E.info(s, nb);
+            const n1 = E.railNeighbors(s, id).length > 0 || pl.capital === id;
+            const n2 = E.railNeighbors(s, nb).length > 0 || pl.capital === nb;
+            let rv = 0;
+            if (myRi) {
+              const off1 = r1.res && myRi.offline[r1.res]?.includes(id);
+              const off2 = r2.res && myRi.offline[r2.res]?.includes(nb);
+              if ((off1 && (myRi.connected.has(nb) || n2)) || (off2 && (myRi.connected.has(id) || n1))) rv += 2.9;
+            }
+            if (ml && ml.pairs < (ml.pairCap || s.rules.marketPairCap || 3)) {
+              const isoInd1 = E.effI(s, id) >= 3 && !ml.linkedIds.has(id);
+              const isoInd2 = E.effI(s, nb) >= 3 && !ml.linkedIds.has(nb);
+              const isoMkt1 = E.isMarketNode(s, id) && !ml.linkedIds.has(id);
+              const isoMkt2 = E.isMarketNode(s, nb) && !ml.linkedIds.has(nb);
+              if (((isoInd1 || isoMkt1) && n2) || ((isoInd2 || isoMkt2) && n1)) rv += 2.0;
+            }
+            const f1 = E.isFrontier(s, id) && E.railNeighbors(s, id).length === 0;
+            const f2 = E.isFrontier(s, nb) && E.railNeighbors(s, nb).length === 0;
+            if ((f1 && n2) || (f2 && n1)) rv += 1.35;
+            if (c.rough) rv -= 0.35;
+            if (offRem > 0) rv *= 0.75;
+            if (inAusterity && pl.gold < 16) rv *= 0.65;
+            if (rv > bestRailV) { bestRailV = rv; bestRail = act; }
+          }
+        }
+        if (bestRail && bestRailV >= 1.3) out.push({ a: bestRail, cost: 2, v: bestRailV });
+      }
     }
     // 侦察：对紧邻前线、若已知则可进攻的真正敌方目标（不侦察盟友/宗藩/停战方）
     for (const id of s.g.ids) {
@@ -903,7 +945,25 @@
     return best ? best.action : null;
   }
 
+  function chooseTutorial(s, p) {
+    const pl = s.players[p];
+    if (!pl || pl.ap < s.rules.ap) return { type: 'end' };
+    const exps = E.legalTargets(s, p, 'expand');
+    if (exps.length && E.territory(s, p) < 7) {
+      const c = E.costOf(s, p, { type: 'expand', id: exps[0] });
+      if (c && pl.ap >= c.ap && pl.gold >= c.gold) return { type: 'expand', id: exps[0] };
+    }
+    for (const id of E.ownedIds(s, p)) {
+      if (!s.supplied[id] || E.isFrontier(s, id)) continue;
+      if (s.rules.city && !E.check(s, p, { type: 'develop', id })) {
+        return { type: 'develop', id, dir: 'econ' };
+      }
+    }
+    return { type: 'end' };
+  }
+
   function chooseAction(s, p, style, difficulty, openInfo) {
+    if (difficulty === 'tutorial' || s.tutorialMode) return chooseTutorial(s, p);
     style = {...style,difficulty};
     if (difficulty === 'high') {
       try {
@@ -968,6 +1028,7 @@
     return diploPower(s,o) + E.opinion(s,p,o) * 0.65 + E.opinion(s,o,p) * 0.35;
   }
   function allianceTarget(s, p) {
+    if (s.tutorialMode) return null;
     if (s.phase !== 'playing' || s.order.length < 3 || s.surrender || s.allianceOffer) return null;
     const pl = s.players[p];
     if (pl.allianceRound === s.round) return null;
@@ -1020,6 +1081,7 @@
   /** AI 是否接受入盟/称臣/割地/和亲请求。 */
   function acceptAlliance(s, p, from) {
     if (!s.players[p] || !s.players[from] || p === from || s.order.length < 3) return false;
+    if (s.tutorialMode) return true;
     if (isBitterRival(s, p, from)) return false;
     if (hasBitterInBloc(s, p, E.findBloc(s, from)) || hasBitterInBloc(s, from, E.findBloc(s, p))) return false;
     if (E.opinion(s, p, from) <= -35) return false;
@@ -1054,6 +1116,7 @@
   function acceptDiplo(s, p) {
     const offer = s.diploOffer;
     if (!offer || offer.to !== p || p === offer.by) return false;
+    if (s.tutorialMode) return true;
     if (offer.kind === 'vassal') {
       if (E.vassalOf(s, p) || E.findBloc(s, offer.by) || E.vassalOf(s, offer.by)) return false;
       const count = Object.values(s.vassalOf || {}).filter((z) => z === p).length;
@@ -1123,6 +1186,7 @@
 
   /** AI 主动称臣、和亲或割地；入盟后仍可和联盟外势力和亲。 */
   function diploTarget(s, p, difficulty) {
+    if (difficulty === 'tutorial' || s.tutorialMode) return null;
     if (s.phase !== 'playing' || s.order.length < 3 || s.surrender || s.allianceOffer || s.diploOffer) return null;
     const pl = s.players[p];
     const suz = E.vassalOf(s, p);

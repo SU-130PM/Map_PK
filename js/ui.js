@@ -82,6 +82,7 @@
   function applyView() {
     vp.setAttribute('transform', `translate(${view.x} ${view.y}) scale(${view.k})`);
     positionRadialMenu();
+    if (window.GameTutorial) window.GameTutorial.schedulePosition();
     if (labelK === view.k) return;
     if (labelRaf) return;
     labelRaf = requestAnimationFrame(() => {
@@ -271,6 +272,7 @@
   // ------------------------------------------------------------------ 渲染
   function render() {
     renderMap(); renderTop(); renderPlayers(); renderAllianceBoard(); renderEpochBoard(); renderDiplomacy(); renderRegionPanel(); renderRadialMenu(); renderLog(); renderBanner(); syncAllianceModal(); syncSurrenderModal(); syncSurrenderButton(); syncStoryEventModal(); flushStoryEventBanners();
+    if (window.GameTutorial) window.GameTutorial.sync();
   }
   const RMAP = {}; for (const r of D.regions) RMAP[r.id] = r;
   const ZONE_COLORS = ['#f2c14e', '#4ea3ff', '#7bd389', '#ff8a5c', '#c792ea', '#4dd0e1', '#ff6b9d', '#a3e635', '#f59e0b', '#93c5fd', '#fb7185', '#34d399'];
@@ -478,6 +480,15 @@
         }
       }
       emitRun(run);
+    }
+    for (const seg of Object.values(G.customRails || {})) {
+      const a = RMAP[seg.from], b = RMAP[seg.to];
+      if (!a || !b) continue;
+      const d = `M ${a.lx} ${a.ly} L ${b.lx} ${b.ly}`;
+      const oa = G.owner[seg.from], ob = G.owner[seg.to];
+      const own = oa && oa === ob ? ' rail-' + oa : '';
+      const down = E.railDamaged(G, seg.from, seg.to);
+      emitRun({ d, cat: 'custom', own, down });
     }
   }
   function renderHighlights() {
@@ -1210,6 +1221,7 @@
         ${x.label}${x.err || x.detail ? '<small>'+escapeHtml(x.err || x.detail)+'</small>' : ''}</button>`).join('')}
     </div>`;
     positionRadialMenu();
+    if (window.GameTutorial) window.GameTutorial.schedulePosition();
     box.querySelector('[data-back]').onclick = renderRadialMenu;
     box.querySelectorAll('[data-choice]').forEach(btn => {
       btn.onclick = () => {
@@ -1220,7 +1232,7 @@
         renderRadialMenu();
         if (a.type === 'peace') humanDiploRequest('peace',a.to,id);
         else if (a.type === 'blocCall') humanBlocCall(id,a.mode);
-        else humanAct(a.type,id,a.dir);
+        else humanAct(a.type,id,a.dir,a.to);
       };
     });
   }
@@ -1252,6 +1264,22 @@
           action:{type:'develop',id:sel,dir}, label, detail:DEV_TIP[dir]
         }));
         items.push(choiceItem('develop','↗','发展','选择发展方向，每城仅一次',choices));
+      }
+      if (o === p && G.rules.rail && G.rules.city) {
+        const targets = E.buildRailTargets(G, p, sel);
+        if (targets.length) {
+          const built = E.customRailCount(G, p);
+          const cap = G.rules.customRailCap ?? 6;
+          const choices = targets.map((nb) => {
+            const c = E.costOf(G, p, { type: 'buildRail', id: sel, to: nb });
+            return {
+              action: { type: 'buildRail', id: sel, to: nb },
+              label: `连至 ${RMAP[nb].short}（${c.gold}金）`,
+              detail: c.rough ? '山地/高原线路 · 2 AP ' + c.gold + ' 金' : '平原/丘陵线路 · 2 AP ' + c.gold + ' 金'
+            };
+          });
+          items.push(choiceItem('buildRail', '🛤', '修铁路', `连接相邻己方城市（已建 ${built}/${cap} 段）`, choices));
+        }
       }
       if (o === p && G.order.length >= 3) {
         const choices = [...new Set(graph.land[sel].map(n => G.owner[n]))]
@@ -1299,6 +1327,7 @@
       };
       b.onmouseleave = () => { if (tipEl) tipEl.classList.add('hidden'); };
     });
+    if (window.GameTutorial) window.GameTutorial.schedulePosition();
   }
   function renderLog() {
     const box = $('#log'); if (!G) { box.innerHTML = ''; return; }
@@ -1374,11 +1403,11 @@
     if (r.autoEnd) { const e = E.endPhase(G, G.current); if (!e.ok) toast(e.msg, 'warn'); }
     saveLocalGame(); render(); tick();
   }
-  function humanAct(type, id, dir) {
+  function humanAct(type, id, dir, to) {
     if (!humanTurn()) return;
-    if (online.active) return onlineSend({ type: 'action', action: { type, id, dir } });
+    if (online.active) return onlineSend({ type: 'action', action: { type, id, dir, to } });
     const p = G.current;
-    const r = E.perform(G, p, { type, id, dir });
+    const r = E.perform(G, p, { type, id, dir, to });
     if (!r.ok) return toast(r.msg, 'warn');
     reportResult(p, r);
     saveLocalGame();
@@ -1621,6 +1650,7 @@
     dipCard.innerHTML = '';
     $('#epochBoard [aria-expanded="true"]')?.setAttribute('aria-expanded','false');
     if ($('#dipTarget')) $('#dipTarget').value = '';
+    if (window.GameTutorial) window.GameTutorial.schedulePosition();
   }
   function positionDipCard() {
     if (!dipFocus) return;
@@ -1641,6 +1671,7 @@
     dipFocus = {p:dipSide(),to,map};
     renderDiplomacy();
     dipCard.scrollTop = 0;
+    if (window.GameTutorial) window.GameTutorial.sync();
   }
   document.addEventListener('pointerdown',e => {
     if (dipFocus && !e.target.closest('#dipCard,#epochBoard,#dipTarget')) closeDipCard();
@@ -2293,6 +2324,7 @@
   function resumeLocalGame() {
     const sv = loadLocalSave();
     if (!sv || !sv.snap || !sv.cfg) return toast('没有可恢复的存档', 'warn');
+    if (window.GameTutorial) window.GameTutorial.stop();
     clearTimeout(aiTimer);
     cancelAiPending();
     cfg = sv.cfg; ctrl = sv.ctrl;
@@ -2571,6 +2603,7 @@
     if (first.value !== 'random' && !players.includes(first.value)) first.value = 'random';
   }
   function startGame() {
+    if (window.GameTutorial) window.GameTutorial.stop();
     closeDipCard();
     clearTimeout(aiTimer);
     cancelAiPending();
@@ -2607,7 +2640,7 @@
     for (const pl of players) ctrl[pl] = 'ai';
     if (cfg.mode === 'pvp-open' || cfg.mode === 'pvp3') for (const pl of players) ctrl[pl] = 'human';
     else if (cfg.mode === 'pvp3-2h') { ctrl.red = 'human'; ctrl.blue = 'human'; }
-    else if (cfg.mode === 'pve-red' || /^pve(?:[2-9]|1[0-6])$/.test(cfg.mode)) ctrl.red = 'human';
+    else if (cfg.mode === 'pve-red' || /^pve\d+$/.test(cfg.mode)) ctrl.red = 'human';
     graph = E.buildGraph(D, { sea: cfg.sea, sar: cfg.sar });
     const rules = E.makeRules(cfg.preset);
     if (cfg.matchType === 'frenzy') Object.assign(rules, E.FRENZY_RULES);
@@ -2979,6 +3012,48 @@
   $('#btnSetupRules').onclick = () => openRules();
 
 
+  function openTutorialModal() {
+    $('#tutorialModal')?.classList.remove('hidden');
+  }
+  if (window.GameTutorial) {
+    window.GameTutorial.init({
+      E, D,
+      getGame: () => G,
+      getSel: () => sel,
+      getScreenCenter: getRegionScreenCenter,
+      rerender: () => render(),
+      launchPreset: (kind, builder) => {
+        if (online.active || online.code) leaveOnline(true);
+        closeDipCard();
+        clearTimeout(aiTimer);
+        cancelAiPending();
+        aiPaused = false;
+        aiLastRenderAt = 0;
+        seenStoryEventIdx = 0;
+        const built = builder(kind, D, E, storyData);
+        graph = built.graph;
+        G = built.G;
+        ctrl = built.ctrl;
+        cfg = built.cfg;
+        sel = null;
+        $('#setup').classList.add('hidden');
+        $('#gameover').classList.add('hidden');
+        $('#tutorialModal')?.classList.add('hidden');
+        $('#rulesModal')?.classList.add('hidden');
+        view = { k: 1, x: 0, y: 0 };
+        applyView();
+        render();
+        tick();
+      }
+    });
+  }
+  const btnSetupTut = $('#btnSetupTutorial'), btnTutClose = $('#btnTutorialClose');
+  if (btnSetupTut) btnSetupTut.onclick = openTutorialModal;
+  if (btnTutClose) btnTutClose.onclick = () => $('#tutorialModal')?.classList.add('hidden');
+  document.querySelectorAll('[data-tut]').forEach((btn) => {
+    btn.onclick = () => { if (window.GameTutorial) window.GameTutorial.start(btn.dataset.tut); };
+  });
+
   $('#btnRules').onclick = () => openRules();
   $('#btnRulesClose').onclick = () => $('#rulesModal').classList.add('hidden');
   $('#sanshaInset').onclick = () => {
@@ -3022,7 +3097,7 @@
       if (e.key === 'Tab' && !e.shiftKey && dipFocus) { e.preventDefault(); $('#closeDip')?.focus(); }
       return;
     }
-    if (e.key === 'Escape') { selectRegion(null); $('#rulesModal').classList.add('hidden'); $('#codexModal').classList.add('hidden'); return; }
+    if (e.key === 'Escape') { selectRegion(null); $('#rulesModal').classList.add('hidden'); $('#codexModal').classList.add('hidden'); $('#tutorialModal')?.classList.add('hidden'); return; }
     const tag = document.activeElement && document.activeElement.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (!$('#setup').classList.contains('hidden') || !$('#rulesModal').classList.contains('hidden') || !$('#codexModal').classList.contains('hidden') || !$('#onlineModal').classList.contains('hidden')) return;
@@ -3061,6 +3136,7 @@
       <tr><td>交通设施</td><td>2 AP + 5 金</td><td>支援能力 +1（上限 2 级）；铁路沿线建 1 级即为铁路站点（天然枢纽自带 1 级）。</td></tr>
       <tr><td>工业化</td><td>2 AP + 6+ 金</td><td>提升工业 I（上限 T1=1、T2=2、T3/T4=3）；I≥3 享建设折扣、产销配对与抵抗 1 点围攻；⚡能源可减 2～3 金。</td></tr>
       <tr><td>抢修铁路</td><td>1 AP + 3 金</td><td>修复两端均归己方且补给正常的战损铁路；产销配对 ≥2 组时每回合享 1 次建设/抢修 −1 AP。</td></tr>
+      <tr><td>修建铁路</td><td>2 AP + 8/10 金</td><td>在两座己方补给陆路邻城间自建铁路（山地/高原 10 金，每方上限 6 段，须从既有铁路或首都支线延伸）；享受全部干线支援、资源连通、产销网与战损抢修规则。</td></tr>
       <tr><td>发展方向</td><td>1 AP + 2 金</td><td>每城永久一次：经济（E+1/商业−1金）、交通（支援+1/交通−1金）、防御（D+1/工事要塞−1金）、综合（商交各−1金）。</td></tr>
       <tr><td>侦察</td><td>1 AP + 0 金</td><td>查看敌城防御等级（含隐藏工事）；同屏 PvP 与 AI 观战信息全公开，无需侦察。</td></tr>
       <tr><td>结束行动</td><td>0</td><td>剩余 AP 自动屯田：每 1 AP +2 金（单次最多 +6 金，受金币上限约束）。</td></tr>

@@ -215,7 +215,7 @@
       <label class="check"><input type="checkbox" id="optSea" checked> 开启跨海渡口（跨海 13 条：湛江–海口、宁波/上海–舟山、大连–烟台、上海–宁波、威海/天津–大连、北海–海口、深圳–珠海、三亚–三沙、青岛–连云港、大连–连云港、青岛–上海）</label>
       <label class="check"><input type="checkbox" id="optSar" checked> 纳入港澳台（香港、澳门、台湾 22 县市；自动接入 9 条港澳台渡口）</label>
     </div>
-    <div class="dialog-actions"><button id="btnResume" class="ghost hidden">继续上次对局</button><button id="btnStart" class="primary">开始 · 选择首都</button><button id="btnSetupRules" class="ghost">先看规则</button></div>
+    <div class="dialog-actions"><button id="btnResume" class="ghost hidden">继续上次对局</button><button id="btnStart" class="primary">开始 · 选择首都</button><button id="btnSetupTutorial" class="ghost">🎓 新手教程</button><button id="btnSetupRules" class="ghost">先看规则</button></div>
   </div>
 </div>
 
@@ -347,6 +347,33 @@
   </div>
 </div>
 
+<!-- 新手教程选择 -->
+<div id="tutorialModal" class="modal hidden">
+  <div class="dialog tut-dialog">
+    <h2>🎓 实战新手引导 <small>光标辅助 · 陪练 AI · 随时可转自由实战</small></h2>
+    <div class="tut-modal-grid">
+      <button type="button" class="tut-pick-card" data-tut="standard">
+        <span class="tut-pick-tag">教程一 · 必修基础</span>
+        <b>标准模式 ·《山河初阵》</b>
+        <small>从定都与扩张开始，亲手体验铁水资源产销网、自建铁路、零 AP 进攻与“掐断敌军补给线”的核心战术（共 6 步）。</small>
+      </button>
+      <button type="button" class="tut-pick-card" data-tut="frenzy">
+        <span class="tut-pick-tag">教程二 · 中期爆发</span>
+        <b>狂热模式 ·《兵贵神速》</b>
+        <small>直接载入第 6 回合高经济成型盘面，2 分钟掌握 4 AP 节奏、规避 25% 囤积税、8 金「征调 +1 AP」与产销动员连招（共 4 步）。</small>
+      </button>
+      <button type="button" class="tut-pick-card" data-tut="story">
+        <span class="tut-pick-tag">教程三 · 历史纵横</span>
+        <b>剧情模式 ·《合纵连横》</b>
+        <small>进入 262 三国剧本执掌蜀汉，看懂世祚与金边重镇，体验双向好感、东吴结盟三档与「整军备战」挥师北伐（共 5 步）。</small>
+      </button>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" id="btnTutorialClose" class="ghost">关闭</button>
+    </div>
+  </div>
+</div>
+
 <!-- 规则 -->
 <div id="rulesModal" class="modal hidden">
   <div class="dialog wide">
@@ -367,6 +394,7 @@
 <script src="data/story-data.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/ai.js"></script>
+<script src="js/tutorial.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>

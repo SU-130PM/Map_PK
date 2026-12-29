@@ -44,7 +44,7 @@
     ports: false, industry: false, economyCap: false, rail: false,
     railDamage: false, railRepair: false, railNetwork: false, marketNetwork: false,
     cityDefenseLayers: false, fortUpgrade: false, mobilize: false, industrySiege: false,
-    industryBaseCost: 5, railRepairCost: { ap: 1, gold: 2 }, mobilizeCost: 4,
+    industryBaseCost: 5, railRepairCost: { ap: 1, gold: 2 }, mobilizeCost: 4, customRailCap: 6,
     isolatedDefensePenalty: 0, isolationKeepsFort: false, persistentIsolation: false,
     isolatedPersistentPenalty: 0, isolationLatePenalty: 0, isolationLateFrom: 5, isolationCollapseRounds: 0, supplySiege: false, siegeBonusCap: 4,
     prepareCost: { ap: 2, gold: 6 }, prepareMax: 3,
@@ -755,7 +755,7 @@
     const s = {
       g: graph, rules, phase: 'pick', first, second: order[1] || null, last: order[order.length - 1], order, current: first, pickIdx: 0,
       round: 1, owner: {}, level: {}, supplied: {}, claimed: {}, siege: {}, builtRound: {}, attackedRound: {}, fac: {}, zoneCtl: {}, stratPending: {}, polGain: {},
-      railDown: {}, mobilized: {}, isolatedSince: {}, lootedRound: {},
+      railDown: {}, customRails: {}, mobilized: {}, isolatedSince: {}, lootedRound: {},
       players: {}, lead: { who: null, count: 0 }, winner: null, reason: '', log: [], events: [], stats: newStats(order),
       mustChoose: null, surrender: null, blocs: [], blocSeq: 0, allianceOffer: null,
       diploOffer: null, vassalOf: {}, protect: {}, pacts: [], peaceCooldown: {}, marriageUsed: {}, opinion: {},
@@ -1094,6 +1094,7 @@
       claimed: Object.assign({}, s.claimed), siege: cloneFac(s.siege), builtRound: Object.assign({}, s.builtRound),
       attackedRound: Object.assign({}, s.attackedRound), fac: cloneFac(s.fac), zoneCtl, stratPending, polGain,
       railDown: Object.assign({}, s.railDown),
+      customRails: cloneFac(s.customRails || {}),
       mobilized: Object.assign({}, s.mobilized),
       isolatedSince: Object.assign({}, s.isolatedSince),
       lootedRound: Object.assign({}, s.lootedRound),
@@ -1349,7 +1350,7 @@
     while (q.length) {
       const cur = q.shift();
       if (isRailStation(s, cur) && effI(s, cur) >= 3) return cur;
-      for (const n of (s.g.rail[cur] || [])) {
+      for (const n of railNeighbors(s, cur)) {
         if (seen[n]) continue;
         if (s.owner[n] !== p || !s.supplied[n]) continue;
         if (railDamaged(s, cur, n)) continue;
@@ -1377,7 +1378,7 @@
     const q = [id], seen = { [id]: true };
     while (q.length) {
       const cur = q.shift();
-      for (const n of (s.g.rail[cur] || [])) {
+      for (const n of railNeighbors(s, cur)) {
         if (seen[n]) continue;
         if (s.owner[n] !== p || !s.supplied[n]) continue;
         if (railDamaged(s, cur, n)) continue;
@@ -1392,7 +1393,7 @@
   function resourceInfo(s, p) {
     const empty = { energy: 0, steel: 0, grain: 0, rare: 0, active: { energy: [], steel: [], grain: [], rare: [] }, offline: { energy: [], steel: [], grain: [], rare: [] }, connected: new Set() };
     if (!s.rules.resources || !s.rules.city || !p || !s.players[p]) return empty;
-    const ck = 'res:' + p + ':' + s.round + ':' + Object.keys(s.railDown || {}).length;
+    const ck = 'res:' + p + ':' + s.round + ':' + Object.keys(s.railDown || {}).length + ':' + Object.keys(s.customRails || {}).length;
     if (s._cache && s._cache[ck]) return s._cache[ck];
     const cap = s.players[p].capital;
     if (!cap || s.owner[cap] !== p) return empty;
@@ -1402,16 +1403,16 @@
     }
     const trunkReached = new Set();
     const q = [];
-    const capHasEdge = (s.g.rail[cap] || []).length > 0 || (s.g.sea[cap] || []).length > 0 || (s.rules.ports && info(s, cap).port === 1 && hubPorts.length >= 2);
+    const capHasEdge = railNeighbors(s, cap).length > 0 || (s.g.sea[cap] || []).length > 0 || (s.rules.ports && info(s, cap).port === 1 && hubPorts.length >= 2);
     const seedList = capHasEdge ? [cap] : [cap, ...(s.g.land[cap] || []).filter((n) => s.owner[n] === p && s.supplied[n])];
     for (const cid of seedList) {
-      const hasEdge = (s.g.rail[cid] || []).length > 0 || (s.g.sea[cid] || []).length > 0 || (s.rules.ports && info(s, cid).port === 1 && hubPorts.length >= 2);
+      const hasEdge = railNeighbors(s, cid).length > 0 || (s.g.sea[cid] || []).length > 0 || (s.rules.ports && info(s, cid).port === 1 && hubPorts.length >= 2);
       if (hasEdge && !trunkReached.has(cid)) { trunkReached.add(cid); q.push(cid); }
     }
     const capAdj = new Set([cap, ...(s.g.land[cap] || []).filter((n) => s.owner[n] === p && s.supplied[n])]);
     while (q.length) {
       const cur = q.shift();
-      for (const n of (s.g.rail[cur] || [])) {
+      for (const n of railNeighbors(s, cur)) {
         if (trunkReached.has(n) || s.owner[n] !== p || !s.supplied[n] || railDamaged(s, cur, n)) continue;
         trunkReached.add(n); q.push(n);
       }
@@ -1529,7 +1530,7 @@
     const linkedIds = new Set();
     for (const id of s.g.ids) {
       if (seen[id] || s.owner[id] !== p || !s.supplied[id]) continue;
-      const hasEdge = (s.g.rail[id] || []).length > 0 || (s.g.sea[id] || []).length > 0 || (s.rules.ports && info(s, id).port === 1 && hubPorts.length >= 2);
+      const hasEdge = railNeighbors(s, id).length > 0 || (s.g.sea[id] || []).length > 0 || (s.rules.ports && info(s, id).port === 1 && hubPorts.length >= 2);
       if (!hasEdge) continue;
       const comp = [];
       let compSea = false;
@@ -1537,7 +1538,7 @@
       while (q.length) {
         const cur = q.shift();
         comp.push(cur);
-        for (const n of (s.g.rail[cur] || [])) {
+        for (const n of railNeighbors(s, cur)) {
           if (seen[n] || s.owner[n] !== p || !s.supplied[n] || railDamaged(s, cur, n)) continue;
           seen[n] = true; q.push(n);
         }
@@ -1593,13 +1594,54 @@
   /** V2.3：连续己方铁路，把后方站点与目标前线的己方邻接城市连接起来，最多 +1 */
   // V2.4：铁路区段战损。区段以两端城市排序后的字符串为键，状态随对局保存。
   function railKey(a, b) { return a < b ? a + '|' + b : b + '|' + a; }
+  function railNeighbors(s, id) {
+    const base = (s.g && s.g.rail && s.g.rail[id]) || [];
+    const cr = s.customRails;
+    if (!cr) return base;
+    let extra = null;
+    for (const k in cr) {
+      const seg = cr[k];
+      if (seg.from === id) (extra ||= []).push(seg.to);
+      else if (seg.to === id) (extra ||= []).push(seg.from);
+    }
+    return extra ? base.concat(extra) : base;
+  }
+  function allRailSegments(s) {
+    const base = (s.g && s.g.railSegments) || [];
+    const cr = s.customRails;
+    if (!cr) return base;
+    const extra = Object.values(cr);
+    return extra.length ? base.concat(extra) : base;
+  }
+  function hasRailEdge(s, a, b) {
+    return ((s.g && s.g.rail && s.g.rail[a]) || []).includes(b) || !!(s.customRails && s.customRails[railKey(a, b)]);
+  }
+  function customRailCount(s, p) {
+    if (!s.customRails) return 0;
+    let n = 0;
+    for (const k in s.customRails) if (s.customRails[k].by === p) n++;
+    return n;
+  }
+  function buildRailTargets(s, p, id) {
+    if (!s.rules.rail || !s.rules.city || !id || s.owner[id] !== p || !s.supplied[id]) return [];
+    const cap = s.players[p] && s.players[p].capital;
+    const srcHasNet = railNeighbors(s, id).length > 0 || cap === id;
+    const out = [];
+    for (const nb of (s.g.land[id] || [])) {
+      if (s.owner[nb] !== p || !s.supplied[nb]) continue;
+      if (hasRailEdge(s, id, nb)) continue;
+      if (!srcHasNet && railNeighbors(s, nb).length === 0 && cap !== nb) continue;
+      out.push(nb);
+    }
+    return out;
+  }
   function railDamaged(s, a, b) { return !!(s.railDown && s.railDown[railKey(a, b)]); }
-  /** 天然枢纽必须实际位于既有铁路线上，才视为 1 级站点；避免无铁路城市白拿资格。 */
+  /** 天然枢纽必须实际位于既有或自建铁路线上，才视为 1 级站点；避免无铁路城市白拿资格。 */
   function isRailStation(s, id) {
-    return ((s.fac[id] && s.fac[id].tr) || 0) >= 1 || (hasTrait(s, id, 'hub') && (s.g.rail[id] || []).length > 0);
+    return ((s.fac[id] && s.fac[id].tr) || 0) >= 1 || (hasTrait(s, id, 'hub') && railNeighbors(s, id).length > 0);
   }
   function railDownAt(s, id) {
-    return (s.g.railSegments || []).filter((seg) => (seg.from === id || seg.to === id) && railDamaged(s, seg.from, seg.to));
+    return allRailSegments(s).filter((seg) => (seg.from === id || seg.to === id) && railDamaged(s, seg.from, seg.to));
   }
   /** 只有两端都由己方控制且补给正常的区段才允许抢修，避免修好铁路帮敌人。 */
   function railRepairableAt(s, id, player) {
@@ -1608,7 +1650,7 @@
   function damageRailAt(s, id) {
     if (!s.rules.railDamage) return [];
     const broken = [];
-    for (const seg of (s.g.railSegments || [])) {
+    for (const seg of allRailSegments(s)) {
       if (seg.from !== id && seg.to !== id) continue;
       const key = railKey(seg.from, seg.to);
       if (!s.railDown[key]) s.railDown[key] = { from: seg.from, to: seg.to, railwayId: seg.railwayId, round: s.round };
@@ -1631,7 +1673,7 @@
     let hasStation = false, hasCapital = false, hasIndustry = false;
     for (const n of s.g.land[target]) {
       if (s.owner[n] !== player || !s.supplied[n]) continue;
-      if (!(s.g.rail[n] || []).some((x) => s.owner[x] === player && s.supplied[x] && !railDamaged(s, n, x))) continue;
+      if (!railNeighbors(s, n).some((x) => s.owner[x] === player && s.supplied[x] && !railDamaged(s, n, x))) continue;
       if (!seen.has(n)) {
         seen.add(n); q.push({ id: n, d: 0 });
         if (isRailStation(s, n)) hasStation = true;
@@ -1643,7 +1685,7 @@
       if (cur.d > 0 && isRailStation(s, cur.id)) hasStation = true;
       if (cap && cur.id === cap) hasCapital = true;
       if (s.rules.industry && effI(s, cur.id) >= 3) hasIndustry = true;
-      for (const n of (s.g.rail[cur.id] || [])) {
+      for (const n of railNeighbors(s, cur.id)) {
         if (s.owner[n] !== player || !s.supplied[n] || railDamaged(s, cur.id, n)) continue;
         edges.add(railKey(cur.id, n));
         if (!seen.has(n)) { seen.add(n); q.push({ id: n, d: cur.d + 1 }); }
@@ -1679,23 +1721,23 @@
   /** V2.9：目标中立且与己方补给铁路站点之间有未损坏铁路区段，视为沿铁路扩张。 */
   function railExpandSource(s, p, id) {
     if (!s.rules.railExpand || !s.rules.rail || !s.rules.city || !id || s.owner[id]) return null;
-    if (!(s.g.rail[id] || []).length) return null;
+    if (!railNeighbors(s, id).length) return null;
     for (const n of s.g.land[id]) {
       if (s.owner[n] !== p || !s.supplied[n] || !isRailStation(s, n)) continue;
-      if (!(s.g.rail[n] || []).includes(id)) continue;
+      if (!railNeighbors(s, n).includes(id)) continue;
       if (railDamaged(s, n, id)) continue;
       return n;
     }
     return null;
   }
   function railComponentLength(s, source, p) {
-    if (!s.g.rail || !source || !s.g.rail[source]) return 0;
+    if (!s.g.rail || !source || !railNeighbors(s, source).length) return 0;
     const seen = new Set([source]);
     const edges = new Set();
     const q = [source];
     while (q.length) {
       const cur = q.shift();
-      for (const n of (s.g.rail[cur] || [])) {
+      for (const n of railNeighbors(s, cur)) {
         if (s.owner[n] !== p || !s.supplied[n] || railDamaged(s, cur, n)) continue;
         edges.add(railKey(cur, n));
         if (!seen.has(n)) { seen.add(n); q.push(n); }
@@ -1749,6 +1791,14 @@
       const energySave = s.rules.resources ? resourceEffects(s, p).energyIndustryDiscount : 0;
       const igold = Math.max(1, (s.rules.industryBaseCost || 5) + (s.fac[a.id].ind || 0) - energySave);
       return { ap: 2, gold: igold, industrySave: 0, energySave };
+    }
+    if (t === 'buildRail') {
+      if (!s.rules.rail || !s.rules.city || !a.id) return null;
+      const r1 = info(s, a.id), r2 = a.to ? info(s, a.to) : null;
+      const rough = (r1 && (r1.terrain === 'mountain' || r1.terrain === 'plateau')) || (r2 && (r2.terrain === 'mountain' || r2.terrain === 'plateau'));
+      const built = customRailCount(s, p);
+      const cap = s.rules.customRailCap ?? 6;
+      return { ap: 2, gold: rough ? 10 : 8, rough, built, cap };
     }
     if (t === 'repair') {
       if (!s.rules.railRepair || !s.rules.city) return null;
@@ -2299,6 +2349,23 @@
         if (!railRepairableAt(s, id, p).length) return '该地区周边没有可抢修的己方铁路（需两端均由己方控制且补给正常）';
         return null;
       }
+      case 'buildRail': {
+        if (!s.rules.rail || !s.rules.city) return '该版本未启用铁路';
+        if (s.owner[id] !== p) return '只能在己方地区修建铁路';
+        if (!s.supplied[id]) return '孤立地区不能修建铁路';
+        if (s.builtRound[id] === s.round) return '该地区本回合已行动过';
+        const cap = s.rules.customRailCap ?? 6;
+        if (customRailCount(s, p) >= cap) return `已达自建铁路上限（${cap} 段）`;
+        const to = a.to;
+        if (!to || !s.g.land[id].includes(to)) return '只能连接到陆路相邻城市';
+        if (s.owner[to] !== p || !s.supplied[to]) return '目标相邻城市也须归己方控制且补给正常';
+        if (hasRailEdge(s, id, to)) return '两城之间已有铁路相连';
+        const myCap = s.players[p] && s.players[p].capital;
+        if (railNeighbors(s, id).length === 0 && railNeighbors(s, to).length === 0 && myCap !== id && myCap !== to) {
+          return '至少一端需已接入铁路网或为首都（支线延伸）';
+        }
+        return null;
+      }
       case 'mobilize': {
         if (!s.rules.mobilize) return '该版本未启用战备动员';
         if (s.owner[id] !== p) return '只能动员己方地区';
@@ -2483,6 +2550,14 @@
       res.count = fixed.length;
       addLog(s, `${PNAME[p]}在 ${r.short} 抢修 ${fixed.length} 段铁路${usedMarketMob ? '（产销动员 −1 AP）' : ''}。`, p);
       s.events.push({ type: 'repair', id, p, count: fixed.length });
+    } else if (a.type === 'buildRail') {
+      const to = a.to;
+      s.customRails ||= {};
+      s.customRails[railKey(id, to)] = { from: id, to, railwayId: 'custom', category: 'custom', by: p, round: s.round };
+      s.builtRound[id] = s.round; st.build++; st.customRail = (st.customRail || 0) + 1;
+      res.to = to;
+      addLog(s, `${PNAME[p]}修建了 ${r.short}—${info(s, to).short} 铁路（${customRailCount(s, p)}/${s.rules.customRailCap ?? 6}）。`, p);
+      s.events.push({ type: 'buildRail', id, to, p });
     } else if (a.type === 'build') {
       s.level[id]++; s.builtRound[id] = s.round; st.build++;
       addLog(s, `${PNAME[p]}建设了 ${r.short}，防御等级 → ${s.level[id]}。`, p);
@@ -3919,7 +3994,7 @@
 
   return {
     OPP, PNAME, TERRAIN_NAME, DIR_NAME, TRAIT_NAME, RES_NAME, RES_ICON, BASE_RULES, FRENZY_RULES, PRESETS, makeRules, buildGraph, newGame, newStoryGame, resolveStoryScenario, clone, distance,
-    costOf, canRally, canPrepare, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, marketAccess, isMarketNode, isMarketHubNode, industryLootReady, resourceInfo, resourceEffects, rareRevealAt, rarePierceFor, marketLinkInfo, railSupport, railAttackSave, isRailStation, railKey, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
+    costOf, canRally, canPrepare, industryBonus, industryCap, effI, railNetworkCenter, railIndustryBonus, marketAccess, isMarketNode, isMarketHubNode, industryLootReady, resourceInfo, resourceEffects, rareRevealAt, rarePierceFor, marketLinkInfo, railSupport, railAttackSave, isRailStation, railKey, railNeighbors, hasRailEdge, customRailCount, buildRailTargets, railDamaged, railDownAt, railRepairableAt, damageRailAt, repairRailAt, supAbility, cityOutput, naturalDef, effE, effD, capacityUsed, logisticsOf, cityIncome, zoneProgress, zoneMembers, hasTrait, cityTSupport,
     pickCapital, capitalCheck, chooseCapital, eventObjective, eventError, eventSummary, resolveStoryEvent, check, perform, endPhase, endPhaseGain, recomputeSupply, isPersistentIsolation, isolationRounds, supplyInfo, railExpandSource, railExpandSave, settle,
     requestSurrender, cancelSurrender, voteSurrender,
     isAllied, requestAlliance, respondAlliance, cancelAlliance, breakAlliance, issueBlocCall, transferBlocLeader, findBloc, blocCap, blocCallCost, activeBlocCall, allianceRequestInfo, allianceJoinCost, ensureBlocs, hasBlocExternal, areLockedRivals,
