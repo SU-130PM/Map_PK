@@ -195,7 +195,6 @@
     const o = s.owner[id], r = E.info(s,id);
     const key = E.storyKeyValue(s,id) > 0;
     let value = cooperation(s,p,id,plan);
-    if (E.eventObjective(s,p)?.id === id) value += plan.high ? 16 : 9;
     if (plan.closest?.members.includes(o)) value += plan.urgency * (key ? 5 : 2);
     if (key) value += plan.urgency * (plan.margin < 0 ? 4 : 2);
     const goal = s.campaign.goals[p];
@@ -522,7 +521,8 @@
           const th = enemyThreat(s, p, id);
           const th2 = enemyThreat(s, p, id, lv);
           const isCap = pl.capital === id;
-          const assetLoss = (myRi && myRi.connected.has(id) ? 3.5 : 0) + (ml && ml.linkedIds.has(id) ? 2.0 : 0) + (E.industryLootReady(s, id)?.ready ? 2.5 : 0) + (r.port === 1 ? 1.5 : 0);
+          const isHq = !!(s.rules.theaters && E.theaterByHq && E.theaterByHq(s, p, id));
+          const assetLoss = (myRi && myRi.connected.has(id) ? 3.5 : 0) + (ml && ml.linkedIds.has(id) ? 2.0 : 0) + (E.industryLootReady(s, id)?.ready ? 2.5 : 0) + (r.port === 1 ? 1.5 : 0) + (isHq ? 4.5 : 0);
           let v = 0.05;
           if (th.can) { const loss = 2 + specialPts(s, id) + (isCap ? 12 : 0) + cutValue(s, p, id) * 0.5 + assetLoss; v += th2.can ? loss * 0.1 : loss * 0.7; }
           else if (th.margin >= -1 && th.margin > -9) v += 0.25 + (isCap ? 0.4 : 0) + assetLoss * 0.15;
@@ -576,6 +576,69 @@
           }
         }
         if (bestRail && bestRailV >= 1.3) out.push({ a: bestRail, cost: 2, v: bestRailV });
+      }
+      // V4.0 战区指挥：在合适枢纽设立战区司令部 & 随战线变化动态切换战区态势
+      if (s.rules.theaters && E.playerTheaters && E.theaterCap && roundsLeft(s) > 3) {
+        const myTheaters = E.playerTheaters(s, p);
+        const thCap = E.theaterCap(s, p);
+        const hasOffense = myTheaters.some((t) => t.posture === 'offense');
+        if (myTheaters.length < thCap && pl.ap >= 1 && pl.gold >= 9 && (E.territory(s, p) >= 4 || myTheaters.length === 0)) {
+          const curAsgn = E.theaterAssignments(s, p);
+          let bestHq = null, bestHqV = 0, bestPosture = 'logistics';
+          for (const id of E.ownedIds(s, p)) {
+            if (!s.supplied[id] || E.check(s, p, { type: 'buildTheater', id })) continue;
+            const r = E.info(s, id);
+            const threat = enemyThreat(s, p, id);
+            let hv = (r.hub ? 1.0 : 0) + (r.provCap ? 0.8 : 0) + (pl.capital === id ? 0.6 : 0) + (E.railNeighbors(s, id).length > 0 ? 0.5 : 0);
+            if (myTheaters.length > 0 && !curAsgn.byCity[id]) hv += 1.3; // 优先覆盖当前战区盲区
+            const adjEnemy = s.g.nb[id].some((n) => s.owner[n] && s.owner[n] !== p && !E.isAllied(s, p, s.owner[n]));
+            const adjNeutral = s.g.nb[id].filter((n) => !s.owner[n]).length;
+            if (threat.can) hv -= 1.8; // 避免把司令部摆在立刻会被斩首的炮口
+            else if (adjEnemy) hv += 0.3;
+            let minD = 9;
+            for (const t of myTheaters) minD = Math.min(minD, E.distance(s.g, id, t.hq, 6));
+            if (myTheaters.length > 0) hv += Math.min(1.2, (minD - 1) * 0.45);
+            if (hv > bestHqV) {
+              bestHqV = hv; bestHq = id;
+              bestPosture = (!hasOffense && (adjEnemy || s.g.nb[id].some((n) => s.owner[n] === p && E.isFrontier(s, n)))) ? 'offense' : (adjNeutral >= 2 ? 'mobile' : 'logistics');
+            }
+          }
+          if (bestHq && bestHqV >= 1.1) {
+            out.push({ a: { type: 'buildTheater', id: bestHq, posture: bestPosture }, cost: 1, v: 1.5 + Math.min(1.2, bestHqV * 0.4) });
+          }
+        }
+        if (myTheaters.length && pl.gold >= 7) {
+          const asgn = E.theaterAssignments(s, p);
+          let bestOffenseId = null, bestOffenseScore = 0;
+          const statsMap = {};
+          for (const t of myTheaters) {
+            const mem = asgn.members[t.id] || [];
+            let enemyFront = 0, neutralFront = 0, underPressure = 0;
+            for (const cid of mem) {
+              if (!s.supplied[cid]) continue;
+              if (s.g.nb[cid].some((n) => s.owner[n] && s.owner[n] !== p && !E.isAllied(s, p, s.owner[n]) && !E.activePact(s, p, s.owner[n]))) {
+                enemyFront++;
+                if (enemyThreat(s, p, cid).can) underPressure++;
+              }
+              if (s.g.nb[cid].some((n) => !s.owner[n])) neutralFront++;
+            }
+            statsMap[t.id] = { enemyFront, neutralFront, underPressure, size: mem.length };
+            const offScore = enemyFront * 1.4 - underPressure * 0.5;
+            if (enemyFront > 0 && offScore > bestOffenseScore) { bestOffenseScore = offScore; bestOffenseId = t.id; }
+          }
+          for (const t of myTheaters) {
+            const sm = statsMap[t.id];
+            let want = t.posture;
+            if (sm.enemyFront === 0) want = sm.neutralFront >= 2 ? 'mobile' : 'logistics';
+            else if (t.id === bestOffenseId && !inAusterity) want = 'offense';
+            else if (sm.underPressure >= 2 || (s.rules.story && (s.epoch?.[p] ?? 100) < 68)) want = 'defense';
+            else want = sm.neutralFront >= 2 ? 'mobile' : 'defense';
+            if (want !== t.posture && !E.check(s, p, { type: 'setTheaterPosture', id: t.hq, posture: want })) {
+              const urgency = (t.posture === 'defense' && want === 'offense') || (t.posture === 'offense' && sm.enemyFront === 0) ? 2.1 : 1.35;
+              out.push({ a: { type: 'setTheaterPosture', id: t.hq, posture: want }, cost: 0.4, v: urgency });
+            }
+          }
+        }
       }
     }
     // 侦察：对紧邻前线、若已知则可进攻的真正敌方目标（不侦察盟友/宗藩/停战方）
@@ -674,8 +737,6 @@
           v -= crisis(s,o)*(plan.high ? 10 : 5);
           for (const id of s.g.ids) if (s.owner[id] === o && !s.supplied[id]) v -= plan.high ? 6 : 3;
         }
-        const task = E.eventObjective(s,o);
-        if (task && s.owner[task.id]===o) v += plan.high ? 160 : 80;
         const goal = s.campaign.goals[o];
         if (goal && goal.round >= s.round && goal.round-s.round <= 2) {
           for (const id of [goal.id,goal.second]) if (id && s.owner[id] === o) v += 12;
@@ -792,7 +853,6 @@
     let guard = 0;
     while (q.phase === 'playing' && q.current !== p && guard++ < 12 && Date.now() < deadline) {
       const o = q.current;
-      if (q.pendingEvent) { E.resolveStoryEvent(q,o,eventChoice(q,style.difficulty)); continue; }
       if (q.mustChoose === o) {
         const id = relocateCapital(q, o);
         if (!id || !E.chooseCapital(q, o, id).ok) break;
@@ -866,7 +926,6 @@
     let guard = 0;
     while (q.phase === 'playing' && guard++ < 36 && q.round - startRound <= 2 && Date.now() < deadline) {
       const cur = q.current;
-      if (q.pendingEvent) { E.resolveStoryEvent(q,cur,eventChoice(q,style.difficulty)); continue; }
       if (q.mustChoose === cur) {
         const id = relocateCapital(q, cur);
         if (!id || !E.chooseCapital(q, cur, id).ok) break;
@@ -1273,28 +1332,6 @@
     return best;
   }
 
-  function eventChoice(s,difficulty='low') {
-    const ev=s.pendingEvent, p=ev.for, pl=s.players[p];
-    const valid=ev.options.map((opt,i)=>i).filter(i=>!E.eventError(s,p,ev.options[i]));
-    if (valid.length<2) return valid[0];
-    const weak=s.epoch[p]<65;
-    if (difficulty==='low') return valid.find(i=>weak && ev.options[i].aiLowEpoch) ?? valid[0];
-    const high=difficulty==='high', spare=s.rules.goldCap-pl.gold;
-    const border=id=>s.g.nb[id]?.some(n=>s.owner[n]===p && s.supplied[n]);
-    const target=s.campaign.events.find(e=>e.when.after?.[0]===ev.id && e.when.own)?.when.own?.[1];
-    const pressure=pl.capital && s.g.nb[pl.capital].some(n=>s.owner[n] && s.owner[n]!==p && !E.isAllied(s,p,s.owner[n]));
-    switch(ev.id) {
-      case 'chu_baiqi': return weak || pl.gold<14 || (high && pressure && pl.prep===3) ? 1 : 0;
-      case 'guandu_xuyou': return pl.gold>=13 && (!high || border(target)) && (!weak || pressure) ? 0 : 1;
-      case 'feishui_murong': return s.epoch[p]>35 && (high ? border(target) && pl.gold>=8 : !weak) ? 0 : 1;
-      case 'song_duanping': return pl.gold>=14 && s.epoch.gold>25 && (high ? diploPower(s,'red')>diploPower(s,'gold')*1.3 : !weak) ? 1 : 0;
-      case 'ming_hongguang': return pressure || s.epoch[p]<25 || (high && !sharesBorder(s,p,'red')) ? 1 : 0;
-      case 'kmt_jinyuanquan': return spare>=12 && pl.gold<(high?10:16) && !weak ? 0 : 1;
-      case 'currency_crisis': return 0;
-      default: return valid[0];
-    }
-  }
-
-  return { eventChoice, pickCapital, relocateCapital, chooseAction, chooseLow, candidates, planTurn, mctsChoose, allianceTarget, acceptAlliance, blocCallTarget, diploTarget, acceptDiplo };
+  return { pickCapital, relocateCapital, chooseAction, chooseLow, candidates, planTurn, mctsChoose, allianceTarget, acceptAlliance, blocCallTarget, diploTarget, acceptDiplo };
 });
 

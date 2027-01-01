@@ -22,7 +22,6 @@ function advance(s, round) {
   while (s.round < round) {
     const p = s.current;
     if (s.mustChoose) assert.ok(E.chooseCapital(s, p, AI.relocateCapital(s, p)).ok);
-    if (s.pendingEvent) assert.ok(E.resolveStoryEvent(s,s.current,AI.eventChoice(s,"medium")).ok);
     assert.ok(E.endPhase(s, p).ok);
   }
 }

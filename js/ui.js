@@ -7,7 +7,7 @@
   const PN = E.PNAME;
 
   let G = null, graph = null, cfg = null, ctrl = { red: 'human', blue: 'human' };
-  let sel = null, aiTimer = null, showSpecial = false, showTargets = false, showBlocView = false, spectatorOver = false, showAllPlayers = false;
+  let sel = null, aiTimer = null, showSpecial = false, showTargets = false, showBlocView = false, showTheaterView = false, theaterPanelOpen = true, spectatorOver = false, showAllPlayers = false;
   const playerCardOpen = {};
   let logMineOnly = false;
   const AI_SPEED_KEY = 'china_pk_ai_speed';
@@ -16,8 +16,6 @@
   let aiSpeed = (() => { try { const v = localStorage.getItem(AI_SPEED_KEY); return AI_SPEEDS.includes(v) ? v : '1x'; } catch { return '1x'; } })();
   let aiPaused = false;
   let aiLastRenderAt = 0;
-  let storyBannerTimer = 0;
-  let seenStoryEventIdx = 0;
   let aiWorker = null, aiPending = null, aiRequestId = 0, aiWorkerBroken = false;
   const online = {
     ws: null, code: null, token: null, you: null, host: false,
@@ -271,7 +269,7 @@
 
   // ------------------------------------------------------------------ 渲染
   function render() {
-    renderMap(); renderTop(); renderPlayers(); renderAllianceBoard(); renderEpochBoard(); renderDiplomacy(); renderRegionPanel(); renderRadialMenu(); renderLog(); renderBanner(); syncAllianceModal(); syncSurrenderModal(); syncSurrenderButton(); syncStoryEventModal(); flushStoryEventBanners();
+    renderMap(); renderTop(); renderPlayers(); renderAllianceBoard(); renderEpochBoard(); renderDiplomacy(); renderTheaterPanel(); renderRegionPanel(); renderRadialMenu(); renderLog(); renderBanner(); syncAllianceModal(); syncSurrenderModal(); syncSurrenderButton();
     if (window.GameTutorial) window.GameTutorial.sync();
   }
   const RMAP = {}; for (const r of D.regions) RMAP[r.id] = r;
@@ -305,6 +303,39 @@
     }
     return p;
   }
+  const THEATER_NUM = ['壹', '贰', '叁', '肆', '伍'];
+  function factionCssColor(p) {
+    if (p === 'red' || p === 'blue' || p === 'green') return `var(--${p})`;
+    return `var(--p-${p}, #fde68a)`;
+  }
+  function renderTheaterOverlay() {
+    const layer = $('#theaterLayer');
+    if (!layer) return;
+    if (!showTheaterView || !G || !graph || !G.rules.theaters) { layer.innerHTML = ''; return; }
+    const v = viewer();
+    const sides = v && G.order.includes(v) ? [v] : G.order.slice();
+    let fills = '', borders = '';
+    for (const p of sides) {
+      const list = E.playerTheaters(G, p);
+      if (list.length) {
+        const asgn = E.theaterAssignments(G, p);
+        list.forEach((t, i) => {
+          const ids = (asgn.members[t.id] || []).filter((id) => graph.idSet.has(id) && RMAP[id]);
+          if (!ids.length) return;
+          const d = ids.map((id) => RMAP[id].d).join(' ');
+          fills += `<path class="th-zone th-${i % 5}" d="${d}"/>`;
+          borders += `<path class="th-border" d="${d}"/>`;
+        });
+      }
+      const paras = (G.theaterParalysis && G.theaterParalysis[p] || []).filter((r) => r && r.until >= G.round);
+      const paraIds = [];
+      for (const rec of paras) for (const cid of (rec.cities || [])) if (G.owner[cid] === p && RMAP[cid]) paraIds.push(cid);
+      if (paraIds.length) {
+        fills += `<path class="th-para-ov" d="${paraIds.map((id) => RMAP[id].d).join(' ')}"/>`;
+      }
+    }
+    layer.innerHTML = fills + borders;
+  }
   function renderMap() {
     const v = viewer();
     for (const id in els) {
@@ -336,6 +367,16 @@
       } else m.lv.dataset.big = '';
       const mk = [];
       if (capTxt) mk.push('<tspan class="mk-cap">★</tspan>');
+      if (G && G.rules.theaters && G.owner[id]) {
+        const ths = E.playerTheaters(G, G.owner[id]);
+        const tidx = ths.findIndex((t) => t.hq === id);
+        if (tidx >= 0) {
+          const hqTh = ths[tidx];
+          const num = THEATER_NUM[tidx] || String(tidx + 1);
+          const pi = E.THEATER_POSTURE[hqTh.posture]?.icon || '';
+          mk.push(`<tspan class="mk-hq">${num}${pi}</tspan>`);
+        }
+      }
       if (r.provCap) mk.push('<tspan class="mk-prov">◎</tspan>');
       if (r.hub) mk.push('<tspan class="mk-hub">○</tspan>');
       if ((!G || G.rules.ports) && r.port) mk.push(`<tspan class="mk-port${r.port}">⚓\uFE0E</tspan>`);
@@ -369,6 +410,7 @@
     renderZones();
     renderRail();
     renderHighlights();
+    renderTheaterOverlay();
     updateLabelVisibility();
   }
   function buildRailCurves(g) {
@@ -702,8 +744,6 @@
       const role = G.first === p ? '先手' : (G.order.length > 2 ? (G.last === p ? '末位' : `第${G.order.indexOf(p) + 1}位`) : '后手');
       const goal = G.campaign?.goals[p];
       const notes = [];
-      const task = E.eventObjective(G,p);
-      if (task) notes.push('历史任务 · 第'+task.round+'回合本方行动开始时控制'+RMAP[task.id].short);
       if (goal) {
         const target = RMAP[goal.id].short + (goal.second ? '、' + RMAP[goal.second].short : '') + (goal.count ? '并控制至少' + goal.count + '城' : '');
         notes.push('第' + goal.round + '回合末控制' + target + ' · ' + ((G.goalResults[p] || '世祚恢复8、整军+1，均受上限限制') + (G.goalResults[p] === '未达成' ? '' : ' · ' + E.rewardText(G,p))));
@@ -923,6 +963,74 @@
     b.textContent = t; b.classList.toggle('hidden', !t);
   }
 
+  function renderTheaterPanel() {
+    const box = $('#theaterPanel');
+    const btnTv = $('#btnTheaterView');
+    if (btnTv) btnTv.classList.toggle('hidden', !(G && G.rules.theaters));
+    if (!box) return;
+    if (!G || !G.rules.theaters || G.phase !== 'playing') {
+      box.classList.add('hidden'); box.innerHTML = ''; return;
+    }
+    const p = viewer() || G.current;
+    if (!p || !G.order.includes(p)) { box.classList.add('hidden'); return; }
+    const list = E.playerTheaters(G, p);
+    const cap = E.theaterCap(G, p);
+    const asgn = E.theaterAssignments(G, p);
+    const inc = E.theaterIncomeDelta(G, p);
+    const canAct = humanTurn() && G.current === p && !G.mustChoose && !G.surrender && !G.allianceOffer && !G.diploOffer;
+    const paras = (G.theaterParalysis && G.theaterParalysis[p] || []).filter((r) => r && r.until >= G.round && r.cities && r.cities.length);
+    const netTxt = inc.net > 0 ? `+${inc.net}金/回` : inc.net < 0 ? `${inc.net}金/回` : '收支平衡';
+    let h = `<div class="th-head" id="thToggleHead" title="点击折叠/展开战区指挥"><h4>🎖 战区指挥</h4><span class="th-cap">编制 ${list.length}/${cap} · ${netTxt} ${theaterPanelOpen ? '▴' : '▾'}</span></div>`;
+    if (theaterPanelOpen) {
+      if (!list.length) {
+        h += `<div class="hint">尚未设立战区。点选己方首都/省会/枢纽，通过圆盘 <b>「🎖 设战区」</b> 建立战区司令部（1 AP + 6 金）；领土扩至 15/35/60/90 城可陆续解锁至多 5 个战区。</div>`;
+      } else {
+        const holdMax = G.rules.theaterSupplyRounds ?? 3;
+        const cdMax = G.rules.theaterPostureCooldown ?? 2;
+        for (let i = 0; i < list.length; i++) {
+          const t = list[i];
+          const mems = asgn.members[t.id] || [];
+          const cut = t.supplyCutRound != null;
+          const leftSup = cut ? Math.max(0, holdMax - (G.round - t.supplyCutRound)) : holdMax;
+          const pInfo = E.THEATER_POSTURE[t.posture] || E.THEATER_POSTURE.logistics;
+          const cdLeft = t.postureRound != null ? Math.max(0, cdMax - (G.round - t.postureRound)) : 0;
+          h += `<div class="th-item${cut ? ' hq-cut' : ''}">
+            <div class="th-row"><button type="button" class="th-hq-btn" data-th-hq="${t.hq}">🎖 ${THEATER_NUM[i] || (i + 1)} · ${escapeHtml(t.name)}</button><span class="th-cap">${pInfo.icon} ${pInfo.name} · ${mems.length} 城</span></div>
+            <div class="th-sub">${escapeHtml(pInfo.desc)}</div>
+            ${cut ? `<div class="th-warn">⚠ 司令部已与首都断连 · 次级补给还可维持 ${leftSup} 回合</div>` : ''}
+            ${cdLeft > 0 ? `<div class="th-sub">态势切换冷却：剩 ${cdLeft} 回合</div>` : ''}
+            <div class="th-postures">${['offense', 'defense', 'logistics', 'mobile'].map((k) => {
+              const pk = E.THEATER_POSTURE[k];
+              const isOn = t.posture === k;
+              const err = canAct && !isOn ? E.check(G, p, { type: 'setTheaterPosture', id: t.hq, posture: k }) : null;
+              const dis = isOn || !canAct || !!err;
+              return `<button type="button" class="th-pbtn${isOn ? ' on' : ''}" data-th-set="${t.hq}" data-th-posture="${k}" ${dis ? 'disabled' : ''} title="${escapeHtml(err || (pk.name + '态势（0 AP · ' + (G.rules.theaterPostureCost ?? 3) + ' 金）：' + pk.desc))}">${pk.icon}${pk.name}</button>`;
+            }).join('')}</div>
+          </div>`;
+        }
+        const totalOwn = E.territory(G, p);
+        const covered = Object.keys(asgn.byCity).length;
+        const uncovered = Math.max(0, totalOwn - covered);
+        if (uncovered > 0) {
+          const rad = G.rules.theaterRadius ?? 6;
+          h += `<div class="th-sub" style="margin-top:4px">另有 ${uncovered} 城超出指挥半径（陆/海 ${Math.floor(rad / 2)} 格 · 完好铁路 ${rad} 格），归为战区外，无加成也无代价。</div>`;
+        }
+      }
+      for (const rec of paras) {
+        h += `<div class="th-para-box">⚡ 「${escapeHtml(rec.theaterName || (rec.hqName + '战区'))}」司令部被斩首，原辖区 ${rec.cities.length} 城指挥瘫痪（剩 ${Math.max(1, rec.until - G.round + 1)} 回合：战区加成失效、交通支援 −1）。</div>`;
+      }
+    }
+    box.innerHTML = h;
+    box.classList.toggle('collapsed', !theaterPanelOpen);
+    box.classList.remove('hidden');
+    const hd = $('#thToggleHead');
+    if (hd) hd.onclick = () => { theaterPanelOpen = !theaterPanelOpen; renderTheaterPanel(); };
+    box.querySelectorAll('[data-th-hq]').forEach((b) => { b.onclick = () => selectRegion(b.dataset.thHq); });
+    box.querySelectorAll('[data-th-set]').forEach((b) => {
+      b.onclick = () => humanAct('setTheaterPosture', b.dataset.thSet, null, null, b.dataset.thPosture);
+    });
+  }
+
   function chip(c, t) { return `<span class="chip ${c}">${t}</span>`; }
   function renderRegionPanel() {
     const box = $('#regionPanel'); const endRow = $('#endRow');
@@ -1045,6 +1153,21 @@
     if (G.rules.mobilize && G.mobilized && G.mobilized[id] && G.mobilized[id].round === G.round) {
       h += `<span>战备动员</span><span>${onlineLabel(G.mobilized[id].player)} 本回合 +1 防御</span>`;
     }
+    if (G.rules.theaters && o && (!viewer() || o === viewer())) {
+      const para = E.isCityParalyzed(G, o, id);
+      const th = E.theaterOfCity(G, o, id);
+      if (para) {
+        h += `<span>战区指挥</span><span style="color:#fca5a5">⚡ 指挥瘫痪（剩 ${Math.max(1, para.until - G.round + 1)} 回合，交通支援 −1）</span>`;
+      } else if (th) {
+        const pi = E.THEATER_POSTURE[th.posture];
+        const isHq = th.hq === id;
+        const cutTxt = isHq && th.supplyCutRound != null ? ` · 断连次级补给剩 ${Math.max(0, (G.rules.theaterSupplyRounds ?? 3) - (G.round - th.supplyCutRound))} 回合` : '';
+        h += `<span>所属战区</span><span>${isHq ? '🎖 司令部 · ' : ''}${escapeHtml(th.name)}（${pi.icon} ${pi.name}${cutTxt}）</span>`;
+      } else if (E.playerTheaters(G, o).length) {
+        const rad = G.rules.theaterRadius ?? 6;
+        h += `<span>所属战区</span><span style="color:var(--muted)">战区外（超出指挥半径：陆 ${Math.floor(rad / 2)} 格 / 铁路 ${rad} 格）</span>`;
+      }
+    }
     if (G.rules.industry) h += `<span>工业 I</span><span>${iEff}（基础 ${a.I} + 工业化 ${ind}）${iEff >= 3 ? '；军事/交通设施建设 -' + (iEff >= 5 ? 2 : 1) + ' 金' : ''}</span>`;
     if (G.rules.industry) h += `<span>工业化</span><span>${ind} / ${iCap}（不占普通建设容量，每级 2AP + ${(G.rules.industryBaseCost || 5) + ind}金）</span>`;
     if (G.rules.industryLoot && o) {
@@ -1130,7 +1253,8 @@
       const pv = E.preview(G, p, id, openInfo());
       const ls = E.industryLootReady(G, id);
       const lootHint = ls ? (ls.ready ? `｜攻占可缴获 +${G.rules.industryLootGold} 金（扣敌最多 ${G.rules.industryLootSteal} 金）` : `｜缴获冷却中（剩 ${ls.cooldownLeft} 回合）`) : '';
-      d = (G.rules.city ? `攻击 ${pv.atk}（基础 ${G.rules.cityAtkBase} + 交通支援 ${pv.atkSupport}${pv.atkRail ? '（含铁路 ' + pv.atkRail + '）' : ''}${pv.atkNaval ? '（含海运 ' + pv.atkNaval + '）' : ''}${pv.surround ? '+包围' + pv.surround : ''}${pv.siege ? '+围攻' + pv.siege : ''}${pv.campaignAtk ? '+战局' + pv.campaignAtk : ''}${pv.atkPrep ? '+整军' + pv.atkPrep : ''}） vs 防御 ${pv.def}（基础 ${G.rules.cityDefBase} + 天然 ${pv.terrain}${pv.barrier ? ' + 屏障 ' + pv.barrier : ''} + 工事 ${pv.level}${pv.steelDef ? ' + ⚙钢铁 ' + pv.steelDef : ''} + 支援 ${pv.defSupport}${pv.defRail ? '（含铁路 ' + pv.defRail + '）' : ''}${pv.defNaval ? '（含海运 ' + pv.defNaval + '）' : ''}${pv.rarePierce ? ' - 💎稀土破甲 ' + pv.rarePierce + '（' + (pv.rarePierceParts && pv.rarePierceParts.length ? pv.rarePierceParts.join('、') : (pv.rarePierceFrom === 'steel' ? '钢铁' : '地形')) + '）' : ''}${G.rules.cityDefBonusCap < 6 ? '，加成上限 +' + G.rules.cityDefBonusCap : ''}）${pv.autoReveal ? '（💎稀土透视）' : pv.exact ? '' : '（估算）'} → ${pv.win ? '预计成功' : '预计失败'}` : `攻击 ${pv.atk}（支援 ${pv.atkSupport}${pv.siege ? '+围攻' : ''}${pv.campaignAtk ? '+战局' + pv.campaignAtk : ''}${pv.atkPrep ? '+整军' + pv.atkPrep : ''}） vs 防御 ${pv.def}${pv.exact ? '' : '（估算，等级按已知情报）'} → ${pv.win ? '预计成功' : '预计失败'}`) + lootHint;
+      d = (G.rules.city ? `攻击 ${pv.atk}（基础 ${G.rules.cityAtkBase} + 交通支援 ${pv.atkSupport}${pv.atkRail ? '（含铁路 ' + pv.atkRail + '）' : ''}${pv.atkNaval ? '（含海运 ' + pv.atkNaval + '）' : ''}${pv.surround ? '+包围' + pv.surround : ''}${pv.siege ? '+围攻' + pv.siege : ''}${pv.campaignAtk ? '+战局' + pv.campaignAtk : ''}${pv.theaterAtk ? '+战区' + pv.theaterAtk : ''}${pv.atkPrep ? '+整军' + pv.atkPrep : ''}） vs 防御 ${pv.def}（基础 ${G.rules.cityDefBase} + 天然 ${pv.terrain}${pv.barrier ? ' + 屏障 ' + pv.barrier : ''} + 工事 ${pv.level}${pv.steelDef ? ' + ⚙钢铁 ' + pv.steelDef : ''} + 支援 ${pv.defSupport}${pv.defRail ? '（含铁路 ' + pv.defRail + '）' : ''}${pv.defNaval ? '（含海运 ' + pv.defNaval + '）' : ''}${pv.theaterDef ? (pv.theaterDef > 0 ? ' + 战区固守 ' + pv.theaterDef : ' - 战区薄防 ' + (-pv.theaterDef)) : ''}${pv.paralyzedDef ? '（指挥瘫痪）' : ''}${pv.rarePierce ? ' - 💎稀土破甲 ' + pv.rarePierce + '（' + (pv.rarePierceParts && pv.rarePierceParts.length ? pv.rarePierceParts.join('、') : (pv.rarePierceFrom === 'steel' ? '钢铁' : '地形')) + '）' : ''}${G.rules.cityDefBonusCap < 6 ? '，加成上限 +' + G.rules.cityDefBonusCap : ''}）${pv.autoReveal ? '（💎稀土透视）' : pv.exact ? '' : '（估算）'} → ${pv.win ? '预计成功' : '预计失败'}` : `攻击 ${pv.atk}（支援 ${pv.atkSupport}${pv.siege ? '+围攻' : ''}${pv.campaignAtk ? '+战局' + pv.campaignAtk : ''}${pv.atkPrep ? '+整军' + pv.atkPrep : ''}） vs 防御 ${pv.def}${pv.exact ? '' : '（估算，等级按已知情报）'} → ${pv.win ? '预计成功' : '预计失败'}`) + lootHint;
+      if (c.theaterAtkSave) d += '｜主攻战区军费 −1 金';
       if (E.resistanceAt(G, id) === p) d += '｜敌后游击队接应';
       else if (G.foreign && E.march(G,p,id) > 0) d += '｜借道 ' + E.march(G,p,id) + ' 座盟城' + (c.expedition ? ' · 远征 +4 金' : '');
       else if (!E.hasSuppliedNeighbor(G, id, p)) d += '｜借盟军前线出击';
@@ -1232,7 +1356,7 @@
         renderRadialMenu();
         if (a.type === 'peace') humanDiploRequest('peace',a.to,id);
         else if (a.type === 'blocCall') humanBlocCall(id,a.mode);
-        else humanAct(a.type,id,a.dir,a.to);
+        else humanAct(a.type,id,a.dir,a.to,a.posture);
       };
     });
   }
@@ -1279,6 +1403,26 @@
             };
           });
           items.push(choiceItem('buildRail', '🛤', '修铁路', `连接相邻己方城市（已建 ${built}/${cap} 段）`, choices));
+        }
+      }
+      if (o === p && G.rules.theaters) {
+        const curTh = E.theaterByHq(G, p, sel);
+        if (curTh) {
+          const choices = ['offense', 'defense', 'logistics', 'mobile'].map((pk) => ({
+            action: { type: 'setTheaterPosture', id: sel, posture: pk },
+            label: `${E.THEATER_POSTURE[pk].icon} 切换为「${E.THEATER_POSTURE[pk].name}」态势`,
+            detail: E.THEATER_POSTURE[pk].desc
+          }));
+          choices.push({ action: { type: 'disbandTheater', id: sel }, label: '✕ 撤销战区司令部', detail: '免费撤销以便异地重设（重设仍需 1 AP + 6 金）' });
+          items.push(choiceItem('theaterCmd', '🎖', '战区指挥', `${curTh.name}（当前：${E.THEATER_POSTURE[curTh.posture].icon}${E.THEATER_POSTURE[curTh.posture].name}）`, choices));
+        } else {
+          const errT = E.check(G, p, { type: 'buildTheater', id: sel });
+          const cT = E.costOf(G, p, { type: 'buildTheater', id: sel });
+          items.push({
+            type: 'buildTheater', icon: '🎖', short: '设战区', cost: actionCost(cT),
+            cls: errT ? 'bad' : 'choice', disabled: !!errT,
+            detail: errT || `在此城设立「${r.short}战区」司令部（默认后勤态势，自动吸附周边己方城，自带 3 回合次级补给源；编制 ${E.playerTheaters(G, p).length}/${E.theaterCap(G, p)}）`
+          });
         }
       }
       if (o === p && G.order.length >= 3) {
@@ -1352,10 +1496,10 @@
     const shown = items.length > 100 ? items.slice(-100) : items;
     for (const e of shown) {
       let cls = e.only ? 'pv' : /^第 \d+ 回合/.test(e.text) ? 'sys' : '';
-      if (/战时缴获|攻陷了.*首都|获胜|【历史事件】|【历史抉择】/.test(e.text)) cls = 'loot';
+      if (/战时缴获|攻陷了.*首都|获胜/.test(e.text)) cls = 'loot';
       else if (/进攻 .* 成功/.test(e.text)) cls = 'win';
       else if (/进攻 .* 失败|中断/.test(e.text)) cls = 'fail';
-      h += `<div class="${cls}"><span class="rd">R${e.round}</span>${formatEventTitle(onlineLogText(e.text))}</div>`;
+      h += `<div class="${cls}"><span class="rd">R${e.round}</span>${escapeHtml(onlineLogText(e.text))}</div>`;
     }
     if (!h && logMineOnly) h = '<div class="hint">暂无与我方相关的战报</div>';
     box.innerHTML = h; box.scrollTop = box.scrollHeight;
@@ -1403,11 +1547,11 @@
     if (r.autoEnd) { const e = E.endPhase(G, G.current); if (!e.ok) toast(e.msg, 'warn'); }
     saveLocalGame(); render(); tick();
   }
-  function humanAct(type, id, dir, to) {
+  function humanAct(type, id, dir, to, posture) {
     if (!humanTurn()) return;
-    if (online.active) return onlineSend({ type: 'action', action: { type, id, dir, to } });
+    if (online.active) return onlineSend({ type: 'action', action: { type, id, dir, to, posture } });
     const p = G.current;
-    const r = E.perform(G, p, { type, id, dir, to });
+    const r = E.perform(G, p, { type, id, dir, to, posture });
     if (!r.ok) return toast(r.msg, 'warn');
     reportResult(p, r);
     saveLocalGame();
@@ -1981,61 +2125,11 @@
   }
 
   // ------------------------------------------------------------------ AI 流程
-  function formatEventTitle(str) {
-    return escapeHtml(str).replace(/~~([^~]+)~~/g, '<del>$1</del>');
-  }
-  function flushStoryEventBanners() {
-    if (!G || !Array.isArray(G.events)) return;
-    const history = G.storyHistory || [];
-    if (seenStoryEventIdx > history.length) seenStoryEventIdx = 0;
-    let latest = null;
-    for (let i = seenStoryEventIdx; i < history.length; i++) {
-      latest = history[i];
-    }
-    seenStoryEventIdx = history.length;
-    if (!latest || aiSpeed === 'max') return;
-    const el = $('#storyEventBanner');
-    if (!el) return;
-    el.innerHTML = `<b>📜 ${formatEventTitle(latest.title)}</b><small>${escapeHtml(latest.text)}${latest.summary ? ' · ' + escapeHtml(latest.summary) : ''}</small>`;
-    el.classList.remove('hidden');
-    clearTimeout(storyBannerTimer);
-    storyBannerTimer = setTimeout(() => el.classList.add('hidden'), 3800);
-  }
-  function syncStoryEventModal() {
-    const modal = $('#storyEventModal');
-    if (!modal) return;
-    const ev = G && G.pendingEvent;
-    if (!ev || G.phase !== 'playing' || ctrl[ev.for] !== 'human' || (online.active && online.you !== ev.for)) {
-      modal.classList.add('hidden');
-      return;
-    }
-    $('#storyEventTitle').innerHTML = formatEventTitle(ev.title);
-    $('#storyEventText').textContent = ev.text;
-    const box = $('#storyEventOpts');
-    box.innerHTML = ev.options.map((o,i)=>{
-      const err=E.eventError(G,ev.for,o);
-      return '<button type="button" class="event-opt" data-evopt="'+i+'" '+(err?'disabled':'')+'><b>'+escapeHtml(o.label)+'</b><small>'+escapeHtml(E.eventSummary(G,o))+'</small>'+(err?'<small>不可选 · '+err+'</small>':'')+'</button>';
-    }).join('');
-    box.querySelectorAll('[data-evopt]').forEach((btn) => {
-      btn.onclick = () => {
-        const idx = +btn.dataset.evopt;
-        if (online.active) return onlineSend({type:'story_event',id:ev.id,idx});
-        const r = E.resolveStoryEvent(G, ev.for, idx);
-        if (!r.ok) return;
-        modal.classList.add('hidden');
-        saveLocalGame();
-        render();
-        tick();
-      };
-    });
-    modal.classList.remove('hidden');
-  }
   function tick() {
     clearTimeout(aiTimer);
     if (!G || online.active || aiPaused) return;
     if (G.phase !== 'pick' && G.phase !== 'playing') return;
     if (G.surrender || G.allianceOffer || G.diploOffer) return;
-    if (G.pendingEvent && ctrl[G.pendingEvent.for] !== 'ai') return;
     const p = G.current;
     if (ctrl[p] !== 'ai') return;
     aiTimer = setTimeout(aiStep, aiDelay(G.phase === 'pick' ? 'pick' : 'step'));
@@ -2057,11 +2151,6 @@
     }
     if (G.phase !== 'playing') return;
     if (G.mustChoose === p) { const id = AIx.relocateCapital(G, p); E.chooseCapital(G, p, id); aiRenderOrThrottle(); return tick(); }
-    if (G.pendingEvent && G.pendingEvent.for === p) {
-      E.resolveStoryEvent(G,p,AIx.eventChoice(G,cfg.aiDifficulty));
-      aiRenderOrThrottle();
-      return tick();
-    }
     if (!G.allianceOffer && !G.diploOffer && !G.surrender && AIx.diploTarget) {
       const d = AIx.diploTarget(G, p, cfg.aiDifficulty);
       if (d) {
@@ -2472,12 +2561,12 @@
   function fillPresets() {
     const sel = $('#optPreset'); sel.innerHTML = '';
     const leg = $('#optPresetLegacy'); if (leg) leg.innerHTML = '';
-    const mainKeys = ['v31', 'v10'].filter((k) => E.PRESETS[k]);
+    const mainKeys = ['v40', 'v31', 'v10'].filter((k) => E.PRESETS[k]);
     const legacyKeys = ['v30', 'v29m', 'v28', 'v21', 'v20', 'v12', 'v11'].filter((k) => E.PRESETS[k]);
     for (const k of mainKeys) {
       const o = document.createElement('option');
       o.value = k;
-      o.textContent = k === 'v31' ? 'V3.1 完整规则（默认）' : 'V1.0 经典精简';
+      o.textContent = k === 'v40' ? 'V4.0 战区指挥（默认）' : k === 'v31' ? 'V3.1 资源产销（无战区）' : 'V1.0 经典精简';
       sel.appendChild(o);
     }
     if (leg) {
@@ -2491,8 +2580,8 @@
       }
       leg.value = '';
     }
-    sel.value = mainKeys.includes('v31') ? 'v31' : mainKeys[0];
-    const upd = () => { const k = activePresetKey(); $('#presetDesc').textContent = (E.PRESETS[k] || E.PRESETS.v31).desc; };
+    sel.value = mainKeys.includes('v40') ? 'v40' : mainKeys[0];
+    const upd = () => { const k = activePresetKey(); $('#presetDesc').textContent = (E.PRESETS[k] || E.PRESETS.v40 || E.PRESETS.v31).desc; };
     sel.onchange = () => { if (leg) leg.value = ''; upd(); };
     if (leg) leg.onchange = upd;
     upd();
@@ -2609,7 +2698,6 @@
     cancelAiPending();
     aiPaused = false;
     aiLastRenderAt = 0;
-    seenStoryEventIdx = 0;
     cfg = { mode: $('#optMode').value, matchType: $('#optMatchType').value, preset: activePresetKey(), rounds: +$('#optRounds').value, first: $('#optFirst').value, sea: $('#optSea').checked, sar: $('#optSar').checked, aiDifficulty: $('#optAiDifficulty').value };
     if (isStoryMatch(cfg.matchType)) {
       const sc = storyData($('#optStoryScenario').value);
@@ -3029,7 +3117,6 @@
         cancelAiPending();
         aiPaused = false;
         aiLastRenderAt = 0;
-        seenStoryEventIdx = 0;
         const built = builder(kind, D, E, storyData);
         graph = built.graph;
         G = built.G;
@@ -3062,7 +3149,8 @@
     selectRegion('460300');
   };
   $('#btnSpecial').onclick = () => { showSpecial = !showSpecial; $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; renderZones(); updateLabelVisibility(); };
-  $('#btnBlocView').onclick = () => { showBlocView = !showBlocView; $('#btnBlocView').style.opacity = showBlocView ? 1 : .5; renderMap(); };
+  $('#btnBlocView').onclick = () => { showBlocView = !showBlocView; if (showBlocView) showTheaterView = false; $('#btnBlocView').style.opacity = showBlocView ? 1 : .5; if ($('#btnTheaterView')) $('#btnTheaterView').style.opacity = showTheaterView ? 1 : .5; renderMap(); };
+  if ($('#btnTheaterView')) $('#btnTheaterView').onclick = () => { showTheaterView = !showTheaterView; if (showTheaterView) showBlocView = false; $('#btnTheaterView').style.opacity = showTheaterView ? 1 : .5; $('#btnBlocView').style.opacity = showBlocView ? 1 : .5; renderMap(); };
   // 移动端小屏面板与左上角浮层折叠控制
   const btnMobPanel = $('#btnMobilePanel');
   if (btnMobPanel) {
@@ -3162,6 +3250,17 @@
         <br>⚙<b>钢铁</b>：有工事/要塞城防守 +1，工事/要塞/抢修 −1～−2 金；
         <br>🌾<b>粮仓</b>：扩张涨价放缓（/14～16），断补给首回合免孤立惩罚；
         <br>💎<b>稀土</b>：1 座 1 跳破雾 + 破甲 1 点（钢铁/地形），2 座破甲 2 点（扩至屏障/工事），3 座+扩为 2 跳破雾（标准模式另 +1 战略分）。</li>
+    </ul>
+
+    <h3>4.5 战区指挥系统（V4.0 新增）</h3>
+    <ul>
+      <li><b>战区编制与指挥半径</b>：随领土规模陆续解锁 <b>1～5 个战区</b>（1 / 15 / 35 / 60 / 90 城）。可在己方补给正常的首都/省会/枢纽/核心城花 <b>1 AP + 6 金</b> 设立「战区司令部」（间隔 ≥2 跳）。每个司令部拥有<b>有限指挥半径（权重上限 6）</b>：普通陆路/海运每步计 2（最多覆盖 <b>3 格</b>），完好己方铁路每步计 1（沿铁路可投射 <b>6 格</b>）；超出半径或断连飞地归为「战区外」（无加成也无代价），修建或破袭铁路会实时改变战区覆盖范围。顶栏「战区视图」可一键查看各战区边界与盲区。</li>
+      <li><b>次级补给源 &amp; 斩首指挥瘫痪</b>：战区司令部与首都断连后，可作为临时次级补给源为本战区相连城市额外维持 <b>3 回合</b> 补给；但一旦敌军攻陷司令部，原辖区立刻陷入 <b>2 回合「指挥瘫痪」</b>（战区加成失效、交通支援 −1）。</li>
+      <li><b>四种战区态势</b>（切换 <b>0 AP + 3 金</b>，单战区冷却 2 回合；可在右侧「战区指挥」卡一键切换）：
+        <br>· <b>⚔ 主攻（全军限 1 个）</b>：辖区出击攻 +1、军费 −1 金；代价：辖区防御 −1、维护 2 金/回合；
+        <br>· <b>🛡 固守</b>：辖区补给城防御 +1、额外抵消 1 点围攻；代价：辖区禁止发起主动进攻；
+        <br>· <b>🚆 后勤</b>：辖区建设/工业化/修铁路 −1 金，≥3 补给城每回合盈余 +2 金；代价：辖区防御 −1；
+        <br>· <b>⚡ 机动</b>：邻接中立城扩张 −1 金、辖区抢修铁路 0 AP、进攻孤立敌城 +1 攻；代价：维护 1 金/回合。</li>
     </ul>
 
     <h3>5. 外交系统（三人及以上）</h3>
@@ -3282,7 +3381,7 @@
       if (aiPaused) { clearTimeout(aiTimer); cancelAiPending(); syncAiControls(); render(); }
       else { syncAiControls(); tick(); }
     };
-    $('#optMatchType').onchange = () => { syncSetupStory(); updateModeHint(); }; $('#optStoryScenario').onchange = () => { syncSetupStory(); updateModeHint(); }; $('#optStoryScore').onchange = updateMatchHint; $('#optAiDifficulty').onchange = updateDifficultyHint; updateModeHint(); setupSideSplitter(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; $('#btnTargets').style.opacity = showTargets ? 1 : .5; $('#btnBlocView').style.opacity = showBlocView ? 1 : .5; refreshResumeButton(); render();
+    $('#optMatchType').onchange = () => { syncSetupStory(); updateModeHint(); }; $('#optStoryScenario').onchange = () => { syncSetupStory(); updateModeHint(); }; $('#optStoryScore').onchange = updateMatchHint; $('#optAiDifficulty').onchange = updateDifficultyHint; updateModeHint(); setupSideSplitter(); $('#btnSpecial').style.opacity = showSpecial ? 1 : .5; $('#btnTargets').style.opacity = showTargets ? 1 : .5; $('#btnBlocView').style.opacity = showBlocView ? 1 : .5; if ($('#btnTheaterView')) $('#btnTheaterView').style.opacity = showTheaterView ? 1 : .5; refreshResumeButton(); render();
   } catch (err) {
     console.error('初始化地图失败', err);
   }

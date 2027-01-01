@@ -107,12 +107,7 @@
       name: '-280',
       title: '-280',
       description: '公元前 280 年战国七雄：魏（红）都开封，韩（蓝）都郑州，赵（绿）都邯郸，秦（黄）都咸阳，楚（棕）都荆州，齐（紫）都淄博，燕（青）都北京。魏、韩、赵按红蓝绿默认先手顺序行动。按前 280 年势力范围折算现代地级市，并入必要连接城使七国开局连通；未列入七国的地区保持中立。魏国河东与河内之间由运城—焦作历史通道补给。',
-      campaign: {"era":"early","ties":[["red","blue",22],["red","green",18],["gold","brown",-45],["gold","green",-40],["gold","red",-35],["gold","blue",-35],["cyan","purple",-75]],"offensive":{"gold":4},"goals":{"gold":["咸阳",8,"荆州"]},"events":[
-        {"id":"chu_baiqi","for":"brown","title":"白起好像正在门口敲门啊…","text":"武安君的兵锋已经抵近汉水，朝堂上屈氏和景氏还在争论今年祭祀的编钟该用青铜还是鎏金。前线斥候刚刚跑死了第三匹马，问大王是打算在郢都亲自体验一把“人屠”服务，还是先往东边搬个家。","when":{"or":[{"own":["gold","襄阳"]},{"round":5}]},"options":[
-          {"label":"坚定守住就有办法","summary":"荆州强化并永久防御 +1，楚国整军 +2，国库 −10 金","effects":{"fort":["荆州"],"prep":[["brown",2]],"gold":[["brown",-10]]}},
-          {"label":"转进只是一时撤退…","summary":"若仍控周口则迁都周口，国库 +12 金，世祚 +4","aiLowEpoch":true,"effects":{"capital":["brown","周口"],"gold":[["brown",12]],"epoch":[["brown",4]]}}
-        ]}
-      ]},
+      campaign: {"era":"early","ties":[["red","blue",22],["red","green",18],["gold","brown",-45],["gold","green",-40],["gold","red",-35],["gold","blue",-35],["cyan","purple",-75]],"offensive":{"gold":4},"goals":{"gold":["咸阳",8,"荆州"]}},
       factions: [
         {
           color: 'gold', name: '秦', capital: '咸阳',
@@ -280,12 +275,7 @@
       "name": "383",
       "title": "383",
       "description": "383 年（东晋太元八年、前秦建元十九年，淝水之战当年）：前秦（红）都长安（西安），东晋（绿）都建康（南京），吐谷浑（棕）王庭随部迁徙，开局自选驻地，龟兹（青）都以延城（阿克苏），于阗（蓝）都以西城（和田）；高句丽（紫）都国内城（今集安，地图属通化）。前秦包含高昌郡；前秦、东晋、西域诸国按现代中国境内地区折算；漠北、西域其余、西藏、黑龙江、台湾及三沙未列地区保持中立。",
-      "campaign": {"era":"early","ties":[["red","green",-80]],"offensive":{"red":5},"goals":{"red":["西安",10,"南京"],"green":["南京",8]},"events":[
-        {"id":"feishui_murong","for":"red","title":"投鞭于江，足断其流?!","text":"八十万大军在淮河边啃了几个月干粮，江南的谢安还在下棋。更微妙的是，你帐下的慕容垂和姚苌最近老在军营角落里凑在一起笑——问他们笑什么，他们说只是觉得“长安的风景挺适合养老”。","when":{"round":5,"notOwn":["red","南京"]},"options":[
-          {"label":"硬渡！混一六合！","summary":"前秦攻势延长 3 回合、整军 +1；但世祚 −8、陷入 4 回合财政节流","effects":{"offensive":[["red",3]],"prep":[["red",1]],"epoch":[["red",-8]],"austerity":[["red",4]]}},
-          {"label":"不要太急于求成了…","summary":"放弃剩余攻势；国库 +12 金，与东晋好感 +15","aiLowEpoch":true,"effects":{"clearOffensive":["red"],"gold":[["red",12]],"ties":[["red","green",15]]}}
-        ]}
-      ]},
+      "campaign": {"era":"early","ties":[["red","green",-80]],"offensive":{"red":5},"goals":{"red":["西安",10,"南京"],"green":["南京",8]}},
       "factions": [
         {
           "color": "red",
@@ -3037,12 +3027,7 @@
       name: '1208',
       title: '1208',
       description: '1208 年（金泰和八年、南宋嘉定元年、西夏应天三年、蒙古成吉思汗三年）：南宋（蓝）都临安（杭州），金（黄）都中都（北京），大理（绿）都大理，西夏（紫）都兴庆（银川），吐蕃诸部（棕）合为一方，开局自选都城；蒙古（红）、西辽（青）按第一、二位先手，均无固定首都，开局在己方领土中选择首都。台湾除金门、连江归南宋外均不参与，保持中立；三沙保持中立。',
-      campaign: {"era":"late","ties":[["red","gold",-88],["red","purple",-65],["blue","gold",-50],["blue","red",18]],"offensive":{"red":8},"austerity":{"blue":5},"goals":{"red":["锡林郭勒盟",12,"北京"]},"events":[
-        {"id":"song_duanping","for":"blue","title":"和豺狼合伙，还是给宿敌递盾牌呢…","text":"北边那群曾经把徽钦二宗请去坐井观天的女真人，现在被蒙古铁骑打得连中都都快保不住了。临安城里的清流们拍案叫绝，坚称“联蒙灭金”是千载难逢的史诗剧本——至于灭金后谁来当蒙古的下一道主菜，他们表示“下届宰相会解决的”。","when":{"alive":"gold","or":[{"notOwn":["gold","北京"]},{"epochBelow":["gold",75]},{"round":6}]},"options":[
-          {"label":"与野蛮人联手也不错…","summary":"宋-蒙好感 +45、宋-金 −40；南宋整军 +2、解除节流","effects":{"ties":[["blue","red",45],["blue","gold",-40]],"prep":[["blue",2]],"clearAusterity":["blue"]}},
-          {"label":"还是捏着鼻子帮一下吧","summary":"宋-金好感 +55、宋-蒙 −50；南宋 −8 金，金国 +12 金且世祚 +5","aiLowEpoch":true,"effects":{"ties":[["blue","gold",55],["blue","red",-50]],"gold":[["blue",-8],["gold",12]],"epoch":[["gold",5]]}}
-        ]}
-      ]},
+      campaign: {"era":"late","ties":[["red","gold",-88],["red","purple",-65],["blue","gold",-50],["blue","red",18]],"offensive":{"red":8},"austerity":{"blue":5},"goals":{"red":["锡林郭勒盟",12,"北京"]}},
       factions: [
         {
           color: 'blue', name: '南宋', capital: '杭州',
@@ -6316,20 +6301,7 @@
             "汉中",
             6
           ]
-        },
-        "events": [
-          {
-            "id": "guandu_xuyou",
-            "for": "blue",
-            "title": "许攸星夜来投…",
-            "text": "袁公帐下那位自称“天下第一谋士”的老熟人光着脚跑过来了——因为他在河北贪污被查，顺手把乌巢粮仓的地图塞进了袖子里。郭嘉建议立刻烧粮，顺便友好提醒：万一这是个钓鱼执法，咱们明天就得回谯县种地。",
-            "when": { "round": 3, "own": ["blue", "许昌"] },
-            "options": [
-              { "label": "奇袭乌巢…", "summary": "国库 −10 金；曹操获 3 回合攻势 +1 与整军 +2，袁绍陷入 3 回合财政节流", "effects": { "gold": [["blue", -10]], "offensive": [["blue", 3]], "prep": [["blue", 2]], "austerity": [["gold", 3]] } },
-              { "label": "我们选择稳妥的方法", "summary": "许昌强化并永久防御 +1，国库 +10 金", "aiLowEpoch": true, "effects": { "fort": ["许昌"], "gold": [["blue", 10]] } }
-            ]
-          }
-        ]
+        }
       }
     },
     {
@@ -8195,20 +8167,7 @@
             6,
             "澎湖"
           ]
-        },
-        "events": [
-          {
-            "id": "ming_hongguang",
-            "for": "blue",
-            "title": "先打李自成还是先打多尔衮…",
-            "text": "南京的戏台子刚搭好，马士英和东林党就已经在朝堂上互相问候完十八代祖宗了。八旗铁骑正在黄河边磨马蹄，而西北那位刚把崇祯逼上煤山的闯王派人递了张纸条：“要不咱俩先凑合一下？”——史可法看着纸条陷入了长达半小时的沉默。",
-            "when": { "alive": "red", "or": [{ "epochBelow": ["red", 75] }, { "round": 4 }] },
-            "options": [
-              { "label": "这些泥腿子反贼也有用处…", "summary": "南明-大顺好感 +60、南明-清 −40；朝堂震动世祚 −5，南明整军 +1", "effects": { "ties": [["blue", "red", 60], ["blue", "gold", -40]], "epoch": [["blue", -5]], "prep": [["blue", 1]] } },
-              { "label": "莫要失了朕大明天子威严！", "summary": "南京强化并永久防御 +1，国库 +10 金", "aiLowEpoch": true, "effects": { "fort": ["南京"], "gold": [["blue", 10]] } }
-            ]
-          }
-        ]
+        }
       }
     },
     {
@@ -8786,19 +8745,6 @@
         "austerity": {
           "blue": 5
         },
-        "events": [
-          {
-            "id": "kmt_jinyuanquan",
-            "for": "blue",
-            "title": "金圆券发行满月…~~伟大的经济创举!~~",
-            "text": "央行宣布用金圆券收兑民间所有黄金白银，并庄严承诺物价绝对稳定。一个月后，用一麻袋纸币刚好能买到两斤青菜，前线军需官发来加急电报询问：“请问能否把金圆券直接空投给解放军，从经济上彻底摧毁他们？”",
-            "when": { "round": 4, "own": ["blue", "南京"] },
-            "options": [
-              { "label": "钱！钱！钱！", "summary": "国府立刻 +16 金，但世祚 −6、财政节流延长 3 回合", "effects": { "gold": [["blue", 16]], "epoch": [["blue", -6]], "austerity": [["blue", 3]] } },
-              { "label": "收手吧凯申…", "summary": "解除当前财政节流，整军 +1，国库 −6 金", "aiLowEpoch": true, "effects": { "clearAusterity": ["blue"], "prep": [["blue", 1]], "gold": [["blue", -6]] } }
-            ]
-          }
-        ],
         "goals": {
           "brown": [
             "沈阳",
@@ -9391,54 +9337,6 @@
   };
   for (const scenario of scenarios) for (const bloc of scenario.blocs || []) {
     Object.assign(bloc, outcomes[scenario.id]?.[bloc.leader]);
-  }
-  // 历史抉择与后续事件。after 按实际选择回合计算。
-  for (const sc of scenarios) {
-    const list = sc.campaign?.events;
-    if (!list?.length) continue;
-    const [ev] = list, [a,b] = ev.options, p = ev.for;
-    const follow = (id,title,delay,when,effects,text,choice=0) =>
-      list.push({id,title,for:p,when:{after:[ev.id,choice,delay],...when},effects,text});
-    if (ev.id === 'chu_baiqi') {
-      ev.when = {alive:'gold', own:['brown','荆州'], border:['gold','brown'], or:[ev.when.or[0],{round:5,minimum:['gold',5]}]};
-      b.effects.requireCity = '周口';
-      b.summary = '迁都周口，国库 +12 金，世祚 +4';
-    }
-    if (ev.id === 'guandu_xuyou') {
-      ev.when.alive='gold';
-      ev.when.ownTarget=['gold','新乡'];
-      a.summary='花 10 金，攻势 2 回合、整军 +2。两回合内夺取并守住新乡，成功则袁绍世祚 −12、节流 3 回合，失败则曹操世祚 −6、整军 −2。';
-      a.effects.offensive=[['blue',2]];
-      delete a.effects.austerity;
-      follow('raid_win','乌巢火起',2,{own:['blue','新乡']},{epoch:[['gold',-12]],austerity:[['gold',3]]},'曹军控制粮道，袁军世祚 −12，财政紧缩 3 回合。');
-      follow('raid_loss','夜袭无功',2,{notOwn:['blue','新乡']},{epoch:[['blue',-6]],prep:[['blue',-2]]},'曹军未能控制新乡，世祚 −6，整军 −2。');
-    }
-    if (ev.id === 'feishui_murong') {
-      ev.when.alive='green';
-      a.summary+='。含本回合共 4 回合，期满控制南京则世祚 +12，否则关中、河北生乱，世祚 −12、整军 −2、节流 3 回合。';
-      follow('qin_win','建康易帜',4,{own:['red','南京']},{epoch:[['red',12]]},'南征告捷，前秦世祚 +12。');
-      follow('qin_loss','关中河北离心',4,{notOwn:['red','南京']},{epoch:[['red',-12]],prep:[['red',-2]],austerity:[['red',3]]},'诸军离心，前秦世祚 −12、整军 −2，财政紧缩 3 回合。');
-    }
-    if (ev.id === 'song_duanping') {
-      ev.when.alsoAlive='red';
-      a.effects.truce=['blue','red',3]; b.effects.truce=['blue','gold',3];
-      a.summary+='，与蒙古停战 3 回合。金亡后蒙古关系 −65';
-      b.summary+='，与金停战 3 回合。金撑过 3 回合则南宋世祚 +5';
-      follow('song_border','唇亡齿寒',1,{dead:'gold',alive:'red'},{ties:[['blue','red',-65]]},'金国覆灭，宋蒙直面彼此，双方关系 −65。');
-      follow('song_buffer','北方屏障尚存',3,{alive:'gold'},{epoch:[['blue',5]]},'援金争得喘息，南宋世祚 +5。',1);
-    }
-    if (ev.id === 'ming_hongguang') {
-      ev.when.alsoAlive='gold';
-      a.effects.truce=['blue','red',3]; a.summary+='，与大顺停战 3 回合';
-    }
-    if (ev.id === 'kmt_jinyuanquan') {
-      a.summary+='。两回合后须筹 12 金回收纸币，否则世祚再降 8、盟友关系恶化';
-      list.push({id:'currency_crisis',for:p,title:'军饷还能买几斗米？',text:'各地纷纷要求折实发饷。财政部提出回收纸币，前线还在等钱。',
-        when:{after:[ev.id,0,2]}, options:[
-          {label:'回收纸币',summary:'花费 12 金，结束节流，世祚 +3',effects:{gold:[[p,-12]],clearAusterity:[p],epoch:[[p,3]]}},
-          {label:'继续增发',summary:'国库 +8 金，世祚 −8，节流延长 3 回合，与各盟友关系 −25',effects:{gold:[[p,8]],epoch:[[p,-8]],austerity:[[p,3]],allies:-25}}
-        ]});
-    }
   }
   scenarios.sort((a, b) => { const ka = String(a.id).split('/').map(Number); const kb = String(b.id).split('/').map(Number); return ka[0] - kb[0] || (ka[1] || 0) - (kb[1] || 0); });
   root.STORY_DATA = { scenarios };
