@@ -76,41 +76,81 @@
   }
 
   // ------------------------------------------------------------------ 视图（缩放 / 平移）
-  let labelK = null, labelRaf = 0;
-  function applyView() {
+  let labelK = null, labelRaf = 0, lastLabelTier = null, lastLvShow = null, lastFontK = null, fontTimer = 0;
+  let viewRaf = 0, interactTimer = 0;
+  const mapWrapEl = $('#mapWrap');
+  function markInteracting() {
+    if (mapWrapEl) mapWrapEl.classList.add('interacting');
+    if (interactTimer) clearTimeout(interactTimer);
+    interactTimer = setTimeout(() => {
+      interactTimer = 0;
+      if (!drag && !pinch && mapWrapEl) mapWrapEl.classList.remove('interacting');
+    }, 140);
+  }
+  function commitView() {
+    viewRaf = 0;
     vp.setAttribute('transform', `translate(${view.x} ${view.y}) scale(${view.k})`);
     positionRadialMenu();
     if (window.GameTutorial) window.GameTutorial.schedulePosition();
     if (labelK === view.k) return;
-    if (labelRaf) return;
-    labelRaf = requestAnimationFrame(() => {
-      labelRaf = 0;
-      if (labelK === view.k) return;
-      updateLabelVisibility();
-    });
+    if (!labelRaf) {
+      labelRaf = requestAnimationFrame(() => {
+        labelRaf = 0;
+        if (labelK !== view.k) updateLabelVisibility(false);
+      });
+    }
   }
-  function updateLabelVisibility() {
+  function applyView(immediate) {
+    if (immediate) {
+      if (viewRaf) { cancelAnimationFrame(viewRaf); viewRaf = 0; }
+      commitView();
+      return;
+    }
+    if (!viewRaf) viewRaf = requestAnimationFrame(commitView);
+  }
+  function updateLabelVisibility(forceFont) {
     labelK = view.k;
-    const k = view.k; const maxTier = k < 1.5 ? 1 : k < 2.4 ? 2 : k < 4 ? 3 : 4;
-    const fsz = (8.5 / k).toFixed(2), fsm = (7.5 / k).toFixed(2);
+    const k = view.k;
+    const maxTier = k < 1.5 ? 1 : k < 2.4 ? 2 : k < 4 ? 3 : 4;
+    const lvShow = k >= 1.25;
+    const tierChanged = maxTier !== lastLabelTier;
+    const lvChanged = lvShow !== lastLvShow;
+    const fontChanged = forceFont || lastFontK === null || Math.abs(k - lastFontK) / lastFontK >= 0.1;
+    if (!tierChanged && !lvChanged && !fontChanged) {
+      if (!fontTimer) fontTimer = setTimeout(() => { fontTimer = 0; updateLabelVisibility(true); }, 110);
+      return;
+    }
+    if (fontChanged && fontTimer) { clearTimeout(fontTimer); fontTimer = 0; }
+    const fsz = fontChanged ? (8.5 / k).toFixed(2) + 'px' : null;
+    const csz = fontChanged ? (11 / k).toFixed(2) + 'px' : null;
+    const lsz = fontChanged ? (7 / k < 1.6 ? 1.6 : 7 / k).toFixed(2) + 'px' : null;
     for (const id in marks) {
       const m = marks[id];
-      const on = (+m.nm.dataset.tier <= maxTier || m.nm.dataset.cap === '1') && (!G || true);
-      m.nm.classList.toggle('show', on);
-      m.nm.style.fontSize = fsz + 'px'; m.nm.style.display = on ? 'block' : 'none';
-      m.cap.style.fontSize = (11 / k).toFixed(2) + 'px';
-      m.lv.style.fontSize = (7 / k < 1.6 ? 1.6 : 7 / k).toFixed(2) + 'px';
-      m.lv.style.display = k >= 1.25 || m.lv.dataset.big ? 'block' : 'none';
+      if (tierChanged) {
+        const on = (+m.nm.dataset.tier <= maxTier || m.nm.dataset.cap === '1');
+        m.nm.classList.toggle('show', on);
+        m.nm.style.display = on ? 'block' : 'none';
+      }
+      if (lvChanged) m.lv.style.display = lvShow || m.lv.dataset.big ? 'block' : 'none';
+      if (fontChanged) {
+        m.nm.style.fontSize = fsz;
+        m.cap.style.fontSize = csz;
+        m.lv.style.fontSize = lsz;
+      }
     }
+    if (tierChanged) lastLabelTier = maxTier;
+    if (lvChanged) lastLvShow = lvShow;
+    if (fontChanged) lastFontK = k;
     const sm = els['460300'];
     if (sm) sm.style.display = k > 1.05 ? '' : 'none';
   }
   function toSvg(cx, cy) { const pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy; const m = svg.getScreenCTM().inverse(); const q = pt.matrixTransform(m); return { x: q.x, y: q.y }; }
   function zoomAt(factor, cx, cy) {
+    markInteracting();
     const nk = Math.max(0.9, Math.min(14, view.k * factor)); factor = nk / view.k;
     const p = toSvg(cx, cy);
     view.x = p.x - (p.x - view.x) * factor; view.y = p.y - (p.y - view.y) * factor; view.k = nk;
-    applyView();
+    applyView(false);
   }
   svg.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.18 : 1 / 1.18, e.clientX, e.clientY); }, { passive: false });
   let drag = null;
@@ -128,6 +168,7 @@
     };
     drag = null;
     svg.classList.add('dragging');
+    markInteracting();
     hideTip();
     closeRadialMenu();
   }
@@ -135,17 +176,20 @@
     pinch = null;
     if (keepPointer && activePointers.size === 1) {
       const [id, p] = activePointers.entries().next().value;
-      drag = { x: p.x, y: p.y, vx: view.x, vy: view.y, moved: true, id, target: null };
+      const ctm = svg.getScreenCTM();
+      drag = { x: p.x, y: p.y, vx: view.x, vy: view.y, sx: ctm ? 1 / ctm.a : 1, sy: ctm ? 1 / ctm.d : 1, moved: true, id, target: null };
     } else {
       drag = null;
       svg.classList.remove('dragging');
+      if (mapWrapEl) mapWrapEl.classList.remove('interacting');
     }
   }
   svg.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (activePointers.size === 1) {
-      drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false, id: e.pointerId, target: e.target };
+      const ctm = svg.getScreenCTM();
+      drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, sx: ctm ? 1 / ctm.a : 1, sy: ctm ? 1 / ctm.d : 1, moved: false, id: e.pointerId, target: e.target };
     } else if (activePointers.size === 2) {
       startPinch();
     } else {
@@ -165,15 +209,17 @@
       view.k = nk;
       view.x = p.x - (pinch.px - pinch.x) * factor;
       view.y = p.y - (pinch.py - pinch.y) * factor;
-      applyView();
+      markInteracting();
+      applyView(false);
       return;
     }
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (!drag.moved && Math.hypot(dx, dy) > 5) { drag.moved = true; svg.classList.add('dragging'); hideTip(); closeRadialMenu(); }
+    if (!drag.moved && Math.hypot(dx, dy) > 5) { drag.moved = true; svg.classList.add('dragging'); markInteracting(); hideTip(); closeRadialMenu(); }
     if (drag.moved) {
-      const a = toSvg(drag.x, drag.y), b = toSvg(e.clientX, e.clientY);
-      view.x = drag.vx + (b.x - a.x); view.y = drag.vy + (b.y - a.y); applyView();
+      view.x = drag.vx + dx * drag.sx;
+      view.y = drag.vy + dy * drag.sy;
+      applyView(false);
     }
   });
   function endPointer(e, cancelled) {
@@ -189,6 +235,7 @@
     }
     if (!drag || drag.id !== e.pointerId) return;
     const d = drag; drag = null; svg.classList.remove('dragging');
+    if (mapWrapEl) mapWrapEl.classList.remove('interacting');
     if (d.moved || cancelled) return;
     let t = document.elementFromPoint(e.clientX, e.clientY);
     if (!(t && t.dataset && t.dataset.id && t.closest('#regLayer, #sanshaInset'))) t = d.target;
@@ -199,9 +246,10 @@
   window.addEventListener('pointercancel', (e) => endPointer(e, true));
   $('#zIn').onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(1.4, r.left + r.width / 2, r.top + r.height / 2); };
   $('#zOut').onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(1 / 1.4, r.left + r.width / 2, r.top + r.height / 2); };
-  $('#zReset').onclick = () => { view = { k: 1, x: 0, y: 0 }; applyView(); };
+  $('#zReset').onclick = () => { view = { k: 1, x: 0, y: 0 }; applyView(true); };
 
   // 悬停提示
+  let tipCache = { id: null, ver: -1, wrapLeft: 0, wrapTop: 0, wrapW: 0 };
   svg.addEventListener('mousemove', (e) => {
     if (drag && drag.moved) return;
     const t = e.target;
@@ -209,10 +257,18 @@
     showTip(t.dataset.id, e);
   });
   svg.addEventListener('mouseleave', hideTip);
-  function hideTip() { $('#tip').classList.add('hidden'); }
+  function hideTip() { $('#tip').classList.add('hidden'); tipCache.id = null; }
   function showTip(id, e) {
-    const r = RMAP[id]; const tip = $('#tip');
+    const tip = $('#tip');
+    const ver = G ? (G._ver || 0) : -1;
+    if (tipCache.id === id && tipCache.ver === ver && !tip.classList.contains('hidden')) {
+      tip.style.left = Math.min(e.clientX - tipCache.wrapLeft + 14, tipCache.wrapW - 200) + 'px';
+      tip.style.top = (e.clientY - tipCache.wrapTop + 14) + 'px';
+      return;
+    }
+    const r = RMAP[id];
     const wrap = $('#mapWrap').getBoundingClientRect();
+    tipCache = { id, ver, wrapLeft: wrap.left, wrapTop: wrap.top, wrapW: wrap.width };
     let h = `<b>${r.name}</b> <span class="hint">${r.prov}</span><br>`;
     if (!graph.idSet.has(id)) h += '<span class="hint">不参与本局（岛屿/未开放）</span>';
     else {
@@ -304,37 +360,107 @@
     return p;
   }
   const THEATER_NUM = ['壹', '贰', '叁', '肆', '伍'];
-  function factionCssColor(p) {
-    if (p === 'red' || p === 'blue' || p === 'green') return `var(--${p})`;
-    return `var(--p-${p}, #fde68a)`;
+  let REGION_ARCS = null;
+  function ensureRegionArcs() {
+    if (REGION_ARCS) return REGION_ARCS;
+    const edgeOwner = new Map();
+    const regRings = {};
+    for (const r of D.regions) {
+      const rings = [];
+      for (const part of r.d.split('Z')) {
+        const s = part.trim();
+        if (!s) continue;
+        const pts = s.replace(/^M/, '').split('L').map((pt) => pt.trim()).filter(Boolean);
+        if (pts.length < 2) continue;
+        rings.push(pts);
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i], b = pts[(i + 1) % pts.length];
+          if (a === b) continue;
+          const k = a < b ? a + '|' + b : b + '|' + a;
+          const cur = edgeOwner.get(k);
+          if (!cur) edgeOwner.set(k, [r.id]);
+          else if (cur.length === 1 && cur[0] !== r.id) cur.push(r.id);
+        }
+      }
+      regRings[r.id] = rings;
+    }
+    REGION_ARCS = {};
+    for (const r of D.regions) {
+      const arcs = [];
+      for (const pts of regRings[r.id]) {
+        let curNb, curPts = null;
+        const flush = () => {
+          if (curPts && curPts.length >= 2) arcs.push({ nb: curNb, d: 'M' + curPts.join('L') });
+          curPts = null;
+        };
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i], b = pts[(i + 1) % pts.length];
+          if (a === b) continue;
+          const k = a < b ? a + '|' + b : b + '|' + a;
+          const own = edgeOwner.get(k);
+          const nb = (own && own.length === 2) ? (own[0] === r.id ? own[1] : own[0]) : null;
+          if (curPts && nb === curNb) curPts.push(b);
+          else { flush(); curNb = nb; curPts = [a, b]; }
+        }
+        flush();
+      }
+      REGION_ARCS[r.id] = arcs;
+    }
+    return REGION_ARCS;
   }
+  function perimeterPath(ids) {
+    const arcsMap = ensureRegionArcs();
+    const set = new Set(ids);
+    let d = '';
+    for (let i = 0; i < ids.length; i++) {
+      const arcs = arcsMap[ids[i]];
+      if (!arcs) continue;
+      for (let j = 0; j < arcs.length; j++) {
+        const a = arcs[j];
+        if (!a.nb || !set.has(a.nb)) d += a.d;
+      }
+    }
+    return d;
+  }
+  let lastTheaterKey = '', lastTheaterG = null;
   function renderTheaterOverlay() {
     const layer = $('#theaterLayer');
     if (!layer) return;
-    if (!showTheaterView || !G || !graph || !G.rules.theaters) { layer.innerHTML = ''; return; }
+    if (!showTheaterView || !G || !graph || !G.rules.theaters) {
+      if (lastTheaterKey !== '') { layer.innerHTML = ''; lastTheaterKey = ''; lastTheaterG = null; }
+      return;
+    }
     const v = viewer();
+    const key = `${G._ver || 0}:${v || 'all'}:${G.round}`;
+    if (G === lastTheaterG && key === lastTheaterKey) return;
+    lastTheaterG = G;
+    lastTheaterKey = key;
     const sides = v && G.order.includes(v) ? [v] : G.order.slice();
-    let fills = '', borders = '';
+    let defs = '', groups = '', clipIdx = 0;
     for (const p of sides) {
       const list = E.playerTheaters(G, p);
       if (list.length) {
         const asgn = E.theaterAssignments(G, p);
-        list.forEach((t, i) => {
+        list.forEach((t) => {
           const ids = (asgn.members[t.id] || []).filter((id) => graph.idSet.has(id) && RMAP[id]);
           if (!ids.length) return;
-          const d = ids.map((id) => RMAP[id].d).join(' ');
-          fills += `<path class="th-zone th-${i % 5}" d="${d}"/>`;
-          borders += `<path class="th-border" d="${d}"/>`;
+          const unionD = ids.map((id) => RMAP[id].d).join(' ');
+          const perimD = perimeterPath(ids);
+          const cid = 'thc-' + (clipIdx++);
+          defs += `<clipPath id="${cid}"><path d="${unionD}"/></clipPath>`;
+          groups += `<g clip-path="url(#${cid})"><path class="th-zone" d="${unionD}"/><path class="th-edge-in" d="${perimD}"/><path class="th-edge-out" d="${perimD}"/></g>`;
         });
       }
       const paras = (G.theaterParalysis && G.theaterParalysis[p] || []).filter((r) => r && r.until >= G.round);
       const paraIds = [];
       for (const rec of paras) for (const cid of (rec.cities || [])) if (G.owner[cid] === p && RMAP[cid]) paraIds.push(cid);
       if (paraIds.length) {
-        fills += `<path class="th-para-ov" d="${paraIds.map((id) => RMAP[id].d).join(' ')}"/>`;
+        const unionD = paraIds.map((id) => RMAP[id].d).join(' ');
+        const perimD = perimeterPath(paraIds);
+        groups += `<path class="th-para-fill" d="${unionD}"/><path class="th-para-edge" d="${perimD}"/>`;
       }
     }
-    layer.innerHTML = fills + borders;
+    layer.innerHTML = (defs ? `<defs>${defs}</defs>` : '') + groups;
   }
   function renderMap() {
     const v = viewer();

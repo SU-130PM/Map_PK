@@ -1008,10 +1008,12 @@ html,body{height:100dvh;height:100%}
 /* V4.0 战区指挥系统 */
 .mk-hq{fill:#fde047;font-weight:700}
 #theaterLayer .th-zone{fill:#ffffff;fill-opacity:.12;stroke:none}
-#theaterLayer .th-border{fill:#fff;stroke:none;filter:url(#th-perimeter)}
-#theaterLayer .th-para-ov{fill:#ef4444;fill-opacity:.22;stroke:#ff4d4f;stroke-width:2.4px;stroke-dasharray:4 3;vector-effect:non-scaling-stroke}
-#theaterLayer .th-badge-bg{fill:#0b1320f2;stroke-width:1.7px;vector-effect:non-scaling-stroke}
-#theaterLayer .th-badge-txt{font-size:10px;font-weight:700;text-anchor:middle;dominant-baseline:central;font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",system-ui,sans-serif;stroke:none}
+#theaterLayer .th-edge-in{fill:none;stroke:#ffffff;stroke-width:5px;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+#theaterLayer .th-edge-out{fill:none;stroke:#060b12;stroke-width:2.2px;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+#theaterLayer .th-para-fill{fill:#ef4444;fill-opacity:.2;stroke:none}
+#theaterLayer .th-para-edge{fill:none;stroke:#ff4d4f;stroke-width:2.2px;stroke-dasharray:5 3;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+#map.dragging #regLayer,#map.dragging #markLayer{pointer-events:none}
+#mapWrap.interacting .alliance-board,#mapWrap.interacting .online-bar,#mapWrap.interacting .hud-toggle,#mapWrap.interacting .radial-btn{backdrop-filter:none}
 #theaterPanel .th-head{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;cursor:pointer;user-select:none}
 #theaterPanel.collapsed .th-head{margin-bottom:0}
 #theaterPanel .th-head h4{margin:0;font-size:13px;color:var(--gold);letter-spacing:1px}

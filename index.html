@@ -68,17 +68,6 @@
         <pattern id="hatch-ivory" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#E8D8B0"/><rect width="2.6" height="6" fill="#807761"/></pattern>
         <pattern id="hatch-cerulean" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#3AAED8"/><rect width="2.6" height="6" fill="#206077"/></pattern>
         <pattern id="hatch-rust" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#B45309"/><rect width="2.6" height="6" fill="#632e05"/></pattern>
-        <filter id="th-perimeter" x="-4%" y="-4%" width="108%" height="108%">
-          <feMorphology in="SourceAlpha" operator="dilate" radius="1.8" result="d1"/>
-          <feComposite in="d1" in2="SourceAlpha" operator="out" result="ring"/>
-          <feFlood flood-color="#060b12" flood-opacity="0.96" result="dark"/>
-          <feComposite in="dark" in2="ring" operator="in" result="darkRing"/>
-          <feMorphology in="SourceAlpha" operator="erode" radius="1.4" result="e1"/>
-          <feComposite in="SourceAlpha" in2="e1" operator="out" result="innerRing"/>
-          <feFlood flood-color="#ffffff" flood-opacity="0.98" result="light"/>
-          <feComposite in="light" in2="innerRing" operator="in" result="lightRing"/>
-          <feMerge><feMergeNode in="darkRing"/><feMergeNode in="lightRing"/></feMerge>
-        </filter>
       </defs>
       <g id="viewport">
         <g id="regLayer"></g>
