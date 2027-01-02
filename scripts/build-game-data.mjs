@@ -186,6 +186,7 @@ const TW_INFO = {
   '金門縣': { name: '金门县', short: '金门', terrain: 'plain', coast: true },
   '連江縣': { name: '连江县', short: '连江', terrain: 'hill', coast: true },
 };
+let twOutlineD = '';
 function buildTaiwanRegions(origTwD) {
   const twObj = TW_TOPO.objects.layer1;
   const features = topojson.feature(TW_TOPO, twObj).features;
@@ -200,6 +201,9 @@ function buildTaiwanRegions(origTwD) {
     return m && +m[1] > 915 && +m[2] > 610 && +m[2] < 660;
   }).map((seg) => seg + 'Z');
   const diaoyuD = diaoyuRings.join('');
+  // 用 g0v/twgeojson 自身外轮廓替代 GeoAtlas 旧台湾/澎湖/金门/马祖海岸线，彻底消除小岛黑边错位
+  const twOuter = topojson.mesh(TW_TOPO, twObj, (a, b) => a === b);
+  twOutlineD = twOuter.coordinates.map((line) => 'M' + project(line).map((p) => f1(p[0]) + ' ' + f1(p[1])).join('L')).join('') + diaoyuD;
   return features.map((f, i) => {
     const info = TW_INFO[f.properties.COUNTYNAME];
     if (!info) throw new Error('未知台湾县市：' + f.properties.COUNTYNAME);
@@ -261,12 +265,23 @@ const provMesh = (() => {
   for (const line of mesh.coordinates) d += 'M' + line.map((p) => f1(p[0]) + ' ' + f1(p[1])).join('L');
   return d;
 })();
-// 外轮廓（国界/海岸线）
+// 外轮廓（国界/海岸线）：排除 GeoAtlas 旧台湾省及金门/马祖重复孤岛，改由 twgeojson 外轮廓 + 钓鱼岛轮廓无缝拼接
 const outline = (() => {
-  const mesh = topojson.mesh(projTopo, obj, (a, b) => a === b);
+  const mesh = topojson.mesh(projTopo, obj, (a, b) => a === b && String(a.properties.provinceCode) !== '710000');
+  const inDupIslet = (line) => {
+    if (!line.length) return false;
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const [x, y] of line) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const isKinmen = x0 >= 818 && x1 <= 828 && y0 >= 677 && y1 <= 685;
+    const isMatsu = x0 >= 847 && x1 <= 854 && y0 >= 632 && y1 <= 644;
+    return isKinmen || isMatsu;
+  };
   let d = '';
-  for (const line of mesh.coordinates) d += 'M' + line.map((p) => f1(p[0]) + ' ' + f1(p[1])).join('L');
-  return d;
+  for (const line of mesh.coordinates) {
+    if (inDupIslet(line)) continue;
+    d += 'M' + line.map((p) => f1(p[0]) + ' ' + f1(p[1])).join('L');
+  }
+  return d + twOutlineD;
 })();
 
 const { zones, pool } = assignAttributes(regions);
