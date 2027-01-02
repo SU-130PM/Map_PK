@@ -194,17 +194,47 @@ function buildTaiwanRegions() {
   const project = (a) => (typeof a[0] === 'number'
     ? (() => { const [x, y] = albers(a[0], a[1]); return [(x - minX) * S, (y - minY) * S]; })()
     : a.map(project));
+  const projectPt = (lon, lat) => { const [x, y] = albers(lon, lat); return [(x - minX) * S, (y - minY) * S]; };
+  const makeIslet = (lon, lat, pts) => {
+    const [cx, cy] = projectPt(lon, lat);
+    return [pts.map(([dx, dy]) => [cx + dx, cy + dy])];
+  };
+  // 钓鱼岛及其附属岛屿（按标准版图归属台湾省宜兰县；经纬度按 Albers 精确投影，轮廓适度放大以在全图尺度清晰可见）
+  const DIAOYU_POLYS = [
+    // 钓鱼岛（123.475°E, 25.745°N）
+    makeIslet(123.475, 25.745, [[-1.3, 0.2], [-0.8, -0.5], [0.2, -0.7], [1.2, -0.3], [1.4, 0.3], [0.6, 0.6], [-0.5, 0.6], [-1.3, 0.2]]),
+    // 北小岛 / 南小岛（123.55°E, 25.72°N）
+    makeIslet(123.55, 25.72, [[-0.5, -0.3], [0.4, -0.4], [0.6, 0.2], [-0.1, 0.5], [-0.5, -0.3]]),
+    // 黄尾屿（123.683°E, 25.925°N）
+    makeIslet(123.683, 25.925, [[-0.7, -0.3], [0.1, -0.7], [0.8, -0.2], [0.6, 0.5], [-0.3, 0.6], [-0.7, -0.3]]),
+    // 赤尾屿（124.558°E, 25.922°N）
+    makeIslet(124.558, 25.922, [[-0.7, -0.2], [0.1, -0.5], [0.8, -0.1], [0.4, 0.4], [-0.4, 0.4], [-0.7, -0.2]]),
+  ];
   return features.map((f, i) => {
     const info = TW_INFO[f.properties.COUNTYNAME];
     if (!info) throw new Error('未知台湾县市：' + f.properties.COUNTYNAME);
-    const g = { type: f.geometry.type, coordinates: project(f.geometry.coordinates) };
+    const coords = project(f.geometry.coordinates);
+    let g = { type: f.geometry.type, coordinates: coords };
+    if (info.short === '宜兰') {
+      const basePolys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
+      g = { type: 'MultiPolygon', coordinates: basePolys.concat(DIAOYU_POLYS) };
+    }
     const lp = labelPoint(g);
-    return {
+    const reg = {
       id: ids[i], name: info.name, short: info.short, pid: '710000', prov: '台湾省',
       terrain: info.terrain, provCap: info.short === '台北', coast: info.coast, hub: HUBS.has(info.short),
       center: null, direct: false, d: pathOf(g), lx: lp.x, ly: lp.y, area: lp.area,
       nb: nb[i].map((j) => ids[j]).sort(), kind: 'sar',
     };
+    if (info.short === '宜兰') {
+      const [dx, dy] = projectPt(123.475, 25.745);
+      const [cx, cy] = projectPt(124.558, 25.922);
+      reg.subLabels = [
+        { text: '钓鱼岛', x: f1(dx), y: f1(dy + 2.4) },
+        { text: '赤尾屿', x: f1(cx), y: f1(cy + 2.2) },
+      ];
+    }
+    return reg;
   });
 }
 const twIdx = regions.findIndex((r) => r.pid === '710000');

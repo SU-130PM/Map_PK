@@ -62,8 +62,18 @@
       nm.dataset.tier = r.area >= 1500 ? 1 : r.area >= 500 ? 2 : r.area >= 140 ? 3 : 4;
       const cap = text('cmk', '', r.lx, r.ly);
       const lv = text('lv', '', r.lx, r.ly + 5.5);
-      g.append(nm, cap, lv); mk.appendChild(g);
-      marks[r.id] = { nm, cap, lv };
+      g.append(nm, cap, lv);
+      let subs = null;
+      if (r.subLabels && r.subLabels.length) {
+        subs = r.subLabels.map((sl) => {
+          const st = text('nm', sl.text, sl.x, sl.y);
+          st.style.display = 'none';
+          g.appendChild(st);
+          return st;
+        });
+      }
+      mk.appendChild(g);
+      marks[r.id] = { nm, cap, lv, subs };
     }
     $('#provMesh').setAttribute('d', D.provMesh);
     $('#outline').setAttribute('d', D.outline);
@@ -122,6 +132,7 @@
     }
     if (fontChanged && fontTimer) { clearTimeout(fontTimer); fontTimer = 0; }
     const fsz = fontChanged ? (8.5 / k).toFixed(2) + 'px' : null;
+    const ssz = fontChanged ? (7.2 / k).toFixed(2) + 'px' : null;
     const csz = fontChanged ? (11 / k).toFixed(2) + 'px' : null;
     const lsz = fontChanged ? (7 / k < 1.6 ? 1.6 : 7 / k).toFixed(2) + 'px' : null;
     for (const id in marks) {
@@ -131,11 +142,18 @@
         m.nm.classList.toggle('show', on);
         m.nm.style.display = on ? 'block' : 'none';
       }
-      if (lvChanged) m.lv.style.display = lvShow || m.lv.dataset.big ? 'block' : 'none';
+      if (lvChanged) {
+        m.lv.style.display = lvShow || m.lv.dataset.big ? 'block' : 'none';
+        if (m.subs) {
+          const subOn = lvShow && (!G || (graph && graph.idSet.has(id)));
+          for (const st of m.subs) { st.classList.toggle('show', subOn); st.style.display = subOn ? 'block' : 'none'; }
+        }
+      }
       if (fontChanged) {
         m.nm.style.fontSize = fsz;
         m.cap.style.fontSize = csz;
         m.lv.style.fontSize = lsz;
+        if (m.subs) for (const st of m.subs) st.style.fontSize = ssz;
       }
     }
     if (tierChanged) lastLabelTier = maxTier;
