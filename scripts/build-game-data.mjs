@@ -161,6 +161,18 @@ for (const nm of ['舟山']) {
   for (const id of r.nb) { const o = regions.find((x) => x.id === id); o.nb = o.nb.filter((v) => v !== r.id); }
   r.nb = [];
 }
+// 泉州 / 福州：GeoAtlas 原数据中包含金门、马祖岛块，已由台湾省 22 县市中的金门县/连江县单独渲染，此处剔除底层重复岛块
+const stripRingsInBox = (dStr, xMin, xMax, yMin, yMax) => dStr.split('Z').filter((seg) => {
+  if (!seg) return false;
+  const xs = seg.match(/[0-9.]+(?=\s)/g)?.map(Number) || [];
+  const ys = seg.match(/(?<=\s)[0-9.]+/g)?.map(Number) || [];
+  if (!xs.length || !ys.length) return false;
+  return !(Math.min(...xs) >= xMin && Math.max(...xs) <= xMax && Math.min(...ys) >= yMin && Math.max(...ys) <= yMax);
+}).map((s) => s + 'Z').join('');
+for (const [nm, box] of [['泉州', [820, 827, 678, 684]], ['福州', [848, 854, 633, 643]]]) {
+  const r = regions.find((x) => x.short === nm);
+  if (r) r.d = stripRingsInBox(r.d, ...box);
+}
 // 台湾省：用 g0v/twgeojson 的 22 个县市边界替换单一省级单元（桃园按现行区划称桃园市）
 const TW_INFO = {
   '台北市': { name: '台北市', short: '台北', terrain: 'hill', coast: false },
