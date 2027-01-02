@@ -186,7 +186,7 @@ const TW_INFO = {
   '金門縣': { name: '金门县', short: '金门', terrain: 'plain', coast: true },
   '連江縣': { name: '连江县', short: '连江', terrain: 'hill', coast: true },
 };
-function buildTaiwanRegions() {
+function buildTaiwanRegions(origTwD) {
   const twObj = TW_TOPO.objects.layer1;
   const features = topojson.feature(TW_TOPO, twObj).features;
   const nb = topojson.neighbors(twObj.geometries);
@@ -194,44 +194,27 @@ function buildTaiwanRegions() {
   const project = (a) => (typeof a[0] === 'number'
     ? (() => { const [x, y] = albers(a[0], a[1]); return [(x - minX) * S, (y - minY) * S]; })()
     : a.map(project));
-  const projectPt = (lon, lat) => { const [x, y] = albers(lon, lat); return [(x - minX) * S, (y - minY) * S]; };
-  const makeIslet = (lon, lat, pts) => {
-    const [cx, cy] = projectPt(lon, lat);
-    return [pts.map(([dx, dy]) => [cx + dx, cy + dy])];
-  };
-  // 钓鱼岛及其附属岛屿（按标准版图归属台湾省宜兰县；经纬度按 Albers 精确投影，轮廓适度放大以在全图尺度清晰可见）
-  const DIAOYU_POLYS = [
-    // 钓鱼岛（123.475°E, 25.745°N）
-    makeIslet(123.475, 25.745, [[-1.3, 0.2], [-0.8, -0.5], [0.2, -0.7], [1.2, -0.3], [1.4, 0.3], [0.6, 0.6], [-0.5, 0.6], [-1.3, 0.2]]),
-    // 北小岛 / 南小岛（123.55°E, 25.72°N）
-    makeIslet(123.55, 25.72, [[-0.5, -0.3], [0.4, -0.4], [0.6, 0.2], [-0.1, 0.5], [-0.5, -0.3]]),
-    // 黄尾屿（123.683°E, 25.925°N）
-    makeIslet(123.683, 25.925, [[-0.7, -0.3], [0.1, -0.7], [0.8, -0.2], [0.6, 0.5], [-0.3, 0.6], [-0.7, -0.3]]),
-    // 赤尾屿（124.558°E, 25.922°N）
-    makeIslet(124.558, 25.922, [[-0.7, -0.2], [0.1, -0.5], [0.8, -0.1], [0.4, 0.4], [-0.4, 0.4], [-0.7, -0.2]]),
-  ];
+  // 直接从 DataV GeoAtlas 原台湾省多边形提取钓鱼岛、黄尾屿、赤尾屿真实轮廓，与国界外轮廓 #outline 顶点 100% 严丝合缝
+  const diaoyuRings = (origTwD || '').split('Z').filter((seg) => {
+    const m = seg.match(/^M([0-9.]+)\s+([0-9.]+)/);
+    return m && +m[1] > 915 && +m[2] > 610 && +m[2] < 660;
+  }).map((seg) => seg + 'Z');
+  const diaoyuD = diaoyuRings.join('');
   return features.map((f, i) => {
     const info = TW_INFO[f.properties.COUNTYNAME];
     if (!info) throw new Error('未知台湾县市：' + f.properties.COUNTYNAME);
-    const coords = project(f.geometry.coordinates);
-    let g = { type: f.geometry.type, coordinates: coords };
-    if (info.short === '宜兰') {
-      const basePolys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
-      g = { type: 'MultiPolygon', coordinates: basePolys.concat(DIAOYU_POLYS) };
-    }
+    const g = { type: f.geometry.type, coordinates: project(f.geometry.coordinates) };
     const lp = labelPoint(g);
     const reg = {
       id: ids[i], name: info.name, short: info.short, pid: '710000', prov: '台湾省',
       terrain: info.terrain, provCap: info.short === '台北', coast: info.coast, hub: HUBS.has(info.short),
-      center: null, direct: false, d: pathOf(g), lx: lp.x, ly: lp.y, area: lp.area,
+      center: null, direct: false, d: pathOf(g) + (info.short === '宜兰' ? diaoyuD : ''), lx: lp.x, ly: lp.y, area: lp.area,
       nb: nb[i].map((j) => ids[j]).sort(), kind: 'sar',
     };
-    if (info.short === '宜兰') {
-      const [dx, dy] = projectPt(123.475, 25.745);
-      const [cx, cy] = projectPt(124.558, 25.922);
+    if (info.short === '宜兰' && diaoyuRings.length) {
       reg.subLabels = [
-        { text: '钓鱼岛', x: f1(dx), y: f1(dy + 2.4) },
-        { text: '赤尾屿', x: f1(cx), y: f1(cy + 2.2) },
+        { text: '钓鱼岛', x: 924.3, y: 637.4 },
+        { text: '赤尾屿', x: 945.6, y: 628.6 },
       ];
     }
     return reg;
@@ -239,7 +222,8 @@ function buildTaiwanRegions() {
 }
 const twIdx = regions.findIndex((r) => r.pid === '710000');
 if (twIdx < 0) throw new Error('找不到台湾省单元');
-regions.splice(twIdx, 1, ...buildTaiwanRegions());
+const origTwD = regions[twIdx].d;
+regions.splice(twIdx, 1, ...buildTaiwanRegions(origTwD));
 const byShort = new Map(regions.map((r) => [r.short, r]));
 const seaLinks = SEA_LINKS.map(([a, b]) => [byShort.get(a)?.id, byShort.get(b)?.id]).filter(([a, b]) => a && b);
 const seaCurves = SEA_CURVES.map(([a, b]) => [byShort.get(a)?.id, byShort.get(b)?.id]).filter(([a, b]) => a && b);
